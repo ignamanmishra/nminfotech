@@ -1742,11 +1742,11 @@ Do not prefix server secrets with `VITE_`. Never commit real values.
 
 ### Security
 - [x] Auth works (Local RBAC session + Supabase Auth client configured)
-- [x] RLS enabled (Master SQL migration with RLS policies created in supabase/migrations/20261128_initial_schema.sql)
+- [x] RLS enabled (Master SQL migration applied & executed in Supabase project)
 - [x] Business access verified (User business access scoping active)
 - [x] Roles/permissions verified (9 roles + 36 granular permissions mapped)
 - [x] No secrets in frontend
-- [x] Audit log for sensitive actions (audit_logs table schema ready)
+- [x] Audit log for sensitive actions (audit_logs table schema executed in Supabase)
 
 ### UX
 - [x] Desktop layout
