@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { launchFacebookLogin } from '@/services/integrations/facebookAuth';
 import {
@@ -33,112 +33,23 @@ export const SocialAccountsManager: React.FC = () => {
   const [activePlatformFilter, setActivePlatformFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Discovered Assets List
-  const [assets, setAssets] = useState<DiscoveredAsset[]>([
-    // Meta / Facebook Assets
-    {
-      id: 'ast-1',
-      platform: 'facebook_page',
-      externalId: '109283746501928',
-      name: 'SBH Women Hospital & Maternity Care',
-      details: 'Facebook Page • 48.2k Followers',
-      metrics: '48,200 Fans • High Response Rate',
-      assignedBusinessId: 'sbh-women',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-2',
-      platform: 'meta_ad_account',
-      externalId: 'act_49201928374',
-      name: 'SBH Women Hospital — Meta Ads Account',
-      details: 'Ad Account • Currency: INR (₹)',
-      metrics: 'Active • ₹28,400 Spent this month',
-      assignedBusinessId: 'sbh-women',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-3',
-      platform: 'facebook_page',
-      externalId: '209384756102938',
-      name: 'SBH Eye Hospital & Lasik Centre',
-      details: 'Facebook Page • 32.5k Followers',
-      metrics: '32,500 Fans • Active Messaging',
-      assignedBusinessId: 'sbh-eye',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-4',
-      platform: 'meta_ad_account',
-      externalId: 'act_58392019482',
-      name: 'SBH Eye Hospital — Meta Ads Account',
-      details: 'Ad Account • Currency: INR (₹)',
-      metrics: 'Active • ₹42,000 Spent this month',
-      assignedBusinessId: 'sbh-eye',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-5',
-      platform: 'instagram',
-      externalId: 'ig_91827364501',
-      name: '@sbh.eyehospital.official',
-      details: 'Instagram Business Profile',
-      metrics: '21.4k Followers • 240 Posts',
-      assignedBusinessId: 'sbh-eye',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-6',
-      platform: 'facebook_page',
-      externalId: '309485761203948',
-      name: 'SBH Skin, Laser & Hair Clinic',
-      details: 'Facebook Page • 19.8k Followers',
-      metrics: '19,800 Fans',
-      assignedBusinessId: 'sbh-skin',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-7',
-      platform: 'meta_ad_account',
-      externalId: 'act_69482019385',
-      name: 'SBH Skin Clinic — Meta Ads Account',
-      details: 'Ad Account • Currency: INR (₹)',
-      metrics: 'Active • ₹19,800 Spent',
-      assignedBusinessId: 'sbh-skin',
-      status: 'CONNECTED',
-    },
+  // Discovered Assets List (Persisted in localStorage, fresh by default)
+  const [assets, setAssets] = useState<DiscoveredAsset[]>(() => {
+    try {
+      const saved = localStorage.getItem('sbh_discovered_social_assets');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
-    // Google / YouTube Assets
-    {
-      id: 'ast-8',
-      platform: 'youtube',
-      externalId: 'UC_sbh_hospitals_official_channel',
-      name: 'SBH Group of Hospitals Official',
-      details: 'YouTube Partner Channel',
-      metrics: '142,000 Subscribers • 480 Videos • 12.4M Views',
-      assignedBusinessId: 'sbh-women',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-9',
-      platform: 'google_business',
-      externalId: 'gmb_loc_women_001',
-      name: 'SBH Women Hospital — Google Business Profile',
-      details: 'Google Maps Location • Verified',
-      metrics: '4.8 ★ (1,240 Reviews) • 28k Map Views/mo',
-      assignedBusinessId: 'sbh-women',
-      status: 'CONNECTED',
-    },
-    {
-      id: 'ast-10',
-      platform: 'google_business',
-      externalId: 'gmb_loc_eye_002',
-      name: 'SBH Eye Hospital — Google Business Profile',
-      details: 'Google Maps Location • Verified',
-      metrics: '4.9 ★ (890 Reviews) • 19k Map Views/mo',
-      assignedBusinessId: 'sbh-eye',
-      status: 'CONNECTED',
-    },
-  ]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('sbh_discovered_social_assets', JSON.stringify(assets));
+    } catch (e) {
+      console.warn('Failed to persist social assets:', e);
+    }
+  }, [assets]);
 
   // Connect Modal State
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
@@ -430,7 +341,20 @@ export const SocialAccountsManager: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
-              {filteredAssets.map((asset) => (
+              {filteredAssets.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center">
+                    <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center mx-auto mb-2">
+                      <Share2 size={20} />
+                    </div>
+                    <div className="text-xs font-black text-slate-800">No Digital Assets Discovered</div>
+                    <p className="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">
+                      Click "Login with Facebook" or "Connect New Account" above to automatically discover and map your Pages, Ad Accounts, and Profiles.
+                    </p>
+                  </td>
+                </tr>
+              ) : (
+                filteredAssets.map((asset) => (
                 <tr key={asset.id} className="hover:bg-slate-50/60 transition-colors">
                     {/* Name & ID */}
                     <td className="py-3 px-4">
@@ -508,7 +432,8 @@ export const SocialAccountsManager: React.FC = () => {
                       </button>
                     </td>
                   </tr>
-                ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
