@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { launchFacebookLogin } from '@/services/integrations/facebookAuth';
 import {
   Share2,
   CheckCircle2,
@@ -159,7 +160,58 @@ export const SocialAccountsManager: React.FC = () => {
     }
   };
 
-  // Simulate Asset Discovery
+  // 1-Click Facebook OAuth Pop-up Login
+  const handleFacebookPopupLogin = async () => {
+    setIsDiscovering(true);
+    const res = await launchFacebookLogin();
+    setIsDiscovering(false);
+
+    if (!res.success) {
+      alert(res.error || 'Facebook login was cancelled or requires Meta App ID configuration.');
+      return;
+    }
+
+    const newDiscovered: DiscoveredAsset[] = [];
+
+    if (res.pages && res.pages.length > 0) {
+      res.pages.forEach((p) => {
+        newDiscovered.push({
+          id: `ast-${p.id}`,
+          platform: 'facebook_page',
+          externalId: p.id,
+          name: p.name,
+          details: `Facebook Page • ${p.category || 'Healthcare'}`,
+          metrics: `${p.fanCount || 0} Fans • Live Connected`,
+          assignedBusinessId: businesses[0]?.id || 'sbh-women',
+          status: 'CONNECTED',
+        });
+      });
+    }
+
+    if (res.adAccounts && res.adAccounts.length > 0) {
+      res.adAccounts.forEach((a) => {
+        newDiscovered.push({
+          id: `ast-${a.id}`,
+          platform: 'meta_ad_account',
+          externalId: `act_${a.accountId}`,
+          name: a.name,
+          details: `Ad Account • Currency: ${a.currency}`,
+          metrics: 'Live Connected via Facebook OAuth',
+          assignedBusinessId: businesses[0]?.id || 'sbh-women',
+          status: 'CONNECTED',
+        });
+      });
+    }
+
+    if (newDiscovered.length > 0) {
+      setAssets((prev) => [...newDiscovered, ...prev]);
+    }
+
+    setIsConnectModalOpen(false);
+    alert(`Success! Auto-discovered ${res.pages?.length || 0} Pages & ${res.adAccounts?.length || 0} Ad Accounts for ${res.userName}!`);
+  };
+
+  // Simulate Asset Discovery via Token
   const handleRunDiscovery = (e: React.FormEvent) => {
     e.preventDefault();
     setIsDiscovering(true);
@@ -483,9 +535,31 @@ export const SocialAccountsManager: React.FC = () => {
 
             <p className="text-xs text-slate-500 font-medium">
               {connectType === 'meta'
-                ? 'Provide a Meta User Access Token to discover all Pages, Ad Accounts, and Instagram accounts associated with your Facebook identity.'
+                ? 'Connect using 1-Click Facebook OAuth popup or enter a Meta Access Token to discover all Pages, Ad Accounts, and Instagram profiles.'
                 : 'Connect Google OAuth credentials or API key to discover YouTube Channels and Google Business Locations.'}
             </p>
+
+            {connectType === 'meta' && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={isDiscovering}
+                  onClick={handleFacebookPopupLogin}
+                  className="w-full py-2.5 px-4 bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2"
+                >
+                  <span className="font-black text-sm">f</span>
+                  <span>{isDiscovering ? 'Connecting...' : 'Login with Facebook (1-Click Pop-up)'}</span>
+                </button>
+
+                <div className="flex items-center gap-2 my-2">
+                  <div className="h-px bg-slate-200 flex-1" />
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    OR ENTER TOKEN MANUALLY
+                  </span>
+                  <div className="h-px bg-slate-200 flex-1" />
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleRunDiscovery} className="space-y-3">
               <div>
