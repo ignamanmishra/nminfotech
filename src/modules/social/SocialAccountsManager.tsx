@@ -138,8 +138,41 @@ export const SocialAccountsManager: React.FC = () => {
     }
   }, [assets]);
 
-  // Check if returning from Supabase OAuth with a live provider token
+  // Check if returning from OAuth redirect (with token in hash or Supabase session)
   useEffect(() => {
+    // 1. Direct Facebook OAuth hash token
+    const hash = window.location.hash;
+    if (hash && hash.includes('access_token=')) {
+      const params = new URLSearchParams(hash.replace('#', '?'));
+      const token = params.get('access_token');
+      if (token) {
+        window.history.replaceState(null, '', window.location.pathname);
+        fetch(`https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,fan_count&access_token=${token}`)
+          .then((r) => r.json())
+          .then((pData) => {
+            if (pData.data && pData.data.length > 0) {
+              const newlyFetched: DiscoveredAsset[] = pData.data.map((p: any) => ({
+                id: `ast-pg-${p.id}`,
+                platform: 'facebook_page',
+                externalId: p.id,
+                name: p.name,
+                details: `Facebook Page • ${p.category || 'Healthcare'}`,
+                metrics: 'Live Connected via Facebook OAuth',
+                assignedBusinessId: businesses[0]?.id || 'sbh-women',
+                status: 'CONNECTED',
+              }));
+              setAssets((prev) => {
+                const ids = new Set(prev.map((it) => it.externalId));
+                const filtered = newlyFetched.filter((it) => !ids.has(it.externalId));
+                return [...filtered, ...prev];
+              });
+            }
+          })
+          .catch((e) => console.warn('Error querying pages from hash token:', e));
+      }
+    }
+
+    // 2. Supabase provider session token
     getProviderTokenFromSession().then(async (res) => {
       if (res?.providerToken && res.provider === 'facebook') {
         try {
@@ -199,6 +232,9 @@ export const SocialAccountsManager: React.FC = () => {
     setIsDiscovering(false);
 
     if (!res.success) {
+      if (res.error === 'REDIRECTING') {
+        return;
+      }
       if (res.error === 'META_APP_ID_REQUIRED' || res.error?.includes('Meta App ID')) {
         setConfigModalType('meta');
         return;

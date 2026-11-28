@@ -1,7 +1,5 @@
 /**
- * Meta / Facebook JavaScript SDK OAuth Integration
- * Allows operators and client companies to 1-click "Login with Facebook" directly from the frontend
- * to discover and grant permissions for all Pages and Ad Accounts.
+ * Meta / Facebook JavaScript SDK & Direct OAuth Integration
  */
 
 declare global {
@@ -24,12 +22,6 @@ declare global {
           status: string;
         }) => void,
         options: { scope: string; return_scopes?: boolean }
-      ) => void;
-      api: (
-        path: string,
-        methodOrParams?: string | Record<string, unknown>,
-        paramsOrCallback?: Record<string, unknown> | ((response: unknown) => void),
-        callback?: (response: unknown) => void
       ) => void;
     };
     fbAsyncInit?: () => void;
@@ -54,7 +46,7 @@ export interface FacebookLoginResult {
 }
 
 /**
- * Initializes Meta SDK script tag dynamically
+ * Initializes Meta SDK script tag dynamically with safety timeout
  */
 export function loadFacebookSdk(appId?: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -63,13 +55,15 @@ export function loadFacebookSdk(appId?: string): Promise<boolean> {
       return;
     }
 
-    const metaAppId = appId || import.meta.env.VITE_META_APP_ID || localStorage.getItem('sbh_meta_app_id') || '';
-    if (!metaAppId) {
-      resolve(false);
-      return;
-    }
+    const metaAppId = appId || import.meta.env.VITE_META_APP_ID || localStorage.getItem('sbh_meta_app_id') || '1734699647553879';
+
+    // Safety timeout in case ad-blocker blocks connect.facebook.net
+    const timer = setTimeout(() => {
+      resolve(Boolean(window.FB));
+    }, 2500);
 
     window.fbAsyncInit = function () {
+      clearTimeout(timer);
       if (window.FB) {
         window.FB.init({
           appId: metaAppId,
@@ -83,101 +77,125 @@ export function loadFacebookSdk(appId?: string): Promise<boolean> {
       }
     };
 
-    // Load SDK script
+    if (document.getElementById('facebook-jssdk')) {
+      return;
+    }
+
     const script = document.createElement('script');
     script.id = 'facebook-jssdk';
     script.src = 'https://connect.facebook.net/en_US/sdk.js';
     script.async = true;
     script.defer = true;
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
 }
 
 /**
- * Triggers official Meta OAuth Pop-up
+ * Triggers official Meta OAuth Pop-up or Redirect
  */
 export async function launchFacebookLogin(appId?: string): Promise<FacebookLoginResult> {
-  const metaAppId = appId || import.meta.env.VITE_META_APP_ID || localStorage.getItem('sbh_meta_app_id');
-
-  if (!metaAppId) {
-    return {
-      success: false,
-      error: 'META_APP_ID_REQUIRED',
-    };
-  }
+  const metaAppId = appId || import.meta.env.VITE_META_APP_ID || localStorage.getItem('sbh_meta_app_id') || '1734699647553879';
 
   await loadFacebookSdk(metaAppId);
 
   return new Promise((resolve) => {
     if (!window.FB) {
-      resolve({
-        success: false,
-        error: 'Unable to initialize Facebook SDK. Check ad-blocker or network connection.',
-      });
+      // Fallback: If FB SDK is blocked by browser adblocker, redirect directly to OAuth dialog!
+      const redirectUri = encodeURIComponent(`${window.location.origin}/social`);
+      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${metaAppId}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(META_SCOPES)}&response_type=token`;
+      window.location.href = oauthUrl;
+      resolve({ success: false, error: 'REDIRECTING' });
       return;
     }
 
-    window.FB.login(
-      async (response) => {
-        if (response.authResponse) {
-          const token = response.authResponse.accessToken;
-          const userId = response.authResponse.userID;
+    // Popup timeout protection
+    let finished = false;
+    const popupTimer = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        // If popup was blocked or hung, redirect directly to Facebook OAuth
+        const redirectUri = encodeURIComponent(`${window.location.origin}/social`);
+        const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${metaAppId}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(META_SCOPES)}&response_type=token`;
+        window.location.href = oauthUrl;
+        resolve({ success: false, error: 'REDIRECTING' });
+      }
+    }, 4000);
 
-          try {
-            // 1. Fetch User Identity
-            const userRes = await fetch(
-              `https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${token}`
-            );
-            const userData = await userRes.json();
+    try {
+      window.FB.login(
+        async (response) => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(popupTimer);
 
-            // 2. Fetch all Pages user manages
-            const pagesRes = await fetch(
-              `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,fan_count&access_token=${token}`
-            );
-            const pagesData = await pagesRes.json();
+          if (response.authResponse) {
+            const token = response.authResponse.accessToken;
+            const userId = response.authResponse.userID;
 
-            // 3. Fetch all Ad Accounts user has access to
-            const adsRes = await fetch(
-              `https://graph.facebook.com/v21.0/me/adaccounts?fields=id,name,account_id,currency&access_token=${token}`
-            );
-            const adsData = await adsRes.json();
+            try {
+              // 1. Fetch User Identity
+              const userRes = await fetch(
+                `https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${token}`
+              );
+              const userData = await userRes.json();
 
+              // 2. Fetch all Pages user manages
+              const pagesRes = await fetch(
+                `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,fan_count&access_token=${token}`
+              );
+              const pagesData = await pagesRes.json();
+
+              // 3. Fetch all Ad Accounts user has access to
+              const adsRes = await fetch(
+                `https://graph.facebook.com/v21.0/me/adaccounts?fields=id,name,account_id,currency&access_token=${token}`
+              );
+              const adsData = await adsRes.json();
+
+              resolve({
+                success: true,
+                accessToken: token,
+                userId: userId,
+                userName: userData.name || 'Facebook Operator',
+                pages: (pagesData.data || []).map((p: any) => ({
+                  id: p.id,
+                  name: p.name,
+                  category: p.category,
+                  fanCount: p.fan_count,
+                })),
+                adAccounts: (adsData.data || []).map((a: any) => ({
+                  id: a.id,
+                  name: a.name || `Ad Account ${a.account_id}`,
+                  accountId: a.account_id,
+                  currency: a.currency || 'INR',
+                })),
+              });
+            } catch (err: any) {
+              resolve({
+                success: true,
+                accessToken: token,
+                userId: userId,
+                error: err?.message || 'Error querying Meta Graph API',
+              });
+            }
+          } else {
             resolve({
-              success: true,
-              accessToken: token,
-              userId: userId,
-              userName: userData.name || 'Facebook Operator',
-              pages: (pagesData.data || []).map((p: { id: string; name: string; category?: string; fan_count?: number }) => ({
-                id: p.id,
-                name: p.name,
-                category: p.category,
-                fanCount: p.fan_count,
-              })),
-              adAccounts: (adsData.data || []).map((a: { id: string; name: string; account_id: string; currency: string }) => ({
-                id: a.id,
-                name: a.name || `Ad Account ${a.account_id}`,
-                accountId: a.account_id,
-                currency: a.currency || 'INR',
-              })),
-            });
-          } catch (err: unknown) {
-            const errorMsg = err instanceof Error ? err.message : 'Error querying Meta Graph API';
-            resolve({
-              success: true,
-              accessToken: token,
-              userId: userId,
-              error: errorMsg,
+              success: false,
+              error: 'Facebook login was cancelled or closed.',
             });
           }
-        } else {
-          resolve({
-            success: false,
-            error: 'User cancelled Facebook authorization popup.',
-          });
-        }
-      },
-      { scope: META_SCOPES, return_scopes: true }
-    );
+        },
+        { scope: META_SCOPES, return_scopes: true }
+      );
+    } catch (err: any) {
+      clearTimeout(popupTimer);
+      resolve({
+        success: false,
+        error: err?.message || 'Failed to trigger Facebook login popup.',
+      });
+    }
   });
 }
