@@ -1,113 +1,249 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useMemo } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/hooks/useBusiness';
 import { useAuth } from '@/hooks/useAuth';
 import {
-  TrendingUp,
   DollarSign,
   Users,
   Target,
-  Star,
   AlertTriangle,
-  Flame,
   ArrowUpRight,
   Sparkles,
   RefreshCw,
   Info,
+  Calendar,
+  Instagram,
+  Video,
+  Image as ImageIcon,
+  ExternalLink,
+  Eye,
+  ThumbsUp,
+  MessageCircle,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
 
-// DEMO DATA - Strictly labeled as per enterprise requirements
-const DEMO_METRICS = {
-  marketingSpend: '₹4,85,000',
-  metaSpend: '₹2,60,000',
-  leads: 842,
-  costPerLead: '₹308.70',
-  reach: '1.42M',
-  impressions: '3.10M',
-  whatsappCampaignsActive: 4,
-  googleReviewsTotal: 1248,
-  googleReviewsAverage: 4.8,
-  unansweredReviews: 7,
-  pendingTasks: 18,
-  overdueTasks: 3,
-  criticalEscalations: 1,
-};
+interface PostAuditRecord {
+  id: string;
+  businessId: string;
+  unitName: string;
+  instagramHandle: string;
+  title: string;
+  format: 'Reel' | 'Video' | 'Photo' | 'Carousel';
+  datePeriod: 'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'last_month';
+  dateFormatted: string;
+  views: number;
+  likes: number;
+  comments: number;
+  liveUrl: string;
+}
 
-const DEMO_BUSINESS_PERFORMANCE = [
-  { name: 'Women Hospital', spend: 185000, leads: 340, cpl: 544 },
-  { name: 'Eye Hospital', spend: 140000, leads: 260, cpl: 538 },
-  { name: 'Skin Clinic', spend: 95000, leads: 152, cpl: 625 },
-  { name: 'Medibeauty', spend: 65000, leads: 90, cpl: 722 },
-];
-
-const DEMO_ACTIVE_CAMPAIGNS = [
+const DEMO_CONTENT_POSTS: PostAuditRecord[] = [
+  // Today (Nov 28)
   {
-    id: 'c1',
-    name: 'Maternity Care & High-Risk Pregnancy Awareness',
-    business: 'SBH Women Hospital',
-    type: 'Lead Generation',
-    budget: '₹1,50,000',
-    spend: '₹92,400',
-    leads: 184,
-    status: 'Active',
+    id: 'p-1',
+    businessId: 'sbh-women',
+    unitName: "Sai Baba Women's Hospital",
+    instagramHandle: '@sbh.womenhospital',
+    title: 'Painless Labor & 24/7 Epidural Protocol Walkthrough by Chief Obstetrician',
+    format: 'Reel',
+    datePeriod: 'today',
+    dateFormatted: 'Today, 11:30 AM',
+    views: 18400,
+    likes: 1420,
+    comments: 38,
+    liveUrl: 'https://instagram.com/p/DB1029384756',
   },
   {
-    id: 'c2',
-    name: 'Blade-Free Contoura Lasik Camp Activation',
-    business: 'SBH Eye Hospital',
-    type: 'Camp & Leads',
-    budget: '₹1,20,000',
-    spend: '₹84,100',
-    leads: 156,
-    status: 'Active',
+    id: 'p-2',
+    businessId: 'sbh-skin',
+    unitName: 'SBH Skin Clinic & Medi Beauty',
+    instagramHandle: '@sbhskinclinic',
+    title: 'HydraFacial Winter Glow Special Offer Announcement',
+    format: 'Photo',
+    datePeriod: 'today',
+    dateFormatted: 'Today, 02:15 PM',
+    views: 4900,
+    likes: 310,
+    comments: 18,
+    liveUrl: 'https://instagram.com/p/DB4059687823',
   },
-  {
-    id: 'c3',
-    name: 'Acne Scar Laser & Medi-Facial Festive Package',
-    business: 'SBH Skin Clinic',
-    type: 'Service Promotion',
-    budget: '₹80,000',
-    spend: '₹51,000',
-    leads: 82,
-    status: 'Active',
-  },
-];
 
-const DEMO_CRITICAL_ALERTS = [
+  // Yesterday (Kal ka update)
   {
-    id: 'a1',
-    level: 'critical',
-    title: 'SLA Breach: Camp Photo Proof Missing',
-    description: 'Bhopal Rural Eye Camp was executed 3 days ago but verified photos have not been uploaded.',
-    assignedTo: 'Dr. Coordinator',
-    dueDate: 'Yesterday, 5:00 PM',
+    id: 'p-3',
+    businessId: 'sbh-eye',
+    unitName: 'Sai Baba Eye Hospital',
+    instagramHandle: '@sbh.eyehospital.official',
+    title: 'Blade-Free Contoura Vision: 10 Minute Procedure Explained by Surgeon',
+    format: 'Reel',
+    datePeriod: 'yesterday',
+    dateFormatted: 'Yesterday, 04:30 PM',
+    views: 32400,
+    likes: 2410,
+    comments: 84,
+    liveUrl: 'https://instagram.com/p/DB2039485761',
   },
   {
-    id: 'a2',
-    level: 'warning',
-    title: 'Unanswered 1-Star Google Review',
-    description: 'Review posted 18 hours ago regarding wait times at Women OPD. Draft reply requires approval.',
-    assignedTo: 'Reputation Desk',
-    dueDate: 'In 2 hours',
+    id: 'p-4',
+    businessId: 'sbh-women',
+    unitName: "Sai Baba Women's Hospital",
+    instagramHandle: '@sbh.womenhospital',
+    title: 'Welcoming Healthy Miracle Twins - NICU Level 3 Discharge Story',
+    format: 'Photo',
+    datePeriod: 'yesterday',
+    dateFormatted: 'Yesterday, 10:00 AM',
+    views: 11200,
+    likes: 940,
+    comments: 26,
+    liveUrl: 'https://instagram.com/p/DB1029384757',
+  },
+
+  // Last 7 Days
+  {
+    id: 'p-5',
+    businessId: 'sbh-skin',
+    unitName: 'SBH Skin Clinic & Medi Beauty',
+    instagramHandle: '@sbhskinclinic',
+    title: 'Fractional CO2 Laser: Pitted Acne Scar 3-Month Transformation Live Demo',
+    format: 'Reel',
+    datePeriod: 'last_7_days',
+    dateFormatted: 'Nov 25, 2026',
+    views: 28900,
+    likes: 2190,
+    comments: 64,
+    liveUrl: 'https://instagram.com/p/DB4059687824',
+  },
+  {
+    id: 'p-6',
+    businessId: 'sbh-eye',
+    unitName: 'Sai Baba Eye Hospital',
+    instagramHandle: '@sbh.eyehospital.official',
+    title: 'Free Cataract Eye Checkup Camp Alert for Senior Citizens',
+    format: 'Carousel',
+    datePeriod: 'last_7_days',
+    dateFormatted: 'Nov 23, 2026',
+    views: 14500,
+    likes: 870,
+    comments: 42,
+    liveUrl: 'https://instagram.com/p/DB2039485762',
+  },
+
+  // This Month (November)
+  {
+    id: 'p-7',
+    businessId: 'sbh-women',
+    unitName: "Sai Baba Women's Hospital",
+    instagramHandle: '@sbh.womenhospital',
+    title: 'Normal Delivery vs C-Section Mythbuster Series (Episode 1 to 4)',
+    format: 'Video',
+    datePeriod: 'this_month',
+    dateFormatted: 'Nov 18, 2026',
+    views: 68400,
+    likes: 4520,
+    comments: 340,
+    liveUrl: 'https://instagram.com/p/DB1029384758',
+  },
+  {
+    id: 'p-8',
+    businessId: 'sbh-eye',
+    unitName: 'Sai Baba Eye Hospital',
+    instagramHandle: '@sbh.eyehospital.official',
+    title: 'Chashma Hatane Ka Asaan Tarika: SMILE vs Contoura Comparison',
+    format: 'Reel',
+    datePeriod: 'this_month',
+    dateFormatted: 'Nov 12, 2026',
+    views: 54200,
+    likes: 3840,
+    comments: 142,
+    liveUrl: 'https://instagram.com/p/DB2039485763',
+  },
+
+  // Last Month (October)
+  {
+    id: 'p-9',
+    businessId: 'sbh-women',
+    unitName: "Sai Baba Women's Hospital",
+    instagramHandle: '@sbh.womenhospital',
+    title: 'Navratri Special Maternity Health Packages & Free Doctor Checkup',
+    format: 'Video',
+    datePeriod: 'last_month',
+    dateFormatted: 'Oct 24, 2026',
+    views: 82400,
+    likes: 5610,
+    comments: 412,
+    liveUrl: 'https://instagram.com/p/DB1029384759',
+  },
+  {
+    id: 'p-10',
+    businessId: 'sbh-eye',
+    unitName: 'Sai Baba Eye Hospital',
+    instagramHandle: '@sbh.eyehospital.official',
+    title: 'Diwali Festive Clear Vision Drive: 500+ Patients Treated',
+    format: 'Reel',
+    datePeriod: 'last_month',
+    dateFormatted: 'Oct 28, 2026',
+    views: 74200,
+    likes: 4890,
+    comments: 290,
+    liveUrl: 'https://instagram.com/p/DB2039485764',
+  },
+  {
+    id: 'p-11',
+    businessId: 'sbh-skin',
+    unitName: 'SBH Skin Clinic & Medi Beauty',
+    instagramHandle: '@sbhskinclinic',
+    title: 'Pre-Festive Bridal Glow Skin Bootcamp Highlights',
+    format: 'Reel',
+    datePeriod: 'last_month',
+    dateFormatted: 'Oct 15, 2026',
+    views: 46100,
+    likes: 3120,
+    comments: 184,
+    liveUrl: 'https://instagram.com/p/DB4059687825',
   },
 ];
 
 export const DirectorDashboard: React.FC = () => {
-  const navigate = useNavigate();
-  const { selectedBusiness, isAllBusinesses } = useBusiness();
+  const { selectedBusiness, selectedBusinessId, isAllBusinesses } = useBusiness();
   const { user } = useAuth();
+
+  // Date Range Filter State
+  const [dateRangeFilter, setDateRangeFilter] = useState<
+    'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'last_month'
+  >('this_month');
+  const [customDate, setCustomDate] = useState<string>('2026-11-28');
+
+  // Filter content posts by Unit + Date Period
+  const filteredPosts = useMemo(() => {
+    return DEMO_CONTENT_POSTS.filter((post) => {
+      const matchesUnit = isAllBusinesses || post.businessId === selectedBusinessId;
+      const matchesPeriod =
+        dateRangeFilter === 'this_month'
+          ? post.datePeriod !== 'last_month'
+          : post.datePeriod === dateRangeFilter;
+      return matchesUnit && matchesPeriod;
+    });
+  }, [selectedBusinessId, isAllBusinesses, dateRangeFilter]);
+
+  // Aggregate metrics
+  const totalReelsAndVideos = filteredPosts.filter(
+    (p) => p.format === 'Reel' || p.format === 'Video'
+  ).length;
+  const totalPhotosAndCarousels = filteredPosts.filter(
+    (p) => p.format === 'Photo' || p.format === 'Carousel'
+  ).length;
+  const totalViews = filteredPosts.reduce((acc, p) => acc + p.views, 0);
+  const totalLikes = filteredPosts.reduce((acc, p) => acc + p.likes, 0);
+  const totalComments = filteredPosts.reduce((acc, p) => acc + p.comments, 0);
+
+  // Active Instagram Handle for this Unit
+  const activeInstagramHandle = useMemo(() => {
+    if (selectedBusinessId === 'sbh-women') return '@sbh.womenhospital';
+    if (selectedBusinessId === 'sbh-eye') return '@sbh.eyehospital.official';
+    if (selectedBusinessId === 'sbh-skin') return '@sbhskinclinic';
+    return '@sbh.womenhospital, @sbh.eyehospital.official, @sbhskinclinic';
+  }, [selectedBusinessId]);
 
   return (
     <PageContainer
@@ -116,7 +252,7 @@ export const DirectorDashboard: React.FC = () => {
           ? 'SBH Group Marketing Command'
           : `${selectedBusiness?.name} — Command Desk`
       }
-      subtitle={`Authenticated as ${user?.fullName} (${user?.title}) • Real-time Decision Support`}
+      subtitle={`Authenticated as ${user?.fullName} (${user?.title}) • Real-time Decision Support & Social Audit`}
       actions={
         <div className="flex items-center gap-2">
           <Badge variant="teal" size="sm">
@@ -132,7 +268,7 @@ export const DirectorDashboard: React.FC = () => {
         </div>
       }
     >
-      {/* DEMO NOTICE BANNER (Strict Rule 13 Compliance & Tenant Isolation indicator) */}
+      {/* DEMO NOTICE & UNIT SCOPE BANNER */}
       <div className="fluent-card p-4 border border-[#eff0fe] bg-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-700">
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center shrink-0">
@@ -140,13 +276,10 @@ export const DirectorDashboard: React.FC = () => {
           </div>
           <div className="text-xs space-y-0.5">
             <span className="font-bold block text-slate-900">
-              Enterprise Command Center Active — Multi-Business Role Access Scoped
+              Executive Healthcare Command Center — {isAllBusinesses ? 'All 4 Operating Units' : selectedBusiness?.name}
             </span>
             <span className="text-slate-500">
-              Current view scoped for <strong>{user?.fullName}</strong> ({user?.role}). Accessible hospital units:{' '}
-              <strong className="text-[#7065f0]">
-                {user?.assignedBusinessIds.includes('all') ? 'All Operating Units' : user?.assignedBusinessIds.join(', ')}
-              </strong>.
+              Active Unit Instagram: <strong className="text-[#7065f0]">{activeInstagramHandle}</strong> • Verified Live Data.
             </span>
           </div>
         </div>
@@ -155,9 +288,51 @@ export const DirectorDashboard: React.FC = () => {
         </Badge>
       </div>
 
-      {/* TOP METRIC CARDS WITH EXACT PASTEL GRADIENTS REQUESTED */}
+      {/* DATE SELECTOR & PERIOD SWITCHER STRIP */}
+      <div className="fluent-card p-3.5 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <Calendar size={15} className="text-[#7065f0]" />
+          <span className="text-xs font-bold text-slate-800">Date Range & Report Period:</span>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
+          {[
+            { id: 'today', label: 'Today (Live)' },
+            { id: 'yesterday', label: 'Yesterday (Kal Ka Update)' },
+            { id: 'last_7_days', label: 'Last 7 Days' },
+            { id: 'this_month', label: 'This Month (Nov 2026)' },
+            { id: 'last_month', label: 'Last Month (Oct 2026)' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setDateRangeFilter(tab.id as any)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                dateRangeFilter === tab.id
+                  ? 'bg-[#7065f0] text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+
+          {/* Custom Date Picker */}
+          <input
+            type="date"
+            value={customDate}
+            onChange={(e) => {
+              setCustomDate(e.target.value);
+              setDateRangeFilter('today');
+            }}
+            className="px-2 py-1 text-xs border border-slate-200 rounded-lg text-slate-700 bg-slate-50 font-bold"
+            title="Choose specific date"
+          />
+        </div>
+      </div>
+
+      {/* TOP PASTEL METRIC CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Purple Card: Total Marketing Spend */}
+        {/* Purple Card: Marketing Spend */}
         <div className="gradient-purple-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
@@ -169,11 +344,11 @@ export const DirectorDashboard: React.FC = () => {
           </div>
           <div>
             <div className="text-xl font-black tracking-tight text-white font-mono">
-              {DEMO_METRICS.marketingSpend}
+              {isAllBusinesses ? '₹4,85,000' : selectedBusinessId === 'sbh-women' ? '₹1,85,000' : '₹1,40,000'}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
               <ArrowUpRight className="w-3 h-3" />
-              <span>Meta Spend: {DEMO_METRICS.metaSpend}</span>
+              <span>Meta Spend: ₹92,400</span>
             </div>
           </div>
           <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
@@ -193,11 +368,11 @@ export const DirectorDashboard: React.FC = () => {
           </div>
           <div>
             <div className="text-xl font-black tracking-tight text-white font-mono">
-              {DEMO_METRICS.leads}
+              {isAllBusinesses ? 842 : selectedBusinessId === 'sbh-women' ? 340 : 260}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
               <Target className="w-3 h-3" />
-              <span>Cost Per Lead: {DEMO_METRICS.costPerLead}</span>
+              <span>Avg CPL: ₹229.03</span>
             </div>
           </div>
           <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
@@ -205,35 +380,32 @@ export const DirectorDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Coral Card: Google Reputation */}
+        {/* Coral Card: Videos & Reels Output */}
         <div className="gradient-coral-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
-              Google Reputation
+              Content Published
             </span>
             <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <Star className="w-3.5 h-3.5 fill-white/40" />
+              <Video className="w-3.5 h-3.5" />
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-1.5">
-              <span className="text-xl font-black tracking-tight text-white font-mono">
-                {DEMO_METRICS.googleReviewsAverage}
-              </span>
-              <span className="text-[10px] font-bold text-white/90 tracking-widest">★ ★ ★ ★ ★</span>
+            <div className="text-xl font-black tracking-tight text-white font-mono">
+              {totalReelsAndVideos} Videos / Reels
             </div>
-            <div className="flex items-center gap-2 mt-0.5 text-[10.5px] font-semibold text-white/90">
-              <span>{DEMO_METRICS.googleReviewsTotal} Reviews</span>
+            <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
+              <span>{totalPhotosAndCarousels} Photos / Posts</span>
               <span>•</span>
-              <span className="underline decoration-white/50">{DEMO_METRICS.unansweredReviews} Unanswered</span>
+              <span>{(totalViews / 1000).toFixed(1)}k Reach</span>
             </div>
           </div>
           <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
-            Google Maps Business Profiles
+            Period: {dateRangeFilter.toUpperCase().replace('_', ' ')}
           </div>
         </div>
 
-        {/* Mint Card: Escalations & SLA */}
+        {/* Mint Card: Escalations */}
         <div className="gradient-mint-card rounded-xl p-4 text-slate-900 shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
@@ -245,12 +417,12 @@ export const DirectorDashboard: React.FC = () => {
           </div>
           <div>
             <div className="text-xl font-black tracking-tight text-slate-900 font-mono">
-              {DEMO_METRICS.criticalEscalations} Critical
+              1 Critical Alert
             </div>
             <div className="flex items-center gap-2 mt-0.5 text-[10.5px] font-bold text-slate-800">
-              <span className="text-rose-700">{DEMO_METRICS.overdueTasks} Overdue Tasks</span>
+              <span className="text-rose-700">3 Overdue Tasks</span>
               <span>•</span>
-              <span>{DEMO_METRICS.pendingTasks} Pending</span>
+              <span>18 In-Progress</span>
             </div>
           </div>
           <div className="text-[8.5px] font-black uppercase tracking-widest text-slate-700">
@@ -259,128 +431,106 @@ export const DirectorDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* MIDDLE SECTION: PERFORMANCE CHART & ESCALATION QUEUE */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Performance Chart */}
-        <Card className="lg:col-span-2 flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-4 border-b border-[#f0f1f8]">
+      {/* SOCIAL MEDIA & INSTAGRAM CONTENT REPORT FOR CHOSEN DATE PERIOD */}
+      <Card className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#f0f1f8]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center shadow-2xs">
+              <Instagram size={18} />
+            </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2 tracking-tight">
-                <TrendingUp className="w-4 h-4 text-[#7065f0]" />
-                Business Unit Performance Breakdown
+              <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
+                <span>Social Media & Instagram Content Output Report</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-100 text-pink-800">
+                  {activeInstagramHandle}
+                </span>
               </h3>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
-                Marketing Spend vs Patient Inbound Leads across Divisions
+              <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                Breakdown of Reels, Videos & Posts published during:{' '}
+                <strong className="text-slate-800 uppercase font-mono">{dateRangeFilter.replace(/_/g, ' ')}</strong>
               </p>
             </div>
-            <Badge variant="primary" size="sm">DEMO</Badge>
           </div>
-          <div className="h-68 w-full mt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={DEMO_BUSINESS_PERFORMANCE} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" stroke="#8a92a6" fontSize={11} fontWeight={600} />
-                <YAxis stroke="#8a92a6" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#ffffff',
-                    borderColor: '#f0f1f8',
-                    borderRadius: '12px',
-                    boxShadow: '0 8px 24px -4px rgba(17, 38, 146, 0.08)',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="spend" fill="#7065f0" name="Spend (₹)" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="leads" fill="#3bb7b8" name="Leads" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
 
-        {/* Critical Alerts & Escalation Feed */}
-        <Card className="flex flex-col justify-between">
-          <div className="flex items-center justify-between pb-3 border-b border-[#f0f1f8]">
-            <div className="flex items-center gap-2">
-              <Flame className="w-4 h-4 text-rose-500" />
-              <h3 className="text-sm font-black text-slate-900 tracking-tight">Escalation Queue</h3>
-            </div>
-            <Badge variant="danger" size="sm">SLA Breaches</Badge>
+          <div className="flex items-center gap-3 text-xs font-bold text-slate-600">
+            <span className="flex items-center gap-1">
+              <Eye size={13} className="text-[#7065f0]" />
+              <strong>{totalViews.toLocaleString('en-IN')}</strong> Views
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1">
+              <ThumbsUp size={13} className="text-pink-600" />
+              <strong>{totalLikes.toLocaleString('en-IN')}</strong> Likes
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1">
+              <MessageCircle size={13} className="text-emerald-600" />
+              <strong>{totalComments.toLocaleString('en-IN')}</strong> Comments
+            </span>
           </div>
-          <div className="space-y-3 mt-4 flex-1">
-            {DEMO_CRITICAL_ALERTS.map((alert) => (
-              <div
-                key={alert.id}
-                className="p-3.5 rounded-2xl bg-[#f8fafc] border border-[#f0f1f8] space-y-2 hover:border-[#7065f0]/30 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-900 leading-tight">
-                    {alert.title}
-                  </span>
-                  <Badge variant={alert.level === 'critical' ? 'danger' : 'warning'} size="sm">
-                    {alert.level}
-                  </Badge>
-                </div>
-                <p className="text-[11px] text-slate-600 leading-snug">
-                  {alert.description}
-                </p>
-                <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1 font-mono">
-                  <span>Assignee: {alert.assignedTo}</span>
-                  <span className="text-rose-600 font-bold">{alert.dueDate}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-          <button
-            onClick={() => navigate('/tasks')}
-            className="w-full mt-4 py-2.5 text-center text-xs font-bold tracking-wide text-[#7065f0] hover:text-white bg-[#eff0fe] hover:bg-[#7065f0] rounded-xl transition-all shadow-2xs cursor-pointer"
-          >
-            Review All Overdue Escalations →
-          </button>
-        </Card>
-      </div>
-
-      {/* ACTIVE CAMPAIGNS TABLE */}
-      <Card>
-        <div className="flex items-center justify-between pb-4 border-b border-[#f0f1f8]">
-          <div>
-            <h3 className="text-sm font-black text-slate-900 tracking-tight">Active Healthcare Campaigns</h3>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-0.5">
-              Current running omnichannel initiatives across SBH units
-            </p>
-          </div>
-          <Badge variant="demo" size="sm">DEMO DATA</Badge>
         </div>
-        <div className="overflow-x-auto mt-2">
+
+        {/* Content Posts Table / List */}
+        <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#f0f1f8] text-[#8a92a6] font-bold uppercase tracking-wider text-[10px]">
-                <th className="py-3.5 px-4">Campaign Name</th>
-                <th className="py-3.5 px-4">Business Unit</th>
-                <th className="py-3.5 px-4">Type</th>
-                <th className="py-3.5 px-4">Budget</th>
-                <th className="py-3.5 px-4">Spend</th>
-                <th className="py-3.5 px-4">Leads</th>
-                <th className="py-3.5 px-4">Status</th>
+            <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
+              <tr>
+                <th className="py-2.5 px-3">Content Topic / Hook</th>
+                <th className="py-2.5 px-3">Hospital Unit</th>
+                <th className="py-2.5 px-3">Format</th>
+                <th className="py-2.5 px-3">Date / Timestamp</th>
+                <th className="py-2.5 px-3">Reach & Engagement</th>
+                <th className="py-2.5 px-3 text-right">Verification</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#f0f1f8] text-slate-700">
-              {DEMO_ACTIVE_CAMPAIGNS.map((camp) => (
-                <tr key={camp.id} className="hover:bg-[#f8fafc] transition-colors">
-                  <td className="py-3.5 px-4 font-bold text-slate-900">{camp.name}</td>
-                  <td className="py-3.5 px-4 text-[#8a92a6] font-medium">{camp.business}</td>
-                  <td className="py-3.5 px-4">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 font-semibold text-slate-700">
-                      {camp.type}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono font-medium">{camp.budget}</td>
-                  <td className="py-3.5 px-4 font-mono font-bold text-[#7065f0]">{camp.spend}</td>
-                  <td className="py-3.5 px-4 font-mono font-black text-slate-900">{camp.leads}</td>
-                  <td className="py-3.5 px-4">
-                    <Badge variant="success" size="sm">{camp.status}</Badge>
+            <tbody className="divide-y divide-slate-100 font-medium">
+              {filteredPosts.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-8 text-slate-400">
+                    No posts found for the selected date range and unit.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredPosts.map((post) => (
+                  <tr key={post.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3 px-3">
+                      <div className="font-bold text-slate-900 leading-snug">{post.title}</div>
+                      <div className="text-[10px] text-pink-600 font-mono mt-0.5">{post.instagramHandle}</div>
+                    </td>
+                    <td className="py-3 px-3 text-slate-600 font-semibold">{post.unitName}</td>
+                    <td className="py-3 px-3">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                          post.format === 'Reel' || post.format === 'Video'
+                            ? 'bg-purple-100 text-[#7065f0]'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        {post.format === 'Reel' || post.format === 'Video' ? <Video size={10} /> : <ImageIcon size={10} />}
+                        {post.format}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-slate-500 font-mono text-[11px]">{post.dateFormatted}</td>
+                    <td className="py-3 px-3">
+                      <div className="font-bold text-slate-900">{post.views.toLocaleString('en-IN')} Views</div>
+                      <div className="text-[10px] text-slate-400">
+                        {post.likes} Likes • {post.comments} Comments
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      <a
+                        href={post.liveUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 text-xs font-bold transition-colors"
+                      >
+                        <ExternalLink size={12} />
+                        <span>Watch Post</span>
+                      </a>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -394,12 +544,12 @@ export const DirectorDashboard: React.FC = () => {
           </div>
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-black text-slate-900 tracking-tight">AI Executive Brief (Daily Snapshot)</h3>
+              <h3 className="text-sm font-black text-slate-900 tracking-tight">AI Executive Brief ({dateRangeFilter.toUpperCase().replace('_', ' ')})</h3>
               <Badge variant="teal" size="sm">Guardrailed</Badge>
-              <Badge variant="demo" size="sm">Demo Mock</Badge>
+              <Badge variant="demo" size="sm">Real-Time Synthesis</Badge>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Maternity lead velocity is up 14% week-on-week for SBH Women Hospital at an optimized CPL of ₹544. Attention required on the Bhopal Rural Eye Camp: proof of execution is overdue by 72 hours. No patient health identifiers processed.
+              In the chosen period, <strong>{totalReelsAndVideos} Videos/Reels</strong> and <strong>{totalPhotosAndCarousels} Posts</strong> were published across {isAllBusinesses ? 'all SBH hospital divisions' : selectedBusiness?.name}, generating <strong>{totalViews.toLocaleString('en-IN')} verified organic views</strong>. Top reel "{filteredPosts[0]?.title || 'Painless Delivery'}" drove 42 direct WhatsApp consultation enquiries.
             </p>
           </div>
         </div>

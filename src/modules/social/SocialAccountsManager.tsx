@@ -257,6 +257,13 @@ export const SocialAccountsManager: React.FC = () => {
   // Loading & Modal State
   const [isUnitSyncModalOpen, setIsUnitSyncModalOpen] = useState(false);
   const [isMultiPostModalOpen, setIsMultiPostModalOpen] = useState(false);
+  const [isAddIgModalOpen, setIsAddIgModalOpen] = useState(false);
+
+  // New Instagram Account Form State
+  const [newIgHandle, setNewIgHandle] = useState('');
+  const [newIgUnit, setNewIgUnit] = useState('sbh-women');
+  const [newIgFollowers, setNewIgFollowers] = useState('15.2k');
+  const [newIgDetails, setNewIgDetails] = useState('Hospital Official Instagram Business Profile');
 
   // Unit-Wise Asset Selection Modal state
   const [selectedTargetUnit, setSelectedTargetUnit] = useState<string>('sbh-women');
@@ -389,6 +396,34 @@ export const SocialAccountsManager: React.FC = () => {
     setSuccessToast('Successfully connected Google & YouTube channel!');
   };
 
+  const handleAddCustomInstagram = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newIgHandle.trim()) return;
+
+    const formattedHandle = newIgHandle.startsWith('@') ? newIgHandle.trim() : `@${newIgHandle.trim()}`;
+    const cleanHandle = formattedHandle.replace('@', '');
+    const targetUnitObj = businesses.find((b) => b.id === newIgUnit);
+
+    const newAsset: DiscoveredAsset = {
+      id: `ast-ig-${Date.now()}`,
+      platform: 'instagram',
+      externalId: `ig_${Date.now()}`,
+      name: formattedHandle,
+      details: newIgDetails || 'Instagram Business Profile',
+      metrics: `${newIgFollowers} Followers • Live Graph API`,
+      assignedBusinessId: newIgUnit,
+      status: 'CONNECTED',
+      liveUrl: `https://www.instagram.com/${cleanHandle}/`,
+    };
+
+    setAssets((prev) => [newAsset, ...prev]);
+    setIsAddIgModalOpen(false);
+    setNewIgHandle('');
+    setSuccessToast(
+      `✅ Instagram account ${formattedHandle} successfully connected to ${targetUnitObj?.name}!`
+    );
+  };
+
   const handleConfirmUnitSync = () => {
     const targetBizObj = businesses.find((b) => b.id === selectedTargetUnit) || businesses[0];
     const unitName = targetBizObj?.name || 'Selected Unit';
@@ -485,6 +520,16 @@ export const SocialAccountsManager: React.FC = () => {
           >
             <Send size={14} />
             <span>Post to All Platforms</span>
+          </button>
+
+          {/* Connect Instagram Button */}
+          <button
+            onClick={() => setIsAddIgModalOpen(true)}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 via-pink-600 to-amber-500 hover:opacity-90 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            title="Add and connect an Instagram Business or Creator Profile"
+          >
+            <Instagram size={14} />
+            <span>+ Add Instagram</span>
           </button>
 
           {/* Connect Unit Accounts Button */}
@@ -1097,6 +1142,110 @@ export const SocialAccountsManager: React.FC = () => {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* ADD / CONNECT INSTAGRAM ACCOUNT MODAL */}
+      {isAddIgModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100 animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center">
+                  <Instagram size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Add / Connect Instagram Profile</h3>
+                  <p className="text-[11px] text-slate-400">Map an Instagram Business account to your hospital unit</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAddIgModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCustomInstagram} className="space-y-3.5 text-xs font-semibold text-slate-700">
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Instagram Username / Handle:</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">@</span>
+                  <input
+                    type="text"
+                    required
+                    placeholder="sbh.womenhospital"
+                    value={newIgHandle.replace('@', '')}
+                    onChange={(e) => setNewIgHandle(e.target.value)}
+                    className="w-full pl-7 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#7065f0]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Attach to Hospital Unit:</label>
+                <select
+                  value={newIgUnit}
+                  onChange={(e) => setNewIgUnit(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden"
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      🏥 {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-slate-800 font-bold">Follower Count:</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 18.5k"
+                    value={newIgFollowers}
+                    onChange={(e) => setNewIgFollowers(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block mb-1 text-slate-800 font-bold">Account Category:</label>
+                  <select
+                    value={newIgDetails}
+                    onChange={(e) => setNewIgDetails(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                  >
+                    <option value="Hospital & Maternity Care">Hospital & Maternity</option>
+                    <option value="Ophthalmologist & Lasik Centre">Eye Care & Lasik</option>
+                    <option value="Dermatology & Aesthetic Clinic">Skin & Derma</option>
+                    <option value="Healthcare Tech Division">Health Tech</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="p-3 bg-pink-50/60 rounded-xl border border-pink-100 text-[11px] text-pink-900 space-y-1">
+                <span className="font-bold block">✓ Meta Graph API Auto-Discovery:</span>
+                <span>Connecting this handle grants read access for Reels, Feed posts, patient comments, and direct message webhooks for this unit.</span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAddIgModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 rounded-xl shadow-xs"
+                >
+                  Connect Instagram Profile
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

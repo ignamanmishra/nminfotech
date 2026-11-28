@@ -40,6 +40,9 @@ import {
   Clock,
   CheckCircle,
   AlertTriangle,
+  Plus,
+  HelpCircle,
+  Info,
 } from 'lucide-react';
 
 interface InstagramPostItem {
@@ -305,6 +308,63 @@ export const MetaAdsModule = () => {
   // AI Auto-Reply Bot Toggle
   const [aiAutoReplyBot, setAiAutoReplyBot] = useState<boolean>(true);
   const [autoReplyToast, setAutoReplyToast] = useState<string | null>(null);
+
+  // Meta Developer Setup Guide Modal
+  const [isMetaGuideModalOpen, setIsMetaGuideModalOpen] = useState(false);
+
+  // Add Custom Meta Ad Account Modal State
+  const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
+  const [newAccountName, setNewAccountName] = useState('');
+  const [newAdAccountId, setNewAdAccountId] = useState('');
+  const [newFbPageId, setNewFbPageId] = useState('');
+  const [newAccountBusinessId, setNewAccountBusinessId] = useState('sbh-women');
+
+  // Custom Accounts stored in localStorage
+  const [customAccounts, setCustomAccounts] = useState<Array<{
+    id: string;
+    businessId: string;
+    accountName: string;
+    pageName: string;
+    adAccountId: string;
+    facebookPageId: string;
+  }>>(() => {
+    try {
+      const saved = localStorage.getItem('sbh_custom_meta_ad_accounts');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const handleCreateAdAccount = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAdAccountId.trim() || !newAccountName.trim()) return;
+
+    const matchedUnit = businesses.find((b) => b.id === newAccountBusinessId);
+    const newEntry = {
+      id: `custom-acc-${Date.now()}`,
+      businessId: newAccountBusinessId,
+      accountName: newAccountName,
+      pageName: matchedUnit?.name || 'Custom Unit Page',
+      adAccountId: newAdAccountId.startsWith('act_') ? newAdAccountId : `act_${newAdAccountId}`,
+      facebookPageId: newFbPageId || 'Pending Page Mapping',
+    };
+
+    const updated = [newEntry, ...customAccounts];
+    setCustomAccounts(updated);
+    try {
+      localStorage.setItem('sbh_custom_meta_ad_accounts', JSON.stringify(updated));
+    } catch {
+      // ignore
+    }
+
+    setIsAddAccountModalOpen(false);
+    setNewAccountName('');
+    setNewAdAccountId('');
+    setNewFbPageId('');
+    setAutoReplyToast(`✅ Attached new Meta Ad Account (${newEntry.adAccountId}) successfully!`);
+    setTimeout(() => setAutoReplyToast(null), 4000);
+  };
 
   // Playable Reel / Video Modal State
   const [activeVideoModal, setActiveVideoModal] = useState<{
@@ -675,6 +735,16 @@ export const MetaAdsModule = () => {
             <span>{isSyncing ? 'Syncing Live...' : 'Connect & Sync'}</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setIsMetaGuideModalOpen(true)}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-purple-100 hover:bg-purple-200 text-purple-900 text-xs font-bold rounded-xl border border-purple-200 transition-colors shadow-2xs cursor-pointer"
+            title="Meta App Use Cases Configuration Guide"
+          >
+            <HelpCircle size={13} className="text-purple-700" />
+            <span>Meta App Use Cases Guide</span>
+          </button>
+
           <a
             href="https://adsmanager.facebook.com"
             target="_blank"
@@ -685,6 +755,36 @@ export const MetaAdsModule = () => {
             <ExternalLink size={12} className="text-slate-400" />
           </a>
         </div>
+      </div>
+
+      {/* 1-Click Hospital Unit Filter Bar */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <button
+          type="button"
+          onClick={() => setSelectedBusinessId('all')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+            selectedBusinessId === 'all'
+              ? 'bg-[#7065f0] text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }`}
+        >
+          🏢 All 4 Units
+        </button>
+        {businesses.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            onClick={() => setSelectedBusinessId(b.id)}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
+              selectedBusinessId === b.id
+                ? 'bg-[#7065f0] text-white shadow-sm'
+                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            {b.id === 'sbh-women' ? '🌸 ' : b.id === 'sbh-eye' ? '👁️ ' : b.id === 'sbh-skin' ? '✨ ' : '🚀 '}
+            {b.name}
+          </button>
+        ))}
       </div>
 
       {/* AI AUTO-REPLY BOT & AUTOMATION BANNER */}
@@ -1911,7 +2011,7 @@ export const MetaAdsModule = () => {
       {/* TAB 6: UNIT AD ACCOUNTS MAPPING */}
       {activeTab === 'accounts' && (
         <div className="fluent-card p-6 space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
               <h2 className="text-base font-black text-slate-900 tracking-tight">
                 Connected Hospital Unit Ad Accounts & Facebook Pages
@@ -1920,17 +2020,27 @@ export const MetaAdsModule = () => {
                 Each hospital unit has its dedicated Meta Ad Account, Facebook Page & Instagram profile mapped.
               </p>
             </div>
-            <button
-              onClick={handleAutoSyncMeta}
-              className="px-3.5 py-1.5 bg-[#eff0fe] hover:bg-[#7065f0] text-[#7065f0] hover:text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} />
-              <span>Sync All Accounts</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsAddAccountModalOpen(true)}
+                className="px-3.5 py-1.5 bg-[#7065f0] hover:bg-[#5e52e4] text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>Add Meta Ad Account</span>
+              </button>
+              <button
+                onClick={handleAutoSyncMeta}
+                className="px-3.5 py-1.5 bg-[#eff0fe] hover:bg-[#7065f0] text-[#7065f0] hover:text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} />
+                <span>Sync All Accounts</span>
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {DEMO_META_ACCOUNTS.map((acc) => (
+            {[...DEMO_META_ACCOUNTS, ...customAccounts].map((acc) => (
               <div
                 key={acc.id}
                 className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3"
@@ -2028,6 +2138,201 @@ export const MetaAdsModule = () => {
               <p className="text-xs text-slate-300 leading-relaxed font-medium">
                 {activeVideoModal.caption}
               </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 1: ADD CUSTOM META AD ACCOUNT */}
+      {isAddAccountModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Plus size={18} className="text-[#7065f0]" />
+                <h3 className="text-sm font-black text-slate-900">
+                  Attach Meta Ad Account to Hospital Unit
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddAccountModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateAdAccount} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Select Hospital Unit
+                </label>
+                <select
+                  value={newAccountBusinessId}
+                  onChange={(e) => setNewAccountBusinessId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Ad Account Label / Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. SBH Women Maternity Growth Ads"
+                  value={newAccountName}
+                  onChange={(e) => setNewAccountName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Meta Ad Account ID
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="act_1457917466299916"
+                  value={newAdAccountId}
+                  onChange={(e) => setNewAdAccountId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Facebook Page ID (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="368285673301793"
+                  value={newFbPageId}
+                  onChange={(e) => setNewFbPageId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddAccountModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl transition-all shadow-xs"
+                >
+                  Save & Attach Account
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: META DEVELOPER USE CASES SETUP GUIDE */}
+      {isMetaGuideModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <HelpCircle size={20} className="text-[#7065f0]" />
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    Meta App Use Cases Setup Guide
+                  </h3>
+                  <p className="text-[11px] text-slate-500 font-semibold">
+                    App ID: 1734699647553879 • Business: 2706956106352821
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMetaGuideModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-slate-700">
+              <div className="p-3 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-1">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                  <CheckCircle size={14} className="text-emerald-600" />
+                  <span>Use Cases Already Added in Your App:</span>
+                </div>
+                <ul className="list-disc pl-5 text-[11px] text-emerald-900 space-y-0.5 font-medium">
+                  <li>Create & manage ads with Marketing API (Ads & Leads Active)</li>
+                  <li>Connect with customers through WhatsApp (WhatsApp Active)</li>
+                  <li>Access the Threads API (Threads Active)</li>
+                </ul>
+              </div>
+
+              <div className="p-3 bg-amber-50 rounded-2xl border border-amber-200 space-y-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                  <Info size={14} className="text-amber-600" />
+                  <span>Crucial 2 Use Cases Needed for Posts & Reels:</span>
+                </div>
+                <div className="space-y-1.5 text-[11px] text-amber-950 font-medium">
+                  <p>
+                    Aapke Meta developer console me top-right me <strong className="bg-white px-1.5 py-0.5 rounded border border-amber-300">"Add use cases"</strong> button par click karein aur ye do options select karein:
+                  </p>
+                  <div className="p-2 bg-white rounded-xl border border-amber-200 space-y-1">
+                    <div className="font-bold text-slate-900">
+                      1. Manage everything on your Page (Pages API)
+                    </div>
+                    <div className="text-slate-500 text-[10px]">
+                      👉 Isse Facebook Pages ke posts, patient comments, reach aur direct automated replies live sync honge.
+                    </div>
+                  </div>
+                  <div className="p-2 bg-white rounded-xl border border-amber-200 space-y-1">
+                    <div className="font-bold text-slate-900">
+                      2. Manage messaging & content on Instagram (Instagram API)
+                    </div>
+                    <div className="text-slate-500 text-[10px]">
+                      👉 Isse Instagram ke reels, feed posts, patient comments aur AI auto-replies panel me live fetch honge.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
+                <div className="font-bold text-slate-900">Next Step:</div>
+                <p className="text-[11px] text-slate-600 font-medium">
+                  Ye do use cases add karne ke baad, is panel me <strong>"Connect & Sync"</strong> button click karein. Token automatically refresh ho jayega aur aapke saare Page posts aur Instagram reels bina kisi manual token ke panel me live aa jayenge!
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-between">
+              <a
+                href="https://developers.facebook.com/apps/1734699647553879/use_cases/?business_id=2706956106352821"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7065f0] hover:underline"
+              >
+                <span>Open Meta Developer Console</span>
+                <ExternalLink size={12} />
+              </a>
+              <button
+                type="button"
+                onClick={() => setIsMetaGuideModalOpen(false)}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl transition-all shadow-xs"
+              >
+                Samajh Gaya (Close)
+              </button>
             </div>
           </div>
         </div>
