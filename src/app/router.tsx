@@ -2,9 +2,14 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { MainLayout } from '@/layouts/MainLayout';
 import { DirectorDashboard } from '@/modules/dashboard/DirectorDashboard';
 import { ModulePlaceholder } from '@/components/common/ModulePlaceholder';
+import { Login } from '@/modules/auth/Login';
 import { AuthGuard } from './guards/AuthGuard';
 
 export const router = createBrowserRouter([
+  {
+    path: '/login',
+    element: <Login />,
+  },
   {
     path: '/',
     element: (

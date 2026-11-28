@@ -2,20 +2,20 @@ import React from 'react';
 import { cn } from '@/utils/cn';
 
 interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  glow?: boolean;
+  hover?: boolean;
 }
 
 export const Card: React.FC<CardProps> = ({
   className,
-  glow = false,
+  hover = false,
   children,
   ...props
 }) => {
   return (
     <div
       className={cn(
-        'bg-slate-900/90 border border-slate-800/80 rounded-xl p-5 backdrop-blur-sm transition-all',
-        glow && 'hover:border-slate-700 hover:shadow-xl hover:shadow-cyan-950/20',
+        'fluent-card p-6 bg-white border border-[#f0f1f8]',
+        hover && 'fluent-card-hover',
         className
       )}
       {...props}

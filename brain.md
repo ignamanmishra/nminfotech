@@ -253,16 +253,35 @@ src/
 - Business selector, date filters and status filters reused consistently.
 - Use optimistic updates only where rollback/error handling is reliable.
 
-### Design direction
-Premium, modern, enterprise dashboard:
-- Dark navy/charcoal base with restrained accent colors
-- Clear typography and hierarchy
-- High information density without clutter
-- White/gray cards and readable charts
-- Consistent spacing, borders, radii, status colors
-- Responsive sidebar and mobile navigation
-- Light/dark mode may be added after core UI is stable
-- Avoid decorative graphics that reduce clarity
+### Design direction & exact tokens
+Clean, modern enterprise healthcare SaaS aesthetic:
+- **Primary Brand:** `#7065f0` (`bg-[#7065f0]`, `text-[#7065f0]`)
+- **Primary Hover:** `#5e52e4` (`hover:bg-[#5e52e4]`)
+- **Primary Tint (Soft):** `#eff0fe` (`bg-[#eff0fe]`)
+- **Footer Gradient:** `linear-gradient(90deg, #3a57e8 0%, #7065f0 50%, #5e52e4 100%)`
+- **Page Background:** `#f8fafc` / `#f4f5fa` (`bg-slate-50` / `bg-[#f4f5fa]`)
+- **Card Background:** `#ffffff` (`fluent-card`, `border-[#f0f1f8]`)
+- **Dark Heading Text:** `#232d42` / `#0f172a` (`text-[#232d42]` / `text-slate-900`)
+- **Muted Text:** `#8a92a6` / `#64748b` (`text-slate-500` / `text-[#8a92a6]`)
+- **Accent Teal:** `#3bb7b8` (`bg-teal-50 text-[#3bb7b8]`)
+
+#### Metric Cards Pastel Gradients:
+- **Purple Card:** `linear-gradient(135deg, #8a7ff5 0%, #a497fc 100%)`
+- **Teal Card:** `linear-gradient(135deg, #5ec4c7 0%, #80e3e6 100%)`
+- **Coral Card:** `linear-gradient(135deg, #f9a69b 0%, #fcbeb1 100%)`
+- **Mint Card:** `linear-gradient(135deg, #68dba0 0%, #91efb6 100%)`
+
+#### Typography:
+- Font family: `Plus Jakarta Sans`, system-ui, -apple-system, sans-serif
+- Main Titles / Headings: `font-black text-slate-900 tracking-tight` (Font weight 800 or 900)
+- Subtitles: `text-xs font-semibold text-slate-500 uppercase tracking-wider`
+- Button Labels: `text-xs font-bold tracking-wide rounded-xl shadow-xs`
+- Status Badges / Chips: `text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-lg`
+
+#### Enterprise Fixed Footer (`HospitalFooter.tsx`):
+- Pinned to bottom (`z-2000`, fixed footer with `pb-10` / `pb-12` main wrapper padding)
+- Branded for **SBH Group Of Hospitals** and **Architected by Naman Mishra**
+- Responsive layout supporting dual desktop and mobile viewport configurations
 
 ---
 

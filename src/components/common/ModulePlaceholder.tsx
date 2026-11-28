@@ -23,28 +23,30 @@ export const ModulePlaceholder: React.FC<ModulePlaceholderProps> = ({
       title={title}
       subtitle={`SBH Marketing Command Center — ${moduleName}`}
       actions={
-        <Badge variant="demo" size="md">
+        <Badge variant="primary" size="md">
           {targetPhase}
         </Badge>
       }
     >
-      <Card className="flex flex-col items-center justify-center py-16 px-6 text-center border-dashed border-slate-800">
-        <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 mb-4">
+      <Card className="flex flex-col items-center justify-center py-16 px-6 text-center border border-[#f0f1f8]">
+        <div className="w-14 h-14 rounded-2xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center mb-4 shadow-xs">
           <Construction className="w-7 h-7" />
         </div>
-        <h2 className="text-xl font-bold text-white mb-2">{title} Module</h2>
-        <p className="text-sm text-slate-400 max-w-lg mb-6 leading-relaxed">
+        <h2 className="text-xl font-black text-slate-900 tracking-tight mb-2">
+          {title} Module
+        </h2>
+        <p className="text-xs sm:text-sm text-[#8a92a6] max-w-lg mb-6 leading-relaxed">
           {description}
         </p>
         <div className="flex items-center gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7065f0] hover:bg-[#5e52e4] text-xs font-bold text-white transition-all shadow-xs"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Director Dashboard
+            Back to Command Dashboard
           </Link>
-          <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-400">
+          <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-600">
             <span>Scheduled for {targetPhase}</span>
           </div>
         </div>

@@ -1,0 +1,57 @@
+import { UserProfile } from '@/types/auth';
+
+export const DEMO_PROFILES: UserProfile[] = [
+  {
+    id: 'user-director',
+    email: 'director@sbhhospital.com',
+    fullName: 'Dr. SBH Director',
+    title: 'Executive Director',
+    role: 'director',
+    assignedBusinessIds: ['all'],
+    phone: '+91 98765 43210',
+  },
+  {
+    id: 'user-mkt-head',
+    email: 'naman@sbhhospital.com',
+    fullName: 'Naman Mishra',
+    title: 'Marketing Head & Chief Architect',
+    role: 'marketing_head',
+    assignedBusinessIds: ['all'],
+    phone: '+91 99999 88888',
+  },
+  {
+    id: 'user-eye-mgr',
+    email: 'neha.eye@sbhhospital.com',
+    fullName: 'Dr. Neha Sharma',
+    title: 'Hospital Unit Manager',
+    role: 'business_manager',
+    assignedBusinessIds: ['sbh-eye'],
+    phone: '+91 98765 11111',
+  },
+  {
+    id: 'user-social-mgr',
+    email: 'pooja.social@sbhhospital.com',
+    fullName: 'Pooja Verma',
+    title: 'Social Media & Reputation Lead',
+    role: 'social_media_manager',
+    assignedBusinessIds: ['sbh-women', 'sbh-skin'],
+    phone: '+91 98765 22222',
+  },
+  {
+    id: 'user-camp-coord',
+    email: 'rahul.camps@sbhhospital.com',
+    fullName: 'Rahul Singh',
+    title: 'Rural & Urban Camp Coordinator',
+    role: 'camp_coordinator',
+    assignedBusinessIds: ['sbh-eye', 'sbh-women'],
+    phone: '+91 98765 33333',
+  },
+  {
+    id: 'user-admin',
+    email: 'admin@sbhhospital.com',
+    fullName: 'System Super Administrator',
+    title: 'Security & Access Administrator',
+    role: 'super_admin',
+    assignedBusinessIds: ['all'],
+  },
+];

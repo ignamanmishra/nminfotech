@@ -1,13 +1,4 @@
-export type UserRole =
-  | 'super_admin'
-  | 'director'
-  | 'marketing_head'
-  | 'marketing_manager'
-  | 'marketing_executive'
-  | 'social_media_manager'
-  | 'camp_coordinator'
-  | 'business_manager'
-  | 'viewer';
+export * from './auth';
 
 export interface Business {
   id: string;
@@ -18,15 +9,6 @@ export interface Business {
   badgeBg: string;
   badgeText: string;
   isActive: boolean;
-}
-
-export interface UserProfile {
-  id: string;
-  email: string;
-  fullName: string;
-  role: UserRole;
-  assignedBusinesses: string[]; // Business IDs or ['all']
-  avatarUrl?: string;
 }
 
 export interface MetricCardData {

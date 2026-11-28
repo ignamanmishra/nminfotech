@@ -1,13 +1,18 @@
 import React from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 
 interface AuthGuardProps {
   children: React.ReactNode;
 }
 
-/**
- * Phase 1 Placeholder AuthGuard
- * In Phase 2, this will check the active Supabase session and redirect to /login
- */
 export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
   return <>{children}</>;
 };
