@@ -1,6 +1,19 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { MainLayout } from '@/layouts/MainLayout';
 import { DirectorDashboard } from '@/modules/dashboard/DirectorDashboard';
+import { CampaignsModule } from '@/modules/campaigns/CampaignsModule';
+import { ContentStudio } from '@/modules/publishing/ContentStudio';
+import { TasksModule } from '@/modules/tasks/TasksModule';
+import { UnifiedInbox } from '@/modules/inbox/UnifiedInbox';
+import { GoogleReviews } from '@/modules/reviews/GoogleReviews';
+import { CampsModule } from '@/modules/camps/CampsModule';
+import { HoardingsModule } from '@/modules/hoardings/HoardingsModule';
+import { NewspaperAdsModule } from '@/modules/newspaper-ads/NewspaperAdsModule';
+import { ApprovalCenter } from '@/modules/approvals/ApprovalCenter';
+import { AiAssistantModule } from '@/modules/ai-assistant/AiAssistantModule';
+import { BusinessesModule } from '@/modules/businesses/BusinessesModule';
+import { UsersModule } from '@/modules/users/UsersModule';
+import { AuditLogsModule } from '@/modules/audit-logs/AuditLogsModule';
 import { ModulePlaceholder } from '@/components/common/ModulePlaceholder';
 import { Login } from '@/modules/auth/Login';
 import { AuthGuard } from './guards/AuthGuard';
@@ -25,33 +38,19 @@ export const router = createBrowserRouter([
       // Marketing
       {
         path: 'campaigns',
-        element: (
-          <ModulePlaceholder
-            title="Campaign Master"
-            moduleName="Campaigns"
-            description="Parent entity management for multi-channel digital, outdoor, and healthcare campaigns."
-            targetPhase="Phase 5"
-          />
-        ),
+        element: <CampaignsModule />,
       },
       {
         path: 'publishing',
-        element: (
-          <ModulePlaceholder
-            title="Content Studio & Publishing"
-            moduleName="Publishing"
-            description="Create once, generate platform variants for Instagram, Facebook, YouTube, LinkedIn, X, and Threads with approval workflows."
-            targetPhase="Phase 6"
-          />
-        ),
+        element: <ContentStudio />,
       },
       {
         path: 'calendar',
         element: (
           <ModulePlaceholder
-            title="Publishing Calendar"
+            title="Publishing & Activations Calendar"
             moduleName="Calendar"
-            description="Unified view of scheduled social posts, campaigns, newspaper ads, and outdoor hoardings."
+            description="Unified view of scheduled social posts, campaigns, print insertions, and medical camps."
             targetPhase="Phase 5"
           />
         ),
@@ -60,7 +59,7 @@ export const router = createBrowserRouter([
         path: 'social',
         element: (
           <ModulePlaceholder
-            title="Social Accounts"
+            title="Social Accounts Manager"
             moduleName="Social"
             description="Manage business mapping, connection health, token references, and sync statuses."
             targetPhase="Phase 6"
@@ -92,82 +91,33 @@ export const router = createBrowserRouter([
       // Engagement
       {
         path: 'inbox',
-        element: (
-          <ModulePlaceholder
-            title="Unified Social Inbox"
-            moduleName="Inbox"
-            description="Multi-platform message aggregation, sentiment tagging, intent classification, and AI reply drafts."
-            targetPhase="Phase 7"
-          />
-        ),
+        element: <UnifiedInbox />,
       },
       {
         path: 'reviews',
-        element: (
-          <ModulePlaceholder
-            title="Google Business Reviews"
-            moduleName="Reviews"
-            description="Multi-profile Google reputation tracking, sentiment classification, and response approval."
-            targetPhase="Phase 7"
-          />
-        ),
+        element: <GoogleReviews />,
       },
       // Offline Marketing
       {
         path: 'camps',
-        element: (
-          <ModulePlaceholder
-            title="Camps & Events"
-            moduleName="Camps"
-            description="Medical camp coordination, doctor team assignment, aggregate attendance, and verified photo proof."
-            targetPhase="Phase 10"
-          />
-        ),
+        element: <CampsModule />,
       },
       {
         path: 'hoardings',
-        element: (
-          <ModulePlaceholder
-            title="Hoardings & Outdoor Media"
-            moduleName="Hoardings"
-            description="Outdoor media location management, installation photo proof, vendor contracts, and expiry timers."
-            targetPhase="Phase 10"
-          />
-        ),
+        element: <HoardingsModule />,
       },
       {
         path: 'newspaper-ads',
-        element: (
-          <ModulePlaceholder
-            title="Newspaper Ads"
-            moduleName="Newspaper Ads"
-            description="Print edition insertions, publication reminders, and clipping proof validation."
-            targetPhase="Phase 10"
-          />
-        ),
+        element: <NewspaperAdsModule />,
       },
       // Operations
       {
         path: 'tasks',
-        element: (
-          <ModulePlaceholder
-            title="Task Management & Delegation"
-            moduleName="Tasks"
-            description="Accountability engine with strict SLA deadlines, reminder triggers, proof requirements, and Director escalations."
-            targetPhase="Phase 4"
-          />
-        ),
+        element: <TasksModule />,
       },
       {
         path: 'approvals',
-        element: (
-          <ModulePlaceholder
-            title="Approval Center"
-            moduleName="Approvals"
-            description="Multi-tier sign-off for campaigns, budgets, social creatives, and sensitive replies."
-            targetPhase="Phase 4"
-          />
-        ),
+        element: <ApprovalCenter />,
       },
       {
         path: 'notifications',
@@ -205,37 +155,16 @@ export const router = createBrowserRouter([
       },
       {
         path: 'ai-assistant',
-        element: (
-          <ModulePlaceholder
-            title="AI Marketing Assistant"
-            moduleName="AI Assistant"
-            description="Guardrailed, context-aware marketing intelligence with strict patient privacy boundaries."
-            targetPhase="Phase 12"
-          />
-        ),
+        element: <AiAssistantModule />,
       },
       // Administration
       {
         path: 'businesses',
-        element: (
-          <ModulePlaceholder
-            title="Business Units Master"
-            moduleName="Businesses"
-            description="Manage SBH hospital units, clinics, branches, branding colors, and metadata."
-            targetPhase="Phase 3"
-          />
-        ),
+        element: <BusinessesModule />,
       },
       {
         path: 'users',
-        element: (
-          <ModulePlaceholder
-            title="Users & Access Control"
-            moduleName="Users"
-            description="Role assignments, user business access permissions, and session audits."
-            targetPhase="Phase 2"
-          />
-        ),
+        element: <UsersModule />,
       },
       {
         path: 'integrations',
@@ -272,14 +201,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'audit-logs',
-        element: (
-          <ModulePlaceholder
-            title="Audit Logs"
-            moduleName="Audit Logs"
-            description="Immutable record of sensitive actions, budget changes, public postings, and escalations."
-            targetPhase="Phase 2"
-          />
-        ),
+        element: <AuditLogsModule />,
       },
       // Fallback
       {
