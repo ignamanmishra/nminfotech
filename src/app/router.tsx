@@ -16,6 +16,7 @@ import { UsersModule } from '@/modules/users/UsersModule';
 import { AuditLogsModule } from '@/modules/audit-logs/AuditLogsModule';
 import { ModulePlaceholder } from '@/components/common/ModulePlaceholder';
 import { Login } from '@/modules/auth/Login';
+import { MetaAdsModule } from '@/modules/meta-ads/MetaAdsModule';
 import { AuthGuard } from './guards/AuthGuard';
 
 export const router = createBrowserRouter([
@@ -57,25 +58,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'social',
-        element: (
-          <ModulePlaceholder
-            title="Social Accounts Manager"
-            moduleName="Social"
-            description="Manage business mapping, connection health, token references, and sync statuses."
-            targetPhase="Phase 6"
-          />
-        ),
+        element: <MetaAdsModule />,
       },
       {
         path: 'meta-ads',
-        element: (
-          <ModulePlaceholder
-            title="Meta Ads Intelligence"
-            moduleName="Meta Ads"
-            description="Read-only ad spend, CTR, CPL, impressions, and authorized budget-change approvals."
-            targetPhase="Phase 8"
-          />
-        ),
+        element: <MetaAdsModule />,
       },
       {
         path: 'whatsapp',
