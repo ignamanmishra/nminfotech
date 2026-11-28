@@ -127,7 +127,7 @@ export async function launchFacebookLogin(appId?: string): Promise<FacebookLogin
           try {
             // 1. Fetch User Identity
             const userRes = await fetch(
-              `https://graph.facebook.com/v21.0/me?fields=id,name,email&access_token=${token}`
+              `https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${token}`
             );
             const userData = await userRes.json();
 

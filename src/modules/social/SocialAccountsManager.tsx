@@ -3,7 +3,6 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { launchFacebookLogin } from '@/services/integrations/facebookAuth';
 import { launchGoogleLogin } from '@/services/integrations/googleAuth';
 import {
-  loginWithFacebookSupabase,
   loginWithGoogleSupabase,
   getProviderTokenFromSession,
 } from '@/services/integrations/supabaseOAuth';
@@ -191,17 +190,11 @@ export const SocialAccountsManager: React.FC = () => {
     }
   };
 
-  // 1-Click Facebook OAuth Pop-up Login
+  // 1-Click Facebook OAuth Pop-up Login (Direct Meta JS SDK pop-up)
   const handleFacebookLogin = async (overrideAppId?: string) => {
     setIsDiscovering(true);
 
-    // Try Supabase Auth OAuth first (Redirects via https://fdpkflazswamyvcfrvbm.supabase.co/auth/v1/callback)
-    const sbRes = await loginWithFacebookSupabase();
-    if (sbRes.success) {
-      return;
-    }
-
-    const targetAppId = overrideAppId || appIdInput || undefined;
+    const targetAppId = overrideAppId || appIdInput || '1734699647553879';
     const res = await launchFacebookLogin(targetAppId);
     setIsDiscovering(false);
 

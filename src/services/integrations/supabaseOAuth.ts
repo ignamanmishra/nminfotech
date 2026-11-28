@@ -13,6 +13,9 @@ export async function loginWithFacebookSupabase(redirectTo?: string) {
       options: {
         redirectTo: targetUrl,
         scopes: 'public_profile',
+        queryParams: {
+          scope: 'public_profile',
+        },
       },
     });
 
