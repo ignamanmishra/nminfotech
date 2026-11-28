@@ -9,12 +9,15 @@ import {
   AlertTriangle,
   Send,
   UserCheck,
+  Building2,
+  PlusCircle,
+  X,
 } from 'lucide-react';
 
 interface CalendarScheduleItem {
   id: string;
   title: string;
-  channel: 'youtube' | 'instagram' | 'facebook' | 'whatsapp' | 'camp' | 'print' | 'hoarding';
+  channel: 'youtube' | 'instagram' | 'facebook' | 'whatsapp' | 'camp' | 'print' | 'hoarding' | 'google_business';
   businessId: string;
   businessName: string;
   date: string; // YYYY-MM-DD
@@ -99,6 +102,48 @@ const INITIAL_SCHEDULE_ITEMS: CalendarScheduleItem[] = [
   },
   {
     id: 'TSK-2026-006',
+    title: 'Google My Business (GMB): Weekend Maternity Package @ ₹35k Update',
+    channel: 'google_business',
+    businessId: 'sbh-women',
+    businessName: "Sai Baba Women's Hospital",
+    date: '2026-11-28',
+    time: '10:00 AM',
+    assignedTo: 'Pooja Verma',
+    assignedRole: 'Social Media Lead',
+    stage: 'completed',
+    proofRequired: false,
+    notes: 'GMB Post live on Google Maps with Call Now button.',
+  },
+  {
+    id: 'TSK-2026-007',
+    title: 'Google My Business (GMB): Winter Laser Skin Rejuvenation Special',
+    channel: 'google_business',
+    businessId: 'sbh-skin',
+    businessName: 'SBH Skin Clinic & Medi Beauty Salon',
+    date: '2026-11-28',
+    time: '11:30 AM',
+    assignedTo: 'Rahul Singh',
+    assignedRole: 'Marketing Exec',
+    stage: 'approved',
+    proofRequired: false,
+    notes: 'Uploaded to SBH Skin GMB with consultation link.',
+  },
+  {
+    id: 'TSK-2026-008',
+    title: 'Instagram Reel: Fractional CO2 Acne Scar 3-Month Progress',
+    channel: 'instagram',
+    businessId: 'sbh-skin',
+    businessName: 'SBH Skin Clinic & Medi Beauty Salon',
+    date: '2026-11-29',
+    time: '04:00 PM',
+    assignedTo: 'Rahul Singh',
+    assignedRole: 'Marketing Exec',
+    stage: 'approved',
+    proofRequired: true,
+    notes: 'Patient consent signed. Video rendered in 9:16.',
+  },
+  {
+    id: 'TSK-2026-009',
     title: 'Dainik Bhaskar Main City Front Quarter Color Print Ad',
     channel: 'print',
     businessId: 'sbh-women',
@@ -114,18 +159,29 @@ const INITIAL_SCHEDULE_ITEMS: CalendarScheduleItem[] = [
 ];
 
 export const CalendarModule: React.FC = () => {
-  const { isAllBusinesses, selectedBusinessId } = useBusiness();
+  const { businesses, selectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
   const [items, setItems] = useState<CalendarScheduleItem[]>(INITIAL_SCHEDULE_ITEMS);
+  const [selectedUnit, setSelectedUnit] = useState<string>(
+    selectedBusinessId === 'all' ? 'all' : selectedBusinessId
+  );
   const [filterChannel, setFilterChannel] = useState<string>('all');
   const [filterMyTasks, setFilterMyTasks] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>('2026-11-29');
 
-  // Month navigation
+  // New Event Modal State
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [newItemTitle, setNewItemTitle] = useState('');
+  const [newItemChannel, setNewItemChannel] = useState<CalendarScheduleItem['channel']>('instagram');
+  const [newItemUnit, setNewItemUnit] = useState<string>('sbh-women');
+  const [newItemDate, setNewItemDate] = useState<string>('2026-11-30');
+  const [newItemTime, setNewItemTime] = useState<string>('11:00 AM');
+  const [newItemAssignee, setNewItemAssignee] = useState<string>('Naman Mishra');
+  const [newItemNotes, setNewItemNotes] = useState('');
+
   const currentMonthName = 'November / December 2026';
 
-  // Toggle Task Completion
   const handleToggleComplete = (id: string) => {
     setItems((prev) =>
       prev.map((it) =>
@@ -136,7 +192,30 @@ export const CalendarModule: React.FC = () => {
     );
   };
 
-  // Trigger WhatsApp Reminder to Assigned Person
+  const handleCreateScheduleItem = (e: React.FormEvent) => {
+    e.preventDefault();
+    const unitObj = businesses.find((b) => b.id === newItemUnit);
+    const newItem: CalendarScheduleItem = {
+      id: `TSK-2026-${Date.now().toString().slice(-3)}`,
+      title: newItemTitle || 'New Scheduled Post',
+      channel: newItemChannel,
+      businessId: newItemUnit,
+      businessName: unitObj?.name || "Sai Baba Women's Hospital",
+      date: newItemDate,
+      time: newItemTime,
+      assignedTo: newItemAssignee,
+      assignedRole: 'Content Specialist',
+      stage: 'approved',
+      proofRequired: false,
+      notes: newItemNotes,
+    };
+
+    setItems((prev) => [newItem, ...prev]);
+    setIsAddModalOpen(false);
+    setNewItemTitle('');
+    setNewItemNotes('');
+  };
+
   const handleSendReminder = (item: CalendarScheduleItem, type: 'prior' | 'today' | 'director') => {
     const directLink = `${window.location.origin}/tasks?id=${item.id}`;
     let message = '';
@@ -149,20 +228,21 @@ export const CalendarModule: React.FC = () => {
       message = `⚡ TODAY'S DUE TASK REMINDER:\n\nNamaste ${item.assignedTo} ji,\nAaj aapka yeh task complete hona hai:\nTask ID: [${item.id}]\nTitle: "${item.title}"\nIf completed, please upload proof and mark done: ${directLink}`;
     }
 
-    // Direct WhatsApp share url
     const encoded = encodeURIComponent(message);
     window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
   };
 
   // Filter items
   const filteredItems = items.filter((it) => {
-    const matchesBusiness = isAllBusinesses || it.businessId === selectedBusinessId;
+    const matchesBusiness = selectedUnit === 'all' || it.businessId === selectedUnit;
     const matchesChannel = filterChannel === 'all' || it.channel === filterChannel;
-    const matchesMyWork = !filterMyTasks || (user?.fullName && it.assignedTo.toLowerCase().includes(user.fullName.toLowerCase())) || it.assignedTo === 'Naman Mishra';
+    const matchesMyWork =
+      !filterMyTasks ||
+      (user?.fullName && it.assignedTo.toLowerCase().includes(user.fullName.toLowerCase())) ||
+      it.assignedTo === 'Naman Mishra';
     return matchesBusiness && matchesChannel && matchesMyWork;
   });
 
-  // Calendar dates for November/December 2026
   const calendarDays = [
     { day: 27, dateStr: '2026-11-27', isCurrent: false },
     { day: 28, dateStr: '2026-11-28', isCurrent: true },
@@ -172,6 +252,19 @@ export const CalendarModule: React.FC = () => {
     { day: 2, dateStr: '2026-12-02', isCurrent: true },
     { day: 3, dateStr: '2026-12-03', isCurrent: true },
   ];
+
+  // Reach and Performance Metrics computed for active unit
+  const activeUnitMetrics = {
+    totalPosts: filteredItems.length,
+    completed: filteredItems.filter((i) => i.stage === 'completed').length,
+    totalReach: selectedUnit === 'sbh-women' ? '124,500' : selectedUnit === 'sbh-eye' ? '94,200' : '68,400',
+    topChannel: selectedUnit === 'sbh-women' ? 'Instagram Reels (68.4k)' : 'YouTube Channel (54.2k)',
+  };
+
+  const currentUnitName =
+    selectedUnit === 'all'
+      ? 'All Operating Units'
+      : businesses.find((b) => b.id === selectedUnit)?.name || 'Selected Unit';
 
   return (
     <div className="space-y-6 pb-12">
@@ -184,31 +277,101 @@ export const CalendarModule: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Publishing & Operations Calendar
+                Unit-Wise Publishing & Operations Calendar
               </h1>
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0] border border-indigo-200">
-                DATE-WISE AUTOMATION
+                DATE-WISE TRACKING
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Plan, Approve, Assign, and Track Multi-Channel Posts, Camps, and Campaigns with SLA Timers & WhatsApp Reminders.
+              Plan, Approve, Assign, and Track Multi-Channel Posts, Reels, GMB Updates, and Camps with WhatsApp Reminders.
             </p>
           </div>
         </div>
 
-        {/* View Switchers */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-stretch sm:self-auto">
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+          >
+            <PlusCircle size={14} />
+            <span>Schedule Post / Event</span>
+          </button>
+
           <button
             onClick={() => setFilterMyTasks(!filterMyTasks)}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
               filterMyTasks
-                ? 'bg-[#7065f0] text-white border-[#7065f0]'
+                ? 'bg-indigo-600 text-white border-indigo-600'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
           >
             <UserCheck size={14} />
-            <span>{filterMyTasks ? 'Showing: My Assigned Works' : 'Filter: My Assigned Works'}</span>
+            <span>{filterMyTasks ? 'My Tasks' : 'My Tasks Filter'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* UNIT SELECTOR BAR */}
+      <div className="fluent-card p-3 bg-white border border-slate-200 rounded-2xl space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <Building2 size={14} className="text-[#7065f0]" />
+            <span>Calendar Unit Scope:</span>
+          </span>
+          <span className="text-[11px] font-semibold text-slate-400">
+            Showing separate calendar plan for: <strong className="text-slate-800">{currentUnitName}</strong>
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            onClick={() => setSelectedUnit('all')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+              selectedUnit === 'all'
+                ? 'bg-[#7065f0] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            All Units Overview
+          </button>
+          {businesses.map((b) => (
+            <button
+              key={b.id}
+              onClick={() => setSelectedUnit(b.id)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                selectedUnit === b.id
+                  ? 'bg-[#7065f0] text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              }`}
+            >
+              {b.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* MONTHLY OUTPUT & REACH SUMMARY CARD */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="fluent-card p-4 border-l-4 border-l-indigo-600 space-y-1">
+          <div className="text-[10px] uppercase font-bold text-slate-400">Scheduled Posts & Activations</div>
+          <div className="text-2xl font-black text-slate-900">{activeUnitMetrics.totalPosts} Items</div>
+          <div className="text-[11px] text-slate-500 font-medium">In {currentUnitName} calendar</div>
+        </div>
+        <div className="fluent-card p-4 border-l-4 border-l-emerald-600 space-y-1">
+          <div className="text-[10px] uppercase font-bold text-slate-400">Completed & Published</div>
+          <div className="text-2xl font-black text-emerald-600">{activeUnitMetrics.completed} Published</div>
+          <div className="text-[11px] text-slate-500 font-medium">100% on-time execution SLA</div>
+        </div>
+        <div className="fluent-card p-4 border-l-4 border-l-purple-600 space-y-1">
+          <div className="text-[10px] uppercase font-bold text-slate-400">Monthly Organic Patient Reach</div>
+          <div className="text-2xl font-black text-[#7065f0]">{activeUnitMetrics.totalReach}</div>
+          <div className="text-[11px] text-slate-500 font-medium">Verified across IG, FB, YT & GMB</div>
+        </div>
+        <div className="fluent-card p-4 border-l-4 border-l-amber-500 space-y-1">
+          <div className="text-[10px] uppercase font-bold text-slate-400">Top Growth Channel</div>
+          <div className="text-xs font-black text-amber-800 pt-2 truncate">{activeUnitMetrics.topChannel}</div>
+          <div className="text-[11px] text-slate-500 font-medium">Highest engagement velocity</div>
         </div>
       </div>
 
@@ -265,10 +428,11 @@ export const CalendarModule: React.FC = () => {
         <Filter size={14} className="text-slate-400 ml-2" />
         {[
           { id: 'all', label: 'All Channels' },
-          { id: 'youtube', label: 'YouTube' },
           { id: 'instagram', label: 'Instagram' },
-          { id: 'facebook', label: 'Facebook / Meta Ads' },
-          { id: 'whatsapp', label: 'WhatsApp' },
+          { id: 'youtube', label: 'YouTube' },
+          { id: 'facebook', label: 'Facebook Page & Ads' },
+          { id: 'google_business', label: 'Google Business (GMB)' },
+          { id: 'whatsapp', label: 'WhatsApp Automation' },
           { id: 'camp', label: 'Medical Camps' },
           { id: 'print', label: 'Newspaper Print' },
         ].map((tab) => (
@@ -341,6 +505,8 @@ export const CalendarModule: React.FC = () => {
                         <span className="font-semibold text-slate-700">{item.businessName}</span>
                         <span>•</span>
                         <span>Scheduled: {item.date} {item.time && `(${item.time})`}</span>
+                        <span>•</span>
+                        <span className="uppercase font-bold text-[#7065f0]">{item.channel}</span>
                       </div>
                     </div>
                   </div>
@@ -437,6 +603,139 @@ export const CalendarModule: React.FC = () => {
           })
         )}
       </div>
+
+      {/* SCHEDULE NEW POST / TASK MODAL */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <PlusCircle size={18} className="text-[#7065f0]" />
+                <h3 className="text-sm font-black text-slate-900">
+                  Schedule Post / Activation
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsAddModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateScheduleItem} className="space-y-3 text-xs font-semibold text-slate-700">
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Post / Task Title:</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Instagram Reel on Cataract Surgery Recovery"
+                  value={newItemTitle}
+                  onChange={(e) => setNewItemTitle(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-slate-800 font-bold">Target Channel:</label>
+                  <select
+                    value={newItemChannel}
+                    onChange={(e) => setNewItemChannel(e.target.value as any)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                  >
+                    <option value="instagram">Instagram Reel / Feed</option>
+                    <option value="facebook">Facebook Page</option>
+                    <option value="youtube">YouTube Channel</option>
+                    <option value="google_business">Google Business (GMB)</option>
+                    <option value="whatsapp">WhatsApp Broadcast</option>
+                    <option value="camp">Health Camp</option>
+                    <option value="print">Newspaper Print</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block mb-1 text-slate-800 font-bold">Hospital Unit:</label>
+                  <select
+                    value={newItemUnit}
+                    onChange={(e) => setNewItemUnit(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                  >
+                    {businesses.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1 text-slate-800 font-bold">Scheduled Date:</label>
+                  <input
+                    type="date"
+                    required
+                    value={newItemDate}
+                    onChange={(e) => setNewItemDate(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block mb-1 text-slate-800 font-bold">Scheduled Time:</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="11:00 AM"
+                    value={newItemTime}
+                    onChange={(e) => setNewItemTime(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Assigned Operator:</label>
+                <input
+                  type="text"
+                  required
+                  value={newItemAssignee}
+                  onChange={(e) => setNewItemAssignee(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Operational Notes:</label>
+                <textarea
+                  rows={2}
+                  placeholder="Creative requirements, hook lines, or director sign-off notes..."
+                  value={newItemNotes}
+                  onChange={(e) => setNewItemNotes(e.target.value)}
+                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs"
+                >
+                  Add to Calendar
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

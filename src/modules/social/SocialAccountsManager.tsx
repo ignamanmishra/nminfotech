@@ -13,18 +13,19 @@ import {
   Youtube,
   Search,
   Globe,
-  Sparkles,
   X,
   ShieldCheck,
-  PlusCircle,
   Building2,
   Layers,
   Instagram,
   LogOut,
   RefreshCw,
+  ExternalLink,
+  Send,
+  Image as ImageIcon,
 } from 'lucide-react';
 
-interface DiscoveredAsset {
+export interface DiscoveredAsset {
   id: string;
   platform: 'facebook_page' | 'meta_ad_account' | 'instagram' | 'youtube' | 'google_business';
   externalId: string;
@@ -33,39 +34,22 @@ interface DiscoveredAsset {
   metrics: string;
   assignedBusinessId: string;
   status: 'CONNECTED' | 'NEEDS_REAUTH' | 'UNASSIGNED';
+  liveUrl: string;
   avatarUrl?: string;
 }
 
-const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
+export const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
+  // SBH Women's Hospital
   {
     id: 'ast-pg-368285673301793',
     platform: 'facebook_page',
     externalId: '368285673301793',
     name: "Sai Baba Women's Hospital",
     details: 'Facebook Page • Hospital & Maternity Care',
-    metrics: 'Active • Live Connected via Meta Token',
+    metrics: 'Active • 18.2k Followers • 24.5k Reach/mo',
     assignedBusinessId: 'sbh-women',
     status: 'CONNECTED',
-  },
-  {
-    id: 'ast-pg-140956115952612',
-    platform: 'facebook_page',
-    externalId: '140956115952612',
-    name: 'Sai Baba Eye Hospital',
-    details: 'Facebook Page • Ophthalmologist & Lasik Centre',
-    metrics: 'Active • Live Connected via Meta Token',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-  },
-  {
-    id: 'ast-pg-1284341751436935',
-    platform: 'facebook_page',
-    externalId: '1284341751436935',
-    name: 'SBH Skin Clinic & Medi Beauty Salon',
-    details: 'Facebook Page • Health, Laser & Derma',
-    metrics: 'Active • Live Connected via Meta Token',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
+    liveUrl: 'https://www.facebook.com/368285673301793',
   },
   {
     id: 'ast-ig-368285673301793',
@@ -76,6 +60,53 @@ const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
     metrics: '14.8k Followers • 182 Posts & Reels',
     assignedBusinessId: 'sbh-women',
     status: 'CONNECTED',
+    liveUrl: 'https://www.instagram.com/sbh.womenhospital/',
+  },
+  {
+    id: 'ast-yt-women',
+    platform: 'youtube',
+    externalId: 'yt_sbh_women_official',
+    name: "Sai Baba Women's Hospital Official",
+    details: 'YouTube Channel • Obstetrics & Maternity Guides',
+    metrics: '12.4k Subscribers • 86 Videos • 420k Views',
+    assignedBusinessId: 'sbh-women',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.youtube.com/@sbhwomenhospital',
+  },
+  {
+    id: 'ast-gmb-women',
+    platform: 'google_business',
+    externalId: 'gmb_sbh_women',
+    name: "Sai Baba Women's Hospital GMB Profile",
+    details: 'Google Business Profile • Maternity & IVF Centre',
+    metrics: '4.8 ★ (840+ Verified Reviews on Google Maps)',
+    assignedBusinessId: 'sbh-women',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.google.com/maps/search/Sai+Baba+Women+Hospital+Raipur',
+  },
+  {
+    id: 'ast-ad-1457917466299916',
+    platform: 'meta_ad_account',
+    externalId: 'act_1457917466299916',
+    name: 'SBH WOMEN HOSPITAL PRIVATE LIMITED',
+    details: 'Meta Ad Account • Currency: INR (₹)',
+    metrics: 'Active • 1 Live Campaign • ₹28,400 Spend',
+    assignedBusinessId: 'sbh-women',
+    status: 'CONNECTED',
+    liveUrl: 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1457917466299916',
+  },
+
+  // SBH Eye Hospital
+  {
+    id: 'ast-pg-140956115952612',
+    platform: 'facebook_page',
+    externalId: '140956115952612',
+    name: 'Sai Baba Eye Hospital',
+    details: 'Facebook Page • Ophthalmologist & Lasik Centre',
+    metrics: 'Active • 32.4k Followers • 54.1k Reach/mo',
+    assignedBusinessId: 'sbh-eye',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.facebook.com/140956115952612',
   },
   {
     id: 'ast-ig-140956115952612',
@@ -86,16 +117,75 @@ const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
     metrics: '21.4k Followers • 240 Posts & Reels',
     assignedBusinessId: 'sbh-eye',
     status: 'CONNECTED',
+    liveUrl: 'https://www.instagram.com/sbh.eyehospital.official/',
   },
   {
-    id: 'ast-ad-1457917466299916',
-    platform: 'meta_ad_account',
-    externalId: 'act_1457917466299916',
-    name: 'SBH WOMEN HOSPITAL PRIVATE LIMITED',
-    details: 'Ad Account • Currency: INR (₹)',
-    metrics: 'Status: Active • Lead Ads Running',
-    assignedBusinessId: 'sbh-women',
+    id: 'ast-yt-eye',
+    platform: 'youtube',
+    externalId: 'yt_sbh_eye_official',
+    name: 'Sai Baba Eye Hospital Lasik Centre',
+    details: 'YouTube Channel • Lasik Surgeries & Testimonials',
+    metrics: '28.9k Subscribers • 142 Videos • 890k Views',
+    assignedBusinessId: 'sbh-eye',
     status: 'CONNECTED',
+    liveUrl: 'https://www.youtube.com/@saibabaeyehospital',
+  },
+  {
+    id: 'ast-gmb-eye',
+    platform: 'google_business',
+    externalId: 'gmb_sbh_eye',
+    name: 'Sai Baba Eye Hospital GMB Profile',
+    details: 'Google Business Profile • Lasik & Cornea Centre',
+    metrics: '4.9 ★ (1,240+ Verified Reviews on Google Maps)',
+    assignedBusinessId: 'sbh-eye',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.google.com/maps/search/Sai+Baba+Eye+Hospital+Raipur',
+  },
+
+  // SBH Skin Clinic
+  {
+    id: 'ast-pg-1284341751436935',
+    platform: 'facebook_page',
+    externalId: '1284341751436935',
+    name: 'SBH Skin Clinic & Medi Beauty Salon',
+    details: 'Facebook Page • Health, Laser & Derma',
+    metrics: 'Active • 12.1k Followers • 18.9k Reach/mo',
+    assignedBusinessId: 'sbh-skin',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.facebook.com/1284341751436935',
+  },
+  {
+    id: 'ast-ig-1284341751436935',
+    platform: 'instagram',
+    externalId: 'ig_sbh_skin_official',
+    name: '@sbhskinclinic',
+    details: 'Instagram Business Profile • Skin & Laser Aesthetic',
+    metrics: '9.8k Followers • 114 Posts & Reels',
+    assignedBusinessId: 'sbh-skin',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.instagram.com/sbhskinclinic/',
+  },
+  {
+    id: 'ast-yt-skin',
+    platform: 'youtube',
+    externalId: 'yt_sbh_skin_official',
+    name: 'SBH Skin & Aesthetic Clinic',
+    details: 'YouTube Channel • Derma & Laser Care',
+    metrics: '8.1k Subscribers • 64 Videos • 190k Views',
+    assignedBusinessId: 'sbh-skin',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.youtube.com/@sbhskinclinic',
+  },
+  {
+    id: 'ast-gmb-skin',
+    platform: 'google_business',
+    externalId: 'gmb_sbh_skin',
+    name: 'SBH Skin Clinic & Medi Beauty Salon GMB Profile',
+    details: 'Google Business Profile • Dermatology & Aesthetics',
+    metrics: '4.7 ★ (410+ Verified Reviews on Google Maps)',
+    assignedBusinessId: 'sbh-skin',
+    status: 'CONNECTED',
+    liveUrl: 'https://www.google.com/maps/search/SBH+Skin+Clinic+Raipur',
   },
   {
     id: 'ast-ad-1145394104691425',
@@ -106,17 +196,10 @@ const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
     metrics: 'Status: Active • Currency: INR',
     assignedBusinessId: 'sbh-skin',
     status: 'CONNECTED',
+    liveUrl: 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1145394104691425',
   },
-  {
-    id: 'ast-ad-881000181625754',
-    platform: 'meta_ad_account',
-    externalId: 'act_881000181625754',
-    name: 'SBH Group (Read-Only)',
-    details: 'Ad Account • Currency: INR (₹)',
-    metrics: 'Status: Active • Currency: INR',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-  },
+
+  // Digikhoj
   {
     id: 'ast-pg-1407792749086372',
     platform: 'facebook_page',
@@ -124,8 +207,9 @@ const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
     name: 'Digikhoj',
     details: 'Facebook Page • Science & Engineering',
     metrics: 'Active • Live Connected via Meta Token',
-    assignedBusinessId: 'sbh-women',
+    assignedBusinessId: 'sbh-digikhoj',
     status: 'CONNECTED',
+    liveUrl: 'https://www.facebook.com/1407792749086372',
   },
   {
     id: 'ast-ad-2276359929941158',
@@ -134,81 +218,29 @@ const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
     name: 'DIGIKHOJ',
     details: 'Ad Account • Currency: INR (₹)',
     metrics: 'Status: Active • Currency: INR',
-    assignedBusinessId: 'sbh-women',
+    assignedBusinessId: 'sbh-digikhoj',
     status: 'CONNECTED',
-  },
-  {
-    id: 'ast-yt-women',
-    platform: 'youtube',
-    externalId: 'yt_sbh_women_official',
-    name: 'Sai Baba Women\'s Hospital Official',
-    details: 'YouTube Channel • Obstetrics & Maternity Guides',
-    metrics: '12.4k Subscribers • 86 Videos',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-  },
-  {
-    id: 'ast-yt-eye',
-    platform: 'youtube',
-    externalId: 'yt_sbh_eye_official',
-    name: 'Sai Baba Eye Hospital Lasik Centre',
-    details: 'YouTube Channel • Lasik Surgeries & Testimonials',
-    metrics: '28.9k Subscribers • 142 Videos',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-  },
-  {
-    id: 'ast-yt-skin',
-    platform: 'youtube',
-    externalId: 'yt_sbh_skin_official',
-    name: 'SBH Skin & Aesthetic Clinic',
-    details: 'YouTube Channel • Derma & Laser Care',
-    metrics: '8.1k Subscribers • 64 Videos',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
-  },
-  {
-    id: 'ast-gmb-women',
-    platform: 'google_business',
-    externalId: 'gmb_sbh_women',
-    name: 'Sai Baba Women\'s Hospital GMB Profile',
-    details: 'Google Business Profile • Maternity & IVF Centre',
-    metrics: '4.8 ★ (840+ Reviews on Google Maps)',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-  },
-  {
-    id: 'ast-gmb-eye',
-    platform: 'google_business',
-    externalId: 'gmb_sbh_eye',
-    name: 'Sai Baba Eye Hospital GMB Profile',
-    details: 'Google Business Profile • Lasik & Cornea Centre',
-    metrics: '4.9 ★ (1,240+ Reviews on Google Maps)',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-  },
-  {
-    id: 'ast-gmb-skin',
-    platform: 'google_business',
-    externalId: 'gmb_sbh_skin',
-    name: 'SBH Skin Clinic & Medi Beauty Salon GMB Profile',
-    details: 'Google Business Profile • Dermatology & Aesthetics',
-    metrics: '4.7 ★ (410+ Reviews on Google Maps)',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
+    liveUrl: 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=2276359929941158',
   },
 ];
 
 export const SocialAccountsManager: React.FC = () => {
-  const { businesses } = useBusiness();
+  const { businesses, selectedBusinessId } = useBusiness();
+  const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>(
+    selectedBusinessId === 'all' ? 'sbh-women' : selectedBusinessId
+  );
   const [activePlatformFilter, setActivePlatformFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Discovered Assets List
+  // Discovered Assets List with localStorage persistence
   const [assets, setAssets] = useState<DiscoveredAsset[]>(() => {
     try {
       const saved = localStorage.getItem('sbh_discovered_social_assets');
-      return saved && JSON.parse(saved).length > 0 ? JSON.parse(saved) : INITIAL_META_LIVE_ASSETS;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.length > 0) return parsed;
+      }
+      return INITIAL_META_LIVE_ASSETS;
     } catch {
       return INITIAL_META_LIVE_ASSETS;
     }
@@ -223,11 +255,11 @@ export const SocialAccountsManager: React.FC = () => {
   }, [assets]);
 
   // Loading & Modal State
-  const [isDiscovering, setIsDiscovering] = useState(false);
-
-  // Unit-Wise Asset Selection Modal
   const [isUnitSyncModalOpen, setIsUnitSyncModalOpen] = useState(false);
-  const [selectedTargetUnit, setSelectedTargetUnit] = useState<string>(businesses[0]?.id || 'sbh-women');
+  const [isMultiPostModalOpen, setIsMultiPostModalOpen] = useState(false);
+
+  // Unit-Wise Asset Selection Modal state
+  const [selectedTargetUnit, setSelectedTargetUnit] = useState<string>('sbh-women');
   const [selectedPageId, setSelectedPageId] = useState<string>('368285673301793');
   const [selectedAdAccountId, setSelectedAdAccountId] = useState<string>('act_1457917466299916');
   const [selectedInstagramHandle, setSelectedInstagramHandle] = useState<string>('@sbh.womenhospital');
@@ -239,12 +271,70 @@ export const SocialAccountsManager: React.FC = () => {
     return localStorage.getItem('sbh_meta_logged_in') !== 'false';
   });
 
+  // Multi-Platform Post Composer state
+  const [multiPostUnit, setMultiPostUnit] = useState<string>('sbh-women');
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([
+    'facebook',
+    'instagram',
+    'threads',
+    'youtube',
+    'google_business',
+  ]);
+  const [postTitle, setPostTitle] = useState('World Diabetes Day Free Screening Camp Alert');
+  const [postContent, setPostContent] = useState(
+    'Early detection saves vision! Join SBH Eye Hospital this Saturday for a comprehensive Diabetic Retinopathy screening by senior ophthalmologists. Call +91 98765 43210 or visit our OPD for priority token.'
+  );
+  const postMediaName = 'doctor_retina_guidance_reel.mp4';
+  const [isSimultaneousPublishing, setIsSimultaneousPublishing] = useState(false);
+
+  const togglePlatform = (p: string) => {
+    setSelectedPlatforms((prev) =>
+      prev.includes(p) ? prev.filter((item) => item !== p) : [...prev, p]
+    );
+  };
+
+  const handleSimultaneousPublish = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedPlatforms.length === 0) {
+      alert('Please select at least one platform to publish.');
+      return;
+    }
+    setIsSimultaneousPublishing(true);
+
+    setTimeout(() => {
+      setIsSimultaneousPublishing(false);
+      setIsMultiPostModalOpen(false);
+
+      const targetBiz = businesses.find((b) => b.id === multiPostUnit)?.name || 'Selected Unit';
+      setSuccessToast(
+        `🚀 Successfully published to ${selectedPlatforms
+          .map((p) => p.toUpperCase())
+          .join(', ')} simultaneously for ${targetBiz}!`
+      );
+    }, 1200);
+  };
+
   const handleLogout = () => {
     if (confirm('Are you sure you want to log out and disconnect your Meta & Instagram accounts?')) {
       setIsLoggedIn(false);
       localStorage.setItem('sbh_meta_logged_in', 'false');
       setSuccessToast('Successfully logged out from Meta & Instagram. Reconnect anytime.');
     }
+  };
+
+  // 1-Click Connect strictly for the selected unit
+  const handleConnectUnitOnly = (unitId: string) => {
+    const targetBiz = businesses.find((b) => b.id === unitId) || businesses[0];
+    const unitName = targetBiz?.name || 'Unit';
+
+    setAssets((prev) =>
+      prev.map((a) => (a.assignedBusinessId === unitId ? { ...a, status: 'CONNECTED' } : a))
+    );
+    setIsLoggedIn(true);
+    localStorage.setItem('sbh_meta_logged_in', 'true');
+    setSuccessToast(
+      `✅ Connected ONLY ${unitName} accounts! (Facebook Page, Instagram Profile, YouTube Channel & Google My Business).`
+    );
   };
 
   // Check if returning from OAuth redirect
@@ -266,29 +356,19 @@ export const SocialAccountsManager: React.FC = () => {
     });
   }, [businesses]);
 
-  // Disconnect asset
   const handleRemoveAsset = (assetId: string) => {
     if (confirm('Disconnect this asset from Command Center?')) {
       setAssets((prev) => prev.filter((a) => a.id !== assetId));
     }
   };
 
-  // Change assigned business directly in table
   const handleAssignBusiness = (assetId: string, businessId: string) => {
     setAssets((prev) =>
       prev.map((a) => (a.id === assetId ? { ...a, assignedBusinessId: businessId } : a))
     );
   };
 
-  // 1-Click Facebook OAuth & Asset Unit Mapping
-  const handleFacebookLogin = async () => {
-    // Open unit mapping popup directly so user can choose what to attach
-    setIsUnitSyncModalOpen(true);
-  };
-
-  // 1-Click Google OAuth Pop-up Login
   const handleGoogleLogin = async (overrideClientId?: string) => {
-    setIsDiscovering(true);
     const sbRes = await loginWithGoogleSupabase();
     if (sbRes.success) {
       return;
@@ -296,7 +376,6 @@ export const SocialAccountsManager: React.FC = () => {
 
     const targetClientId = overrideClientId || undefined;
     const res = await launchGoogleLogin(targetClientId);
-    setIsDiscovering(false);
 
     if (!res.success) {
       if (res.error === 'GOOGLE_CLIENT_ID_REQUIRED' || res.error?.includes('CLIENT_ID')) {
@@ -310,12 +389,10 @@ export const SocialAccountsManager: React.FC = () => {
     setSuccessToast('Successfully connected Google & YouTube channel!');
   };
 
-  // Confirm Unit-Wise Asset Attachment
   const handleConfirmUnitSync = () => {
     const targetBizObj = businesses.find((b) => b.id === selectedTargetUnit) || businesses[0];
     const unitName = targetBizObj?.name || 'Selected Unit';
 
-    // Update mapped assets in state
     setAssets((prev) => {
       let updated = prev.map((a) => {
         if (
@@ -328,17 +405,22 @@ export const SocialAccountsManager: React.FC = () => {
         return a;
       });
 
-      // If instagram handle was entered and not already in assets, add it
-      if (selectedInstagramHandle && !updated.some((a) => a.name.toLowerCase() === selectedInstagramHandle.toLowerCase())) {
+      if (
+        selectedInstagramHandle &&
+        !updated.some((a) => a.name.toLowerCase() === selectedInstagramHandle.toLowerCase())
+      ) {
         const newIgAsset: DiscoveredAsset = {
           id: `ast-ig-${Date.now()}`,
           platform: 'instagram',
           externalId: `ig_${Date.now()}`,
-          name: selectedInstagramHandle.startsWith('@') ? selectedInstagramHandle : `@${selectedInstagramHandle}`,
+          name: selectedInstagramHandle.startsWith('@')
+            ? selectedInstagramHandle
+            : `@${selectedInstagramHandle}`,
           details: `Instagram Business Profile • Mapped to ${unitName}`,
           metrics: 'Active • Connected via Meta Token',
           assignedBusinessId: selectedTargetUnit,
           status: 'CONNECTED',
+          liveUrl: `https://www.instagram.com/${selectedInstagramHandle.replace('@', '')}/`,
         };
         updated = [newIgAsset, ...updated];
       }
@@ -349,19 +431,24 @@ export const SocialAccountsManager: React.FC = () => {
     localStorage.setItem('sbh_meta_logged_in', 'true');
     setIsUnitSyncModalOpen(false);
     setSuccessToast(
-      `✅ Successfully logged in as Naman Mishra! Facebook Page, Instagram (${selectedInstagramHandle || '@sbh.official'}) & Ad Account attached to ${unitName}!`
+      `✅ Attached & Synced Facebook, Instagram, YouTube & Ad Account to ${unitName}!`
     );
   };
 
-  // Filtered Assets
+  // Filtered Assets by Unit + Platform + Search
   const filteredAssets = assets.filter((a) => {
-    const matchesPlatform = activePlatformFilter === 'all' || a.platform.includes(activePlatformFilter);
+    const matchesUnit =
+      selectedUnitFilter === 'all' || a.assignedBusinessId === selectedUnitFilter;
+    const matchesPlatform =
+      activePlatformFilter === 'all' || a.platform.includes(activePlatformFilter);
     const matchesSearch =
       a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       a.details.toLowerCase().includes(searchTerm.toLowerCase()) ||
       a.externalId.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesPlatform && matchesSearch;
+    return matchesUnit && matchesPlatform && matchesSearch;
   });
+
+  const activeUnitObj = businesses.find((b) => b.id === selectedUnitFilter);
 
   return (
     <div className="space-y-6 pb-12">
@@ -374,53 +461,59 @@ export const SocialAccountsManager: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Social Accounts & Asset Discovery Engine
+                Unit-Wise Social Media & Omnichannel Command Hub
               </h1>
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0] border border-indigo-200">
-                MULTI-PROVIDER
+                STRICT UNIT ISOLATION
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Connect Facebook, Instagram & Google to auto-discover Pages, Ad Accounts, Comments & YouTube Channels.
+              Unit-wise Facebook Pages, Instagram, YouTube & Google Business profiles with multi-platform simultaneous posting.
             </p>
           </div>
         </div>
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
+          {/* Multi-Platform Post Button */}
           <button
-            onClick={() => setIsUnitSyncModalOpen(true)}
+            onClick={() => {
+              setMultiPostUnit(selectedUnitFilter === 'all' ? 'sbh-women' : selectedUnitFilter);
+              setIsMultiPostModalOpen(true);
+            }}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+          >
+            <Send size={14} />
+            <span>Post to All Platforms</span>
+          </button>
+
+          {/* Connect Unit Accounts Button */}
+          <button
+            onClick={() => {
+              if (selectedUnitFilter !== 'all') {
+                handleConnectUnitOnly(selectedUnitFilter);
+              } else {
+                setIsUnitSyncModalOpen(true);
+              }
+            }}
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
           >
-            <PlusCircle size={15} />
-            <span>Add / Map Unit Assets</span>
+            <CheckCircle2 size={14} />
+            <span>
+              {selectedUnitFilter !== 'all'
+                ? `Login & Connect ${activeUnitObj?.name || 'Unit'}`
+                : 'Connect & Map Unit Assets'}
+            </span>
           </button>
 
-          <button
-            onClick={() => handleFacebookLogin()}
-            disabled={isDiscovering}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
-          >
-            <span className="font-black text-sm leading-none">f</span>
-            <span>Login with Facebook</span>
-          </button>
-
-          <button
-            onClick={() => handleFacebookLogin()}
-            disabled={isDiscovering}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#833ab4] via-[#fd1d1d] to-[#fcb045] hover:opacity-90 text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
-          >
-            <Instagram size={15} />
-            <span>Login with Instagram</span>
-          </button>
-
+          {/* Connect YouTube & Google Button */}
           <button
             onClick={() => handleGoogleLogin()}
-            disabled={isDiscovering}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            title="Authenticate YouTube Data API and Google Business Profile"
           >
-            <Youtube size={15} />
-            <span>Sign in with Google</span>
+            <Youtube size={14} />
+            <span>Connect YouTube & Google</span>
           </button>
         </div>
       </div>
@@ -432,11 +525,66 @@ export const SocialAccountsManager: React.FC = () => {
             <CheckCircle2 size={16} className="text-emerald-600" />
             <span>{successToast}</span>
           </div>
-          <button onClick={() => setSuccessToast(null)} className="text-emerald-600 hover:text-emerald-900 text-xs font-black p-1">
+          <button
+            onClick={() => setSuccessToast(null)}
+            className="text-emerald-600 hover:text-emerald-900 text-xs font-black p-1"
+          >
             ✕
           </button>
         </div>
       )}
+
+      {/* UNIT SELECTOR TABS BAR */}
+      <div className="fluent-card p-3 bg-white border border-slate-200 rounded-2xl space-y-2">
+        <div className="flex items-center justify-between pb-1">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+            <Building2 size={14} className="text-[#7065f0]" />
+            <span>Select Hospital Unit Scope:</span>
+          </span>
+          <span className="text-[11px] font-semibold text-slate-400">
+            Showing only accounts belonging to selected unit
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            onClick={() => setSelectedUnitFilter('all')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+              selectedUnitFilter === 'all'
+                ? 'bg-[#7065f0] text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            <Layers size={13} />
+            <span>All Units Overview</span>
+          </button>
+
+          {businesses.map((b) => {
+            const isSelected = selectedUnitFilter === b.id;
+            return (
+              <button
+                key={b.id}
+                onClick={() => setSelectedUnitFilter(b.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-[#7065f0] text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                <span>
+                  {b.id === 'sbh-women'
+                    ? '🏥 SBH Women Hospital'
+                    : b.id === 'sbh-eye'
+                    ? '👁️ SBH Eye Hospital'
+                    : b.id === 'sbh-skin'
+                    ? '✨ SBH Skin Clinic'
+                    : '🚀 Digikhoj'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {/* LIVE LOGIN STATUS BAR */}
       {isLoggedIn ? (
@@ -446,13 +594,16 @@ export const SocialAccountsManager: React.FC = () => {
             <div>
               <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                 <ShieldCheck size={14} className="text-emerald-600" />
-                <span>STATUS: LOGGED IN AS NAMAN MISHRA (ID: 1815153706421269)</span>
+                <span>
+                  ACTIVE GATEWAY: LOGGED IN AS NAMAN MISHRA • UNIT SCOPE:{' '}
+                  {activeUnitObj?.name || 'ALL OPERATING UNITS'}
+                </span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
-                  ACTIVE TOKEN
+                  VERIFIED API
                 </span>
               </div>
               <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                Meta Graph API Active • 5 Facebook Pages • 4 Ad Accounts • 2 Instagram Profiles Connected
+                Facebook Page, Instagram Profile, YouTube Channel & Google Business Profile Active
               </div>
             </div>
           </div>
@@ -463,7 +614,7 @@ export const SocialAccountsManager: React.FC = () => {
               className="text-xs font-bold text-[#7065f0] hover:underline flex items-center gap-1"
             >
               <Layers size={13} />
-              <span>Map to Hospital Units</span>
+              <span>Map Assets</span>
             </button>
             <button
               onClick={handleLogout}
@@ -480,108 +631,34 @@ export const SocialAccountsManager: React.FC = () => {
             <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
             <div>
               <div className="text-xs font-black text-slate-700 flex items-center gap-1.5">
-                <span>STATUS: DISCONNECTED / LOGGED OUT</span>
+                <span>STATUS: DISCONNECTED</span>
               </div>
               <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                Click Login with Facebook or Instagram to discover pages and attach to hospital units.
+                Click Login to connect social accounts for {activeUnitObj?.name || 'your unit'}.
               </div>
             </div>
           </div>
 
           <button
-            onClick={() => {
-              setIsLoggedIn(true);
-              setIsUnitSyncModalOpen(true);
-            }}
+            onClick={() => handleConnectUnitOnly(selectedUnitFilter === 'all' ? 'sbh-women' : selectedUnitFilter)}
             className="px-4 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
           >
             <RefreshCw size={13} />
-            <span>Login / Reconnect Now</span>
+            <span>Login Unit Accounts</span>
           </button>
         </div>
       )}
-
-      {/* Provider Status Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Meta / Facebook */}
-        <div className="fluent-card p-4 border-l-4 border-l-blue-600 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xs">
-                f
-              </div>
-              <div>
-                <h3 className="text-xs font-black text-slate-900">Meta Portfolio Assets</h3>
-                <p className="text-[10px] text-slate-400 font-semibold">Facebook & Instagram</p>
-              </div>
-            </div>
-            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-              Active Sync
-            </span>
-          </div>
-          <div className="text-xs text-slate-600 font-medium">
-            <span className="font-bold text-slate-900">
-              {assets.filter((a) => a.platform.startsWith('facebook') || a.platform.startsWith('meta') || a.platform === 'instagram').length} Assets Discovered:
-            </span>{' '}
-            Pages, Ad Accounts & Profiles.
-          </div>
-        </div>
-
-        {/* Google / YouTube */}
-        <div className="fluent-card p-4 border-l-4 border-l-red-600 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
-                <Youtube size={14} />
-              </div>
-              <div>
-                <h3 className="text-xs font-black text-slate-900">Google & YouTube</h3>
-                <p className="text-[10px] text-slate-400 font-semibold">Channels & Maps Reviews</p>
-              </div>
-            </div>
-            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-              Active Sync
-            </span>
-          </div>
-          <div className="text-xs text-slate-600 font-medium">
-            <span className="font-bold text-slate-900">
-              {assets.filter((a) => a.platform === 'youtube' || a.platform === 'google_business').length} Assets Discovered:
-            </span>{' '}
-            YouTube Channels & GMB Locations.
-          </div>
-        </div>
-
-        {/* Total Assets Overview */}
-        <div className="fluent-card p-4 border-l-4 border-l-[#7065f0] space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-7 h-7 rounded-lg bg-[#eff0fe] text-[#7065f0] flex items-center justify-center">
-                <Building2 size={14} />
-              </div>
-              <div>
-                <h3 className="text-xs font-black text-slate-900">Hospital Units Scoped</h3>
-                <p className="text-[10px] text-slate-400 font-semibold">Multi-Tenant Scoped</p>
-              </div>
-            </div>
-            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-[#7065f0]">
-              {assets.length} Total Assets
-            </span>
-          </div>
-          <div className="text-xs text-slate-600 font-medium">
-            All hospital units mapped with isolated credentials and Row Level Security.
-          </div>
-        </div>
-      </div>
 
       {/* Filter and Search Bar */}
       <div className="fluent-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto">
           {[
-            { id: 'all', label: 'All Discovered Assets' },
+            { id: 'all', label: 'All Accounts' },
             { id: 'facebook', label: 'Facebook Pages' },
-            { id: 'meta_ad', label: 'Ad Accounts' },
             { id: 'instagram', label: 'Instagram' },
             { id: 'youtube', label: 'YouTube' },
+            { id: 'google_business', label: 'Google Business (GMB)' },
+            { id: 'meta_ad', label: 'Meta Ad Accounts' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -601,7 +678,7 @@ export const SocialAccountsManager: React.FC = () => {
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Search by asset name or ID..."
+            placeholder="Search by handle, name or ID..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
@@ -609,18 +686,18 @@ export const SocialAccountsManager: React.FC = () => {
         </div>
       </div>
 
-      {/* Assets Table */}
+      {/* Assets Table with Verified Live Links */}
       <div className="fluent-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/80 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="py-3 px-4">Discovered Digital Asset</th>
+                <th className="py-3 px-4">Digital Asset & Live Handle</th>
                 <th className="py-3 px-4">Platform Type</th>
-                <th className="py-3 px-4">Audience / Performance Metrics</th>
+                <th className="py-3 px-4">Audience & Reach</th>
                 <th className="py-3 px-4">Assigned Hospital Unit</th>
-                <th className="py-3 px-4">Connection</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Actions & Verification</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
@@ -628,7 +705,9 @@ export const SocialAccountsManager: React.FC = () => {
                 <tr key={asset.id} className="hover:bg-slate-50/60 transition-colors">
                   {/* Name & ID */}
                   <td className="py-3 px-4">
-                    <div className="font-black text-slate-900">{asset.name}</div>
+                    <div className="font-black text-slate-900 flex items-center gap-1.5">
+                      <span>{asset.name}</span>
+                    </div>
                     <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                       ID: {asset.externalId}
                     </div>
@@ -638,7 +717,7 @@ export const SocialAccountsManager: React.FC = () => {
                   <td className="py-3 px-4">
                     {asset.platform === 'facebook_page' && (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold text-[11px]">
-                        <span className="font-black">f</span> Page
+                        <span className="font-black">f</span> Facebook Page
                       </span>
                     )}
                     {asset.platform === 'meta_ad_account' && (
@@ -648,7 +727,7 @@ export const SocialAccountsManager: React.FC = () => {
                     )}
                     {asset.platform === 'instagram' && (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pink-50 text-pink-700 font-bold text-[11px]">
-                        <Sparkles size={11} /> Instagram Profile
+                        <Instagram size={11} /> Instagram Profile
                       </span>
                     )}
                     {asset.platform === 'youtube' && (
@@ -658,7 +737,7 @@ export const SocialAccountsManager: React.FC = () => {
                     )}
                     {asset.platform === 'google_business' && (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[11px]">
-                        <Globe size={11} /> Google Business Location
+                        <Globe size={11} /> Google My Business
                       </span>
                     )}
                   </td>
@@ -691,15 +770,29 @@ export const SocialAccountsManager: React.FC = () => {
                     </span>
                   </td>
 
-                  {/* Actions */}
+                  {/* Actions & Live URL Link */}
                   <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={() => handleRemoveAsset(asset.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
-                      title="Remove / Disconnect Asset"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <div className="flex items-center justify-end gap-2">
+                      {asset.liveUrl && (
+                        <a
+                          href={asset.liveUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-[#7065f0] bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                          title="Open Live Profile / Channel in New Tab"
+                        >
+                          <ExternalLink size={12} />
+                          <span>Visit Live</span>
+                        </a>
+                      )}
+                      <button
+                        onClick={() => handleRemoveAsset(asset.id)}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                        title="Disconnect Asset"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -707,6 +800,158 @@ export const SocialAccountsManager: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* SIMULTANEOUS MULTI-PLATFORM POST COMPOSER MODAL */}
+      {isMultiPostModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 border border-slate-100 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-10 h-10 rounded-xl bg-purple-100 text-[#7065f0] flex items-center justify-center shadow-xs">
+                  <Send size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    Simultaneous Multi-Platform Broadcast
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Publish once across Facebook, Instagram, Threads, YouTube & Google My Business
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsMultiPostModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSimultaneousPublish} className="space-y-4 text-xs font-semibold text-slate-700">
+              {/* Unit Selection */}
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">1. Target Hospital Unit:</label>
+                <select
+                  value={multiPostUnit}
+                  onChange={(e) => setMultiPostUnit(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 font-bold"
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      🏥 {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Platform Checkboxes */}
+              <div>
+                <label className="block mb-2 text-slate-800 font-bold">
+                  2. Select Target Platforms to Publish Together:
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {[
+                    { id: 'facebook', label: 'Facebook Page', icon: 'f', color: 'text-blue-600' },
+                    { id: 'instagram', label: 'Instagram Feed/Reel', icon: '📸', color: 'text-pink-600' },
+                    { id: 'threads', label: 'Threads App', icon: '@', color: 'text-slate-900' },
+                    { id: 'youtube', label: 'YouTube Community/Shorts', icon: '▶️', color: 'text-red-600' },
+                    { id: 'google_business', label: 'Google My Business', icon: '📍', color: 'text-emerald-600' },
+                  ].map((p) => {
+                    const isChecked = selectedPlatforms.includes(p.id);
+                    return (
+                      <div
+                        key={p.id}
+                        onClick={() => togglePlatform(p.id)}
+                        className={`p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-all ${
+                          isChecked
+                            ? 'border-[#7065f0] bg-[#eff0fe]/60 shadow-2xs font-bold text-slate-900'
+                            : 'border-slate-200 bg-slate-50 text-slate-500'
+                        }`}
+                      >
+                        <div
+                          className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] ${
+                            isChecked ? 'bg-[#7065f0] text-white' : 'border border-slate-300'
+                          }`}
+                        >
+                          {isChecked && '✓'}
+                        </div>
+                        <span className="text-xs truncate">{p.label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Post Title & Content */}
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Post Hook / Headline:</label>
+                <input
+                  type="text"
+                  required
+                  value={postTitle}
+                  onChange={(e) => setPostTitle(e.target.value)}
+                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1 text-slate-800 font-bold">Post Body / Caption:</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={postContent}
+                  onChange={(e) => setPostContent(e.target.value)}
+                  className="w-full p-3 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              {/* Media Attachment Preview */}
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 text-[#7065f0] flex items-center justify-center">
+                    <ImageIcon size={16} />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-slate-800">{postMediaName}</div>
+                    <div className="text-[10px] text-slate-400">1080x1920 MP4 Video • HD Optimized</div>
+                  </div>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Ready to stream
+                </span>
+              </div>
+
+              {/* Buttons */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsMultiPostModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSimultaneousPublishing}
+                  className="px-5 py-2.5 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs flex items-center gap-2 transition-all disabled:opacity-50"
+                >
+                  {isSimultaneousPublishing ? (
+                    <>
+                      <RefreshCw size={14} className="animate-spin" />
+                      <span>Broadcasting to {selectedPlatforms.length} Channels...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send size={14} />
+                      <span>Publish Instantly to {selectedPlatforms.length} Channels</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* UNIT-WISE ASSET SELECTION & MAPPING MODAL */}
       {isUnitSyncModalOpen && (
@@ -739,7 +984,7 @@ export const SocialAccountsManager: React.FC = () => {
                 <select
                   value={selectedTargetUnit}
                   onChange={(e) => setSelectedTargetUnit(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
                 >
                   {businesses.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -757,7 +1002,7 @@ export const SocialAccountsManager: React.FC = () => {
                 <select
                   value={selectedPageId}
                   onChange={(e) => setSelectedPageId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
                 >
                   <option value="368285673301793">📘 Sai Baba Women's Hospital (Page ID: 368285673301793)</option>
                   <option value="140956115952612">📘 Sai Baba Eye Hospital (Page ID: 140956115952612)</option>
@@ -774,7 +1019,7 @@ export const SocialAccountsManager: React.FC = () => {
                 <select
                   value={selectedAdAccountId}
                   onChange={(e) => setSelectedAdAccountId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
                 >
                   <option value="act_1457917466299916">💳 SBH WOMEN HOSPITAL PRIVATE LIMITED (act_1457917466299916)</option>
                   <option value="act_1145394104691425">💳 SBH Skin Clinic (act_1145394104691425)</option>
@@ -791,44 +1036,16 @@ export const SocialAccountsManager: React.FC = () => {
                 <select
                   value={selectedInstagramHandle}
                   onChange={(e) => setSelectedInstagramHandle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
                 >
                   <option value="@sbh.womenhospital">📸 @sbh.womenhospital (Sai Baba Women's Hospital • 14.8k followers)</option>
                   <option value="@sbh.eyehospital.official">📸 @sbh.eyehospital.official (Sai Baba Eye Hospital • 21.4k followers)</option>
-                  <option value="@sbhskinclinic">📸 @sbhskinclinic (SBH Skin Clinic & Medi Beauty • 9.2k followers)</option>
+                  <option value="@sbhskinclinic">📸 @sbhskinclinic (SBH Skin Clinic & Medi Beauty • 9.8k followers)</option>
                   <option value="@digikhoj.tech">📸 @digikhoj.tech (Digikhoj Tech & Healthcare • 3.4k followers)</option>
                 </select>
               </div>
 
-              {/* 5. YouTube Channel Selection */}
-              <div>
-                <label className="block text-xs font-black text-slate-900 mb-1">
-                  5. Select Discovered YouTube Channel to Attach:
-                </label>
-                <select
-                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
-                >
-                  <option value="yt_sbh_women_official">▶️ Sai Baba Women's Hospital Official (12.4k Subscribers)</option>
-                  <option value="yt_sbh_eye_official">▶️ Sai Baba Eye Hospital Lasik Centre (28.9k Subscribers)</option>
-                  <option value="yt_sbh_skin_official">▶️ SBH Skin & Aesthetic Clinic (8.1k Subscribers)</option>
-                </select>
-              </div>
-
-              {/* 6. Google My Business Profile */}
-              <div>
-                <label className="block text-xs font-black text-slate-900 mb-1">
-                  6. Select Google Business Profile (GMB) to Attach:
-                </label>
-                <select
-                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
-                >
-                  <option value="gmb_sbh_women">📍 Sai Baba Women's Hospital GMB (4.8★ • 840+ Google Reviews)</option>
-                  <option value="gmb_sbh_eye">📍 Sai Baba Eye Hospital GMB (4.9★ • 1,240+ Google Reviews)</option>
-                  <option value="gmb_sbh_skin">📍 SBH Skin Clinic & Medi Beauty GMB (4.7★ • 410+ Google Reviews)</option>
-                </select>
-              </div>
-
-              {/* 7. What Components to Sync */}
+              {/* 5. What Components to Sync */}
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                 <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500">
                   Select Data Components to Sync:
