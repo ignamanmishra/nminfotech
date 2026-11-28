@@ -7,12 +7,15 @@ import { useBusiness } from '@/hooks/useBusiness';
 import {
   Plus,
   Users,
-  Calendar,
-  Building,
-  UploadCloud,
-  CheckCircle2,
   MapPin,
+  Calendar,
+  UserCheck,
+  CheckCircle2,
+  Upload,
   FileCheck,
+  Building,
+  Trash2,
+  Sparkles,
 } from 'lucide-react';
 
 interface CampItem {
@@ -33,64 +36,22 @@ interface CampItem {
   proofUploaded: boolean;
 }
 
-const INITIAL_CAMPS: CampItem[] = [
-  {
-    id: 'camp-1',
-    name: 'Bhopal Rural Mega Eye & Cataract Screening',
-    businessId: 'sbh-eye',
-    businessName: 'SBH Eye Hospital',
-    type: 'Cataract & Refraction',
-    location: 'Berasia Community Center, Bhopal District',
-    doctorName: 'Dr. Neha Sharma & Retinal Team',
-    date: 'Nov 24, 2026',
-    expectedAttendance: 250,
-    actualAttendance: 310,
-    patientsScreened: 285,
-    leadsGenerated: 46,
-    expense: 28500,
-    status: 'proof_pending',
-    proofUploaded: false,
-  },
-  {
-    id: 'camp-2',
-    name: 'Antenatal Wellness & Free Ultrasound Camp',
-    businessId: 'sbh-women',
-    businessName: 'SBH Women Hospital',
-    type: 'Maternity Care',
-    location: 'Mandideep Industrial Colony, Hub',
-    doctorName: 'Dr. Sunita Patel (Gynae)',
-    date: 'Nov 20, 2026',
-    expectedAttendance: 150,
-    actualAttendance: 178,
-    patientsScreened: 165,
-    leadsGenerated: 38,
-    expense: 22000,
-    status: 'completed',
-    proofUploaded: true,
-  },
-  {
-    id: 'camp-3',
-    name: 'Skin Laser & Anti-Acne Free Consultation Camp',
-    businessId: 'sbh-skin',
-    businessName: 'SBH Skin Clinic',
-    type: 'Dermatology',
-    location: 'Arera Colony Senior Club',
-    doctorName: 'Dr. Vivek Verma (Derma)',
-    date: 'Dec 05, 2026',
-    expectedAttendance: 120,
-    actualAttendance: 0,
-    patientsScreened: 0,
-    leadsGenerated: 0,
-    expense: 15000,
-    status: 'approved',
-    proofUploaded: false,
-  },
-];
-
 export const CampsModule: React.FC = () => {
-  const { selectedBusinessId, isAllBusinesses } = useBusiness();
-  const [camps, setCamps] = useState<CampItem[]>(INITIAL_CAMPS);
+  const { selectedBusinessId, isAllBusinesses, businesses } = useBusiness();
+  const [camps, setCamps] = useState<CampItem[]>([]);
   const [proofCamp, setProofCamp] = useState<CampItem | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  const [formCamp, setFormCamp] = useState({
+    name: '',
+    businessId: businesses[0]?.id || 'sbh-women',
+    type: 'Free Health Screening',
+    location: '',
+    doctorName: '',
+    date: new Date().toISOString().split('T')[0],
+    expectedAttendance: 150,
+    expense: 20000,
+  });
 
   const filteredCamps = camps.filter(
     (c) => isAllBusinesses || c.businessId === selectedBusinessId
@@ -98,6 +59,50 @@ export const CampsModule: React.FC = () => {
 
   const totalPatients = filteredCamps.reduce((acc, c) => acc + c.patientsScreened, 0);
   const totalLeads = filteredCamps.reduce((acc, c) => acc + c.leadsGenerated, 0);
+
+  const handleCreateCamp = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formCamp.name) return;
+
+    const matched = businesses.find((b) => b.id === formCamp.businessId);
+
+    const newCamp: CampItem = {
+      id: `camp-${Date.now()}`,
+      name: formCamp.name,
+      businessId: formCamp.businessId,
+      businessName: matched?.name || 'Hospital Unit',
+      type: formCamp.type,
+      location: formCamp.location || 'Central Location',
+      doctorName: formCamp.doctorName || 'Senior Consultant',
+      date: formCamp.date,
+      expectedAttendance: Number(formCamp.expectedAttendance),
+      actualAttendance: 0,
+      patientsScreened: 0,
+      leadsGenerated: 0,
+      expense: Number(formCamp.expense),
+      status: 'approved',
+      proofUploaded: false,
+    };
+
+    setCamps((prev) => [newCamp, ...prev]);
+    setIsCreateModalOpen(false);
+    setFormCamp({
+      name: '',
+      businessId: businesses[0]?.id || 'sbh-women',
+      type: 'Free Health Screening',
+      location: '',
+      doctorName: '',
+      date: new Date().toISOString().split('T')[0],
+      expectedAttendance: 150,
+      expense: 20000,
+    });
+  };
+
+  const handleDeleteCamp = (id: string) => {
+    if (confirm('Delete this medical camp record?')) {
+      setCamps((prev) => prev.filter((c) => c.id !== id));
+    }
+  };
 
   const handleVerifyProof = () => {
     if (!proofCamp) return;
@@ -117,162 +122,290 @@ export const CampsModule: React.FC = () => {
       title="Medical Camps & Outreach Activations"
       subtitle="Rural & Urban Health Camps, Doctor Allocations & Verified Attendance Records"
       actions={
-        <Button variant="primary" size="md" onClick={() => alert('New Camp Form')}>
-          <Plus className="w-4 h-4 mr-1.5" />
+        <Button
+          variant="primary"
+          size="md"
+          onClick={() => setIsCreateModalOpen(true)}
+          className="flex items-center gap-1.5"
+        >
+          <Plus className="w-4 h-4" />
           Schedule New Medical Camp
         </Button>
       }
     >
       {/* SUMMARY STATS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-        <div className="fluent-card p-5 bg-white border border-[#f0f1f8] flex items-center justify-between">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="fluent-card p-4 bg-white border border-[#f0f1f8] flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Total Screened Patients
             </span>
-            <div className="text-3xl font-black text-slate-900 font-mono mt-1">
+            <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">
               {totalPatients}
             </div>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-teal-50 text-[#3bb7b8] flex items-center justify-center">
-            <Users className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-xl bg-teal-50 text-[#3bb7b8] flex items-center justify-center">
+            <Users className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="fluent-card p-5 bg-white border border-[#f0f1f8] flex items-center justify-between">
+        <div className="fluent-card p-4 bg-white border border-[#f0f1f8] flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
               Hospital Inbound Conversions
             </span>
-            <div className="text-3xl font-black text-[#7065f0] font-mono mt-1">
+            <div className="text-2xl font-black text-[#7065f0] font-mono mt-0.5">
               {totalLeads} Leads
             </div>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center">
-            <FileCheck className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center">
+            <FileCheck className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="fluent-card p-5 bg-white border border-[#f0f1f8] flex items-center justify-between">
+        <div className="fluent-card p-4 bg-white border border-[#f0f1f8] flex items-center justify-between">
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Proof Verification Status
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Active Medical Camps
             </span>
-            <div className="text-sm font-black text-slate-800 mt-1 flex items-center gap-2">
-              <span className="text-emerald-600 font-bold">1 Verified</span> •{' '}
-              <span className="text-rose-600 font-bold">1 Pending Proof</span>
+            <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">
+              {filteredCamps.length}
             </div>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <CheckCircle2 className="w-6 h-6" />
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5" />
           </div>
         </div>
       </div>
 
       {/* CAMPS LIST */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {filteredCamps.map((camp) => (
-          <Card key={camp.id} hover className="flex flex-col justify-between space-y-4">
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0]">
-                  {camp.type}
-                </span>
-                <Badge
-                  variant={
-                    camp.status === 'completed'
-                      ? 'success'
-                      : camp.status === 'proof_pending'
-                      ? 'danger'
-                      : 'warning'
-                  }
-                  size="sm"
-                >
-                  {camp.status.toUpperCase().replace('_', ' ')}
-                </Badge>
-              </div>
-
-              <h3 className="font-black text-slate-900 text-sm tracking-tight leading-snug">
-                {camp.name}
-              </h3>
-
-              <div className="space-y-1.5 text-xs text-slate-600">
-                <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                  <Building className="w-3.5 h-3.5 text-[#7065f0]" />
-                  <span>{camp.businessName}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{camp.location}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Lead Doctor: <strong>{camp.doctorName}</strong></span>
-                </div>
-              </div>
+      <div className="space-y-4">
+        {filteredCamps.length === 0 ? (
+          <div className="fluent-card p-12 text-center space-y-3">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center">
+              <Sparkles className="w-6 h-6" />
             </div>
+            <h3 className="text-sm font-black text-slate-900 tracking-tight">
+              No Medical Camps in Database
+            </h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              Your database is fresh and clean. Click below to schedule your first rural or urban medical camp!
+            </p>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="mt-2"
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Schedule First Camp
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {filteredCamps.map((camp) => (
+              <Card key={camp.id} hover className="flex flex-col justify-between space-y-4">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0]">
+                      {camp.type}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Badge
+                        variant={camp.proofUploaded ? 'success' : 'warning'}
+                        size="sm"
+                      >
+                        {camp.proofUploaded ? 'PROOF VERIFIED' : 'PROOF PENDING'}
+                      </Badge>
+                      <button
+                        onClick={() => handleDeleteCamp(camp.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                        title="Delete Camp"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
 
-            {/* Metrics */}
-            <div className="p-3 rounded-2xl bg-[#f8fafc] border border-[#f0f1f8] grid grid-cols-2 gap-2 text-xs font-mono">
-              <div>
-                <span className="text-[10px] text-slate-400 block uppercase">Attendance</span>
-                <span className="font-bold text-slate-900">{camp.actualAttendance || camp.expectedAttendance}</span>
-              </div>
-              <div>
-                <span className="text-[10px] text-slate-400 block uppercase">Leads Captured</span>
-                <span className="font-bold text-[#7065f0]">{camp.leadsGenerated}</span>
-              </div>
-            </div>
+                  <h3 className="font-black text-slate-900 text-sm tracking-tight leading-tight">
+                    {camp.name}
+                  </h3>
 
-            {/* Bottom Actions */}
-            <div className="flex items-center justify-between pt-2 border-t border-[#f0f1f8]">
-              <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5" />
-                {camp.date}
-              </span>
+                  <div className="space-y-1.5 text-xs text-slate-600 font-medium">
+                    <div className="flex items-center gap-1.5 text-slate-500">
+                      <Building className="w-3.5 h-3.5 text-[#7065f0]" />
+                      <span>{camp.businessName}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-500">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="truncate">{camp.location}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-500">
+                      <UserCheck className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{camp.doctorName}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-500">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{camp.date}</span>
+                    </div>
+                  </div>
+                </div>
 
-              {camp.proofUploaded ? (
-                <span className="text-xs font-bold text-emerald-600 flex items-center gap-1">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Proof Verified
-                </span>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setProofCamp(camp)}
-                >
-                  Upload Proof
-                </Button>
-              )}
-            </div>
-          </Card>
-        ))}
+                <div className="pt-3 border-t border-[#f0f1f8] flex items-center justify-between text-xs">
+                  <div className="text-slate-500 font-semibold">
+                    Expense: <strong className="text-slate-900">₹{camp.expense.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setProofCamp(camp)}
+                    className="flex items-center gap-1"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Proof</span>
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
+
+      {/* CREATE CAMP MODAL */}
+      {isCreateModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900">Schedule Medical Camp</h3>
+              <button
+                onClick={() => setIsCreateModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCamp} className="space-y-3 text-xs font-semibold text-slate-700">
+              <div>
+                <label className="block mb-1">Camp Title</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Free Cataract Screening & Laser Camp"
+                  value={formCamp.name}
+                  onChange={(e) => setFormCamp({ ...formCamp, name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1">Hospital Unit</label>
+                  <select
+                    value={formCamp.businessId}
+                    onChange={(e) => setFormCamp({ ...formCamp, businessId: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    {businesses.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block mb-1">Camp Category</label>
+                  <input
+                    type="text"
+                    value={formCamp.type}
+                    onChange={(e) => setFormCamp({ ...formCamp, type: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block mb-1">Location / Venue</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Berasia Community Health Center"
+                  value={formCamp.location}
+                  onChange={(e) => setFormCamp({ ...formCamp, location: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1">Doctor In-Charge</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Dr. Neha Sharma"
+                    value={formCamp.doctorName}
+                    onChange={(e) => setFormCamp({ ...formCamp, doctorName: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+
+                <div>
+                  <label className="block mb-1">Event Date</label>
+                  <input
+                    type="date"
+                    value={formCamp.date}
+                    onChange={(e) => setFormCamp({ ...formCamp, date: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsCreateModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm">
+                  Schedule Camp
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* PROOF UPLOAD MODAL */}
       {proofCamp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="w-full max-w-md fluent-card p-6 bg-white rounded-3xl shadow-2xl space-y-4">
-            <h2 className="text-lg font-black text-slate-900 tracking-tight">
-              Verify Medical Camp Proof of Work
-            </h2>
-            <p className="text-xs text-slate-500">
-              Upload photos of doctor consultations, patient registrations, and banners.
-            </p>
-            <div className="p-8 border-2 border-dashed border-[#7065f0]/30 bg-[#eff0fe]/30 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer">
-              <UploadCloud className="w-8 h-8 text-[#7065f0]" />
-              <span className="text-xs font-bold text-slate-800">
-                Click to attach camp gallery (JPG/PNG)
-              </span>
-              <span className="text-[10px] text-slate-400">Up to 50MB</span>
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-black text-slate-900">Upload Verified Proof Photos</h3>
+              <button
+                onClick={() => setProofCamp(null)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
             </div>
-            <div className="flex justify-end gap-3 pt-3 border-t border-[#f0f1f8]">
-              <Button variant="outline" onClick={() => setProofCamp(null)}>
+
+            <p className="text-xs text-slate-600">
+              Upload patient registration sheets, banner photos, and doctor consultation proof for{' '}
+              <strong>{proofCamp.name}</strong>.
+            </p>
+
+            <div className="p-8 border-2 border-dashed border-indigo-200 rounded-2xl bg-indigo-50/30 text-center space-y-2">
+              <Upload className="w-8 h-8 text-[#7065f0] mx-auto" />
+              <div className="text-xs font-bold text-slate-700">Drop attendance sheets or photos here</div>
+              <div className="text-[10px] text-slate-400">JPG, PNG, or PDF up to 25MB</div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={() => setProofCamp(null)}>
                 Cancel
               </Button>
-              <Button variant="primary" onClick={handleVerifyProof}>
-                Approve & Mark Verified
+              <Button variant="primary" size="sm" onClick={handleVerifyProof}>
+                Submit for Verification
               </Button>
             </div>
           </div>
