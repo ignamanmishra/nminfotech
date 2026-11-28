@@ -1,0 +1,734 @@
+import React, { useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import { useBusiness } from '@/contexts/BusinessContext';
+import {
+  QrCode,
+  Smartphone,
+  Wallet,
+  PlusCircle,
+  RefreshCw,
+  CheckCircle2,
+  Send,
+  Users,
+  ShieldCheck,
+  CreditCard,
+  MessageSquare,
+  Lock,
+  TrendingUp,
+} from 'lucide-react';
+
+interface BroadcastCampaign {
+  id: string;
+  name: string;
+  businessId: string;
+  targetAudience: string;
+  recipientsCount: number;
+  deliveredCount: number;
+  readCount: number;
+  failedCount: number;
+  status: 'COMPLETED' | 'IN_PROGRESS' | 'SCHEDULED';
+  sentAt: string;
+}
+
+interface WalletTransaction {
+  id: string;
+  date: string;
+  amount: number;
+  creditsAdded: number;
+  rechargedBy: string;
+  paymentMethod: string;
+}
+
+export const WhatsAppAutomationModule: React.FC = () => {
+  const { user } = useAuth();
+  const { currentBusiness } = useBusiness() as unknown as {
+    currentBusiness: { id: string; name: string };
+  };
+
+  const isSuperAdmin = user?.role === 'super_admin';
+
+  // Device & QR State
+  const [deviceStatus, setDeviceStatus] = useState<'CONNECTED' | 'PAIRING' | 'DISCONNECTED'>('CONNECTED');
+  const [linkedNumber, setLinkedNumber] = useState('+91 98765 43210');
+  const [deviceName, setDeviceName] = useState('SBH Central WhatsApp Gateway (Unit 1)');
+  const [qrCounter, setQrCounter] = useState(60);
+
+  // Wallet & Recharge State
+  const [walletCredits, setWalletCredits] = useState<number>(48500);
+  const [isRechargeModalOpen, setIsRechargeModalOpen] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<{ amount: number; credits: number }>({
+    amount: 10000,
+    credits: 25000,
+  });
+
+  const [transactions, setTransactions] = useState<WalletTransaction[]>([
+    {
+      id: 'tx-101',
+      date: '2026-11-20',
+      amount: 20000,
+      creditsAdded: 50000,
+      rechargedBy: 'Super Admin (Naman Mishra)',
+      paymentMethod: 'HDFC Corporate NetBanking',
+    },
+    {
+      id: 'tx-102',
+      date: '2026-10-15',
+      amount: 10000,
+      creditsAdded: 25000,
+      rechargedBy: 'Super Admin (Naman Mishra)',
+      paymentMethod: 'UPI Auto-Debit',
+    },
+  ]);
+
+  // Broadcasts
+  const [broadcasts, setBroadcasts] = useState<BroadcastCampaign[]>([
+    {
+      id: 'bc-1',
+      name: 'Free Cataract Eye Checkup Camp Alert',
+      businessId: 'sbh-eye',
+      targetAudience: 'Senior Citizen OPD Database (50+ yrs)',
+      recipientsCount: 2450,
+      deliveredCount: 2410,
+      readCount: 1980,
+      failedCount: 40,
+      status: 'COMPLETED',
+      sentAt: '2026-11-25 10:30 AM',
+    },
+    {
+      id: 'bc-2',
+      name: 'Painless Normal Delivery Package & Free Consultation',
+      businessId: 'sbh-women',
+      targetAudience: 'Maternity Consultation Enquiries',
+      recipientsCount: 1800,
+      deliveredCount: 1760,
+      readCount: 1420,
+      failedCount: 40,
+      status: 'COMPLETED',
+      sentAt: '2026-11-23 02:15 PM',
+    },
+    {
+      id: 'bc-3',
+      name: 'Festive Glowing Skin & HydraFacial Discount Voucher',
+      businessId: 'sbh-skin',
+      targetAudience: 'Cosmetic & Laser Clinic Registrations',
+      recipientsCount: 3100,
+      deliveredCount: 3040,
+      readCount: 2610,
+      failedCount: 60,
+      status: 'COMPLETED',
+      sentAt: '2026-11-21 11:00 AM',
+    },
+  ]);
+
+  // New Broadcast Modal State
+  const [isNewBroadcastOpen, setIsNewBroadcastOpen] = useState(false);
+  const [newCampaignName, setNewCampaignName] = useState('');
+  const [newAudience, setNewAudience] = useState('All OPD Leads (Last 30 Days)');
+  const [recipientCountInput, setRecipientCountInput] = useState(1200);
+  const [messageTemplate, setMessageTemplate] = useState(
+    'Namaste {{patient_name}} ji! SBH {{hospital_unit}} ki taraf se aapke liye ek vishesh swasthya suchna...'
+  );
+
+  // Trigger Pairing simulation
+  const handleStartPairing = () => {
+    setDeviceStatus('PAIRING');
+    setQrCounter(60);
+  };
+
+  const handleSimulateScanSuccess = () => {
+    setDeviceStatus('CONNECTED');
+    setLinkedNumber('+91 91234 56789');
+    setDeviceName('New Verified Device (iPhone 15 Pro)');
+  };
+
+  const handleDisconnect = () => {
+    if (confirm('Are you sure you want to disconnect this WhatsApp number? Message delivery will pause.')) {
+      setDeviceStatus('DISCONNECTED');
+    }
+  };
+
+  // Recharge Wallet (Super Admin only)
+  const handleRechargeSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) {
+      alert('Access Denied: Only Super Admin can recharge WhatsApp automation credits.');
+      return;
+    }
+
+    setWalletCredits((prev) => prev + selectedPlan.credits);
+    setTransactions((prev) => [
+      {
+        id: `tx-${Date.now().toString().slice(-4)}`,
+        date: new Date().toISOString().split('T')[0],
+        amount: selectedPlan.amount,
+        creditsAdded: selectedPlan.credits,
+        rechargedBy: `${user?.fullName || 'Super Admin'} (Super Admin)`,
+        paymentMethod: 'Instant Corporate Wallet Top-Up',
+      },
+      ...prev,
+    ]);
+
+    setIsRechargeModalOpen(false);
+  };
+
+  // Launch New Broadcast
+  const handleLaunchBroadcast = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (walletCredits < recipientCountInput) {
+      alert('Insufficient WhatsApp credits! Please contact Super Admin to recharge.');
+      return;
+    }
+
+    setWalletCredits((prev) => prev - recipientCountInput);
+    setBroadcasts((prev) => [
+      {
+        id: `bc-${Date.now().toString().slice(-4)}`,
+        name: newCampaignName || 'Untitled Broadcast',
+        businessId: currentBusiness?.id || 'sbh-women',
+        targetAudience: newAudience,
+        recipientsCount: recipientCountInput,
+        deliveredCount: Math.floor(recipientCountInput * 0.98),
+        readCount: Math.floor(recipientCountInput * 0.82),
+        failedCount: Math.floor(recipientCountInput * 0.02),
+        status: 'COMPLETED',
+        sentAt: 'Just now',
+      },
+      ...prev,
+    ]);
+
+    setIsNewBroadcastOpen(false);
+    setNewCampaignName('');
+  };
+
+  return (
+    <div className="space-y-6 pb-12">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl bg-indigo-50/80 border border-indigo-100">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-[#25D366] text-white flex items-center justify-center shadow-md">
+            <MessageSquare size={24} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-black text-slate-900 tracking-tight">
+                WhatsApp Automation & QR Gateway
+              </h1>
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300">
+                ACTIVE GATEWAY
+              </span>
+            </div>
+            <p className="text-xs font-semibold text-slate-500 mt-0.5">
+              Scan WhatsApp Web QR code to send unlimited automated messages, camp alerts, and patient follow-ups.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 self-stretch sm:self-auto">
+          {/* Wallet Balance Badge */}
+          <div className="px-4 py-2 bg-white border border-slate-200 rounded-xl shadow-xs flex items-center gap-2.5">
+            <Wallet size={16} className="text-[#7065f0]" />
+            <div className="text-left">
+              <div className="text-[10px] uppercase font-bold text-slate-400 leading-none">Credits Balance</div>
+              <div className="text-sm font-black text-slate-900">
+                {walletCredits.toLocaleString('en-IN')} <span className="text-[10px] font-semibold text-slate-500">MSGs</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Recharge Button (Super Admin Only) */}
+          {isSuperAdmin ? (
+            <button
+              onClick={() => setIsRechargeModalOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            >
+              <CreditCard size={14} />
+              <span>Recharge Wallet</span>
+            </button>
+          ) : (
+            <div
+              className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-400 text-xs font-bold rounded-xl border border-slate-200 cursor-not-allowed"
+              title="Only Super Admin has permissions to recharge WhatsApp credits"
+            >
+              <Lock size={12} />
+              <span>Super Admin Recharge</span>
+            </div>
+          )}
+
+          <button
+            onClick={() => setIsNewBroadcastOpen(true)}
+            className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+          >
+            <Send size={14} />
+            <span>Launch Broadcast</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pastel Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Purple Card */}
+        <div className="gradient-purple-card rounded-2xl p-5 text-white shadow-xs">
+          <div className="flex items-center justify-between opacity-90 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Total Broadcasts Sent</span>
+            <Send size={18} />
+          </div>
+          <div className="text-2xl font-black tracking-tight mb-1">
+            {broadcasts.reduce((acc, b) => acc + b.recipientsCount, 0).toLocaleString('en-IN')}
+          </div>
+          <div className="text-[11px] font-semibold text-white/80">
+            Across {broadcasts.length} campaigns
+          </div>
+        </div>
+
+        {/* Teal Card */}
+        <div className="gradient-teal-card rounded-2xl p-5 text-white shadow-xs">
+          <div className="flex items-center justify-between opacity-90 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Average Delivery Rate</span>
+            <TrendingUp size={18} />
+          </div>
+          <div className="text-2xl font-black tracking-tight mb-1">98.4%</div>
+          <div className="text-[11px] font-semibold text-white/80">
+            Direct to patient WhatsApp inbox
+          </div>
+        </div>
+
+        {/* Coral Card */}
+        <div className="gradient-coral-card rounded-2xl p-5 text-white shadow-xs">
+          <div className="flex items-center justify-between opacity-90 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Average Open / Read Rate</span>
+            <CheckCircle2 size={18} />
+          </div>
+          <div className="text-2xl font-black tracking-tight mb-1">82.6%</div>
+          <div className="text-[11px] font-semibold text-white/80">
+            Within 2 hours of sending
+          </div>
+        </div>
+
+        {/* Mint Card */}
+        <div className="gradient-mint-card rounded-2xl p-5 text-white shadow-xs">
+          <div className="flex items-center justify-between opacity-90 mb-2">
+            <span className="text-xs font-bold uppercase tracking-wider">Active Sender Device</span>
+            <Smartphone size={18} />
+          </div>
+          <div className="text-xl font-black tracking-tight mb-1 truncate">
+            {deviceStatus === 'CONNECTED' ? linkedNumber : 'Not Linked'}
+          </div>
+          <div className="text-[11px] font-semibold text-white/80">
+            Status: {deviceStatus}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Grid: QR Scanner on Left, Broadcasts on Right */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left Column: WhatsApp Web QR Scanner & Device Info */}
+        <div className="fluent-card p-6 space-y-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <QrCode size={18} className="text-[#25D366]" />
+                <h2 className="text-sm font-black text-slate-900 tracking-tight">
+                  WhatsApp Device Connection
+                </h2>
+              </div>
+              <span
+                className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                  deviceStatus === 'CONNECTED'
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : deviceStatus === 'PAIRING'
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200 animate-pulse'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                }`}
+              >
+                {deviceStatus}
+              </span>
+            </div>
+
+            {deviceStatus === 'CONNECTED' ? (
+              <div className="space-y-4 text-center py-4">
+                <div className="w-20 h-20 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shadow-xs">
+                  <Smartphone size={36} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">{linkedNumber}</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">{deviceName}</p>
+                  <p className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center justify-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    Online & Ready for Automations
+                  </p>
+                </div>
+
+                <div className="p-3 bg-slate-50 rounded-xl text-left text-xs space-y-1.5 border border-slate-200">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-semibold">Gateway Protocol:</span>
+                    <span className="font-bold text-slate-700">Multi-Device WebSockets</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-semibold">Speed Limit:</span>
+                    <span className="font-bold text-slate-700">60 MSGs / Minute (Anti-Ban Safe)</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400 font-semibold">Last Heartbeat:</span>
+                    <span className="font-bold text-emerald-700">Active (5s ago)</span>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    onClick={handleDisconnect}
+                    className="w-full py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl border border-rose-200 transition-colors"
+                  >
+                    Disconnect Phone
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 text-center py-2">
+                <p className="text-xs text-slate-600 font-medium">
+                  Scan this QR code with WhatsApp on your phone:
+                  <br />
+                  <span className="text-[11px] text-slate-400">
+                    Open WhatsApp ➔ Settings ➔ Linked Devices ➔ Link a Device
+                  </span>
+                </p>
+
+                {/* Simulated QR Code Canvas */}
+                <div className="w-52 h-52 mx-auto bg-slate-50 border-2 border-dashed border-indigo-200 rounded-2xl p-3 flex flex-col items-center justify-center relative shadow-xs">
+                  <div className="w-40 h-40 bg-slate-900 rounded-xl flex items-center justify-center p-2 relative overflow-hidden">
+                    <div className="grid grid-cols-6 gap-1 w-full h-full opacity-90">
+                      {Array.from({ length: 36 }).map((_, i) => (
+                        <div
+                          key={i}
+                          className={`rounded-xs ${
+                            (i + 1) % 2 === 0 ? 'bg-white' : (i * 3) % 4 === 0 ? 'bg-[#25D366]' : 'bg-transparent'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="text-[10px] text-slate-500 font-bold mt-2">
+                    QR expires in {qrCounter}s
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <button
+                    onClick={handleSimulateScanSuccess}
+                    className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>I Have Scanned QR Code</span>
+                  </button>
+
+                  <button
+                    onClick={handleStartPairing}
+                    className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+                  >
+                    <RefreshCw size={13} />
+                    <span>Generate Fresh QR</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="p-3 bg-amber-50/80 rounded-xl border border-amber-200 text-amber-900 text-[11px] space-y-1">
+            <div className="font-bold flex items-center gap-1.5 text-amber-800">
+              <ShieldCheck size={14} />
+              <span>Anti-Spam Safeguards</span>
+            </div>
+            <p className="text-amber-700 text-[10.5px]">
+              The gateway automatically adds 2-5 second jitter between messages to avoid WhatsApp spam triggers.
+            </p>
+          </div>
+        </div>
+
+        {/* Right Columns: Active Broadcasts & Recent Campaigns */}
+        <div className="lg:col-span-2 space-y-5">
+          <div className="fluent-card p-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+              <div>
+                <h2 className="text-base font-black text-slate-900 tracking-tight">
+                  WhatsApp Broadcast Campaigns
+                </h2>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                  Automated mass updates to verified patients and camp attendees.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setIsNewBroadcastOpen(true)}
+                className="px-3.5 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+              >
+                <PlusCircle size={14} />
+                <span>New Broadcast</span>
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {broadcasts.map((bc) => (
+                <div
+                  key={bc.id}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#7065f0] transition-all space-y-3 shadow-2xs"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">{bc.name}</h3>
+                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 font-semibold">
+                        <Users size={12} className="text-[#7065f0]" />
+                        <span>{bc.targetAudience}</span>
+                        <span>•</span>
+                        <span>{bc.sentAt}</span>
+                      </div>
+                    </div>
+
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {bc.status}
+                    </span>
+                  </div>
+
+                  {/* Progress / Delivery Counters */}
+                  <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200/60 text-center">
+                    <div className="bg-white p-2 rounded-lg border border-slate-100">
+                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Total</div>
+                      <div className="text-xs font-black text-slate-800">{bc.recipientsCount}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-slate-100">
+                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Delivered</div>
+                      <div className="text-xs font-black text-emerald-600">{bc.deliveredCount}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-slate-100">
+                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Read</div>
+                      <div className="text-xs font-black text-[#7065f0]">{bc.readCount}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded-lg border border-slate-100">
+                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Failed</div>
+                      <div className="text-xs font-black text-rose-500">{bc.failedCount}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Super Admin Wallet Transaction History */}
+          <div className="fluent-card p-6">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <CreditCard size={18} className="text-[#7065f0]" />
+                <h3 className="text-sm font-black text-slate-900 tracking-tight">
+                  Wallet Recharge Audit Log (Super Admin)
+                </h3>
+              </div>
+              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                VERIFIED BILLING
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100 text-xs">
+              {transactions.map((tx) => (
+                <div key={tx.id} className="py-2.5 flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-slate-800">
+                      + {tx.creditsAdded.toLocaleString('en-IN')} Credits Added
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-semibold">
+                      {tx.rechargedBy} • {tx.paymentMethod}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-black text-slate-900">₹{tx.amount.toLocaleString('en-IN')}</div>
+                    <div className="text-[10px] text-slate-400">{tx.date}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SUPER ADMIN RECHARGE MODAL */}
+      {isRechargeModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 border border-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Wallet size={18} className="text-[#7065f0]" />
+                <h3 className="text-sm font-black text-slate-900">
+                  Super Admin — Recharge WhatsApp Credits
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsRechargeModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-500 font-medium">
+              Select credit bundle to recharge the central hospital WhatsApp broadcast gateway.
+            </p>
+
+            <div className="space-y-2">
+              {[
+                { amount: 5000, credits: 11000, label: 'Starter Pack — 11,000 MSGs' },
+                { amount: 10000, credits: 25000, label: 'Hospital Popular — 25,000 MSGs' },
+                { amount: 25000, credits: 70000, label: 'Mega Camp Enterprise — 70,000 MSGs' },
+              ].map((plan) => (
+                <div
+                  key={plan.amount}
+                  onClick={() => setSelectedPlan({ amount: plan.amount, credits: plan.credits })}
+                  className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
+                    selectedPlan.amount === plan.amount
+                      ? 'border-[#7065f0] bg-[#eff0fe]'
+                      : 'border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <div className="text-xs font-black text-slate-900">{plan.label}</div>
+                    <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                      Cost: ₹{(plan.amount / plan.credits).toFixed(2)} / message
+                    </div>
+                  </div>
+                  <div className="text-sm font-black text-[#7065f0]">
+                    ₹{plan.amount.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3 bg-slate-50 rounded-xl text-xs space-y-1 border border-slate-200">
+              <div className="flex justify-between text-slate-600">
+                <span>Authorized Operator:</span>
+                <span className="font-bold text-slate-800">{user?.fullName || 'Super Admin'} (Super Admin)</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>Billing Organization:</span>
+                <span className="font-bold text-slate-800">SBH Group of Hospitals</span>
+              </div>
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsRechargeModalOpen(false)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleRechargeSubmit}
+                className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs flex items-center gap-1.5"
+              >
+                <CheckCircle2 size={13} />
+                <span>Authorize & Add {selectedPlan.credits.toLocaleString('en-IN')} Credits</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LAUNCH NEW BROADCAST MODAL */}
+      {isNewBroadcastOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 border border-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Send size={18} className="text-emerald-600" />
+                <h3 className="text-sm font-black text-slate-900">
+                  Launch WhatsApp Broadcast Campaign
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsNewBroadcastOpen(false)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleLaunchBroadcast} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Campaign Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Free Eye Screening Camp Reminder"
+                  value={newCampaignName}
+                  onChange={(e) => setNewCampaignName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Target Audience
+                </label>
+                <select
+                  value={newAudience}
+                  onChange={(e) => setNewAudience(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                >
+                  <option>Free Eye Camp Attendees (1,200 Patients)</option>
+                  <option>Antenatal & Maternity Leads (850 Patients)</option>
+                  <option>Skin & Hair Consultation Walk-ins (640 Patients)</option>
+                  <option>General Hospital Past 30 Days OPD (3,400 Patients)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Recipient Count
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max={walletCredits}
+                  value={recipientCountInput}
+                  onChange={(e) => setRecipientCountInput(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Will consume {recipientCountInput} credits from your available {walletCredits.toLocaleString('en-IN')} balance.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Message Body (Supports WhatsApp Formatting)
+                </label>
+                <textarea
+                  rows={4}
+                  value={messageTemplate}
+                  onChange={(e) => setMessageTemplate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewBroadcastOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs flex items-center gap-1.5"
+                >
+                  <Send size={13} />
+                  <span>Send Broadcast Now</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

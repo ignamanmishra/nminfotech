@@ -14,9 +14,15 @@ import { AiAssistantModule } from '@/modules/ai-assistant/AiAssistantModule';
 import { BusinessesModule } from '@/modules/businesses/BusinessesModule';
 import { UsersModule } from '@/modules/users/UsersModule';
 import { AuditLogsModule } from '@/modules/audit-logs/AuditLogsModule';
-import { ModulePlaceholder } from '@/components/common/ModulePlaceholder';
 import { Login } from '@/modules/auth/Login';
 import { MetaAdsModule } from '@/modules/meta-ads/MetaAdsModule';
+import { SocialAccountsManager } from '@/modules/social/SocialAccountsManager';
+import { WhatsAppAutomationModule } from '@/modules/whatsapp/WhatsAppAutomationModule';
+import { CalendarModule } from '@/modules/calendar/CalendarModule';
+import { AnalyticsModule } from '@/modules/analytics/AnalyticsModule';
+import { ReportsModule } from '@/modules/reports/ReportsModule';
+import { NotificationsModule } from '@/modules/notifications/NotificationsModule';
+import { SettingsModule } from '@/modules/settings/SettingsModule';
 import { AuthGuard } from './guards/AuthGuard';
 
 export const router = createBrowserRouter([
@@ -47,18 +53,11 @@ export const router = createBrowserRouter([
       },
       {
         path: 'calendar',
-        element: (
-          <ModulePlaceholder
-            title="Publishing & Activations Calendar"
-            moduleName="Calendar"
-            description="Unified view of scheduled social posts, campaigns, print insertions, and medical camps."
-            targetPhase="Phase 5"
-          />
-        ),
+        element: <CalendarModule />,
       },
       {
         path: 'social',
-        element: <MetaAdsModule />,
+        element: <SocialAccountsManager />,
       },
       {
         path: 'meta-ads',
@@ -66,14 +65,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'whatsapp',
-        element: (
-          <ModulePlaceholder
-            title="WhatsApp Campaigns"
-            moduleName="WhatsApp"
-            description="Verified BSP template management, consent validation, and campaign progress."
-            targetPhase="Phase 9"
-          />
-        ),
+        element: <WhatsAppAutomationModule />,
       },
       // Engagement
       {
@@ -108,37 +100,16 @@ export const router = createBrowserRouter([
       },
       {
         path: 'notifications',
-        element: (
-          <ModulePlaceholder
-            title="Notification Center"
-            moduleName="Notifications"
-            description="In-app and email alert preferences, overdue warnings, and API status alerts."
-            targetPhase="Phase 13"
-          />
-        ),
+        element: <NotificationsModule />,
       },
       // Insights
       {
         path: 'analytics',
-        element: (
-          <ModulePlaceholder
-            title="Analytics Intelligence"
-            moduleName="Analytics"
-            description="Cross-business, cross-channel performance analytics, CPL trends, and conversion attribution."
-            targetPhase="Phase 11"
-          />
-        ),
+        element: <AnalyticsModule />,
       },
       {
         path: 'reports',
-        element: (
-          <ModulePlaceholder
-            title="Reporting & Exports"
-            moduleName="Reports"
-            description="Executive PDF/CSV report generation with business filters and freshness timestamps."
-            targetPhase="Phase 11"
-          />
-        ),
+        element: <ReportsModule />,
       },
       {
         path: 'ai-assistant',
@@ -155,36 +126,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'integrations',
-        element: (
-          <ModulePlaceholder
-            title="Integration Health & Adapters"
-            moduleName="Integrations"
-            description="Monitor Meta, Google, WhatsApp, and email provider health and rate limits."
-            targetPhase="Phase 8"
-          />
-        ),
+        element: <SocialAccountsManager />,
       },
       {
         path: 'automation',
-        element: (
-          <ModulePlaceholder
-            title="Automation & Job Rules"
-            moduleName="Automation"
-            description="Configurable reminder intervals, escalation policies, and daily brief schedules."
-            targetPhase="Phase 13"
-          />
-        ),
+        element: <WhatsAppAutomationModule />,
       },
       {
         path: 'settings',
-        element: (
-          <ModulePlaceholder
-            title="System Settings"
-            moduleName="Settings"
-            description="Global organizational settings, branding, retention policies, and feature flags."
-            targetPhase="Phase 14"
-          />
-        ),
+        element: <SettingsModule />,
       },
       {
         path: 'audit-logs',
