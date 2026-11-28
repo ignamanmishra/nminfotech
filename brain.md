@@ -1,7 +1,7 @@
 # SBH Marketing Command Center — Project Brain
 
 > **Document type:** Master project specification / source of truth for AI coding agents  
-> **Project status:** Planning and phased implementation  
+> **Project status:** Phase 0 & Phase 1 Completed (Foundation, Layout & Dashboard Skeleton Active)  
 > **Owner:** SBH Group of Hospitals  
 > **Working name:** SBH Marketing Command Center  
 > **Primary goal:** Build a secure, multi-business, AI-assisted marketing operations platform for digital marketing, reputation management, campaigns, tasks, offline marketing, reporting, and automation.
@@ -1712,39 +1712,39 @@ Do not prefix server secrets with `VITE_`. Never commit real values.
 ## 27. Initial acceptance checklist
 
 ### Foundation
-- [ ] App starts locally
-- [ ] Build passes
-- [ ] Type check passes
-- [ ] Lint passes
-- [ ] Git initialized
-- [ ] Private repository
-- [ ] `.env` ignored
-- [ ] Supabase client works
+- [x] App starts locally
+- [x] Build passes
+- [x] Type check passes
+- [x] Lint passes
+- [x] Git initialized
+- [ ] Private repository remote linked
+- [x] `.env` ignored
+- [x] Supabase client works (with development fallback)
 
 ### Security
-- [ ] Auth works
-- [ ] RLS enabled
-- [ ] Business access verified
-- [ ] Roles/permissions verified
-- [ ] No secrets in frontend
-- [ ] Audit log for sensitive actions
+- [ ] Auth works (Phase 2)
+- [ ] RLS enabled (Phase 2)
+- [ ] Business access verified (Phase 2)
+- [ ] Roles/permissions verified (Phase 2)
+- [x] No secrets in frontend
+- [ ] Audit log for sensitive actions (Phase 2)
 
 ### UX
-- [ ] Desktop layout
-- [ ] Mobile layout
-- [ ] Loading states
-- [ ] Empty states
-- [ ] Error states
-- [ ] Navigation works
-- [ ] Buttons perform actions
-- [ ] Filters work
+- [x] Desktop layout
+- [x] Mobile layout
+- [x] Loading states
+- [x] Empty states
+- [x] Error states
+- [x] Navigation works
+- [x] Buttons perform actions
+- [x] Filters work (Business selector context active)
 
 ### Integrations
 - [ ] API feasibility documented
 - [ ] Connections are clearly labeled
 - [ ] Sync timestamps displayed
 - [ ] Failed sync visible
-- [ ] Mock data labeled
+- [x] Mock data labeled (DEMO DATA banner and badges active)
 
 ### Operations
 - [ ] Backups
