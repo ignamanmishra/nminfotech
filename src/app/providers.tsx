@@ -1,0 +1,24 @@
+import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BusinessProvider } from '@/contexts/BusinessContext';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 1000 * 60 * 5, // 5 minutes
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
+
+export const AppProviders: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BusinessProvider>{children}</BusinessProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
+  );
+};
