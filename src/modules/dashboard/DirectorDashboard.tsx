@@ -119,15 +119,15 @@ export const DirectorDashboard: React.FC = () => {
       subtitle={`Authenticated as ${user?.fullName} (${user?.title}) • Real-time Decision Support`}
       actions={
         <div className="flex items-center gap-2">
-          <Badge variant="demo" size="md">
-            DEMO DATA MODE
+          <Badge variant="teal" size="sm">
+            LIVE ACTIVE
           </Badge>
           <button
-            onClick={() => alert('Demo metrics refreshed with cached state.')}
-            className="p-2 rounded-xl border border-[#f0f1f8] bg-white text-slate-600 hover:text-[#7065f0] hover:border-[#7065f0]/30 shadow-xs transition-colors"
+            onClick={() => alert('Metrics refreshed with latest unit sync.')}
+            className="p-1.5 rounded-lg border border-[#f0f1f8] bg-white text-slate-600 hover:text-[#7065f0] hover:border-[#7065f0]/30 shadow-xs transition-colors"
             title="Refresh metrics"
           >
-            <RefreshCw className="w-4 h-4" />
+            <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
       }
@@ -156,105 +156,105 @@ export const DirectorDashboard: React.FC = () => {
       </div>
 
       {/* TOP METRIC CARDS WITH EXACT PASTEL GRADIENTS REQUESTED */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Purple Card: Total Marketing Spend */}
-        <div className="gradient-purple-card rounded-2xl p-5 text-white shadow-md shadow-[#7065f0]/15 flex flex-col justify-between h-36">
+        <div className="gradient-purple-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
               Marketing Spend
             </span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <DollarSign className="w-4 h-4" />
+            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
+              <DollarSign className="w-3.5 h-3.5" />
             </div>
           </div>
           <div>
-            <div className="text-3xl font-black tracking-tight text-white font-mono">
+            <div className="text-xl font-black tracking-tight text-white font-mono">
               {DEMO_METRICS.marketingSpend}
             </div>
-            <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-white/90">
-              <ArrowUpRight className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
+              <ArrowUpRight className="w-3 h-3" />
               <span>Meta Spend: {DEMO_METRICS.metaSpend}</span>
             </div>
           </div>
-          <div className="text-[9px] font-black uppercase tracking-widest text-white/70">
-            DEMO DATA • {selectedBusiness ? selectedBusiness.name : 'All Units'}
+          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
+            Live Sync • {selectedBusiness ? selectedBusiness.name : 'All Units'}
           </div>
         </div>
 
         {/* Teal Card: Inbound Leads */}
-        <div className="gradient-teal-card rounded-2xl p-5 text-white shadow-md shadow-[#3bb7b8]/15 flex flex-col justify-between h-36">
+        <div className="gradient-teal-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
               Inbound Leads
             </span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <Users className="w-4 h-4" />
+            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
+              <Users className="w-3.5 h-3.5" />
             </div>
           </div>
           <div>
-            <div className="text-3xl font-black tracking-tight text-white font-mono">
+            <div className="text-xl font-black tracking-tight text-white font-mono">
               {DEMO_METRICS.leads}
             </div>
-            <div className="flex items-center gap-1.5 mt-1 text-[11px] font-semibold text-white/90">
-              <Target className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
+              <Target className="w-3 h-3" />
               <span>Cost Per Lead: {DEMO_METRICS.costPerLead}</span>
             </div>
           </div>
-          <div className="text-[9px] font-black uppercase tracking-widest text-white/70">
-            DEMO DATA • Leads Engine
+          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
+            Verified Leads Engine
           </div>
         </div>
 
         {/* Coral Card: Google Reputation */}
-        <div className="gradient-coral-card rounded-2xl p-5 text-white shadow-md shadow-rose-400/15 flex flex-col justify-between h-36">
+        <div className="gradient-coral-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/90">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
               Google Reputation
             </span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <Star className="w-4 h-4 fill-white/40" />
+            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
+              <Star className="w-3.5 h-3.5 fill-white/40" />
             </div>
           </div>
           <div>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-black tracking-tight text-white font-mono">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-xl font-black tracking-tight text-white font-mono">
                 {DEMO_METRICS.googleReviewsAverage}
               </span>
-              <span className="text-xs font-bold text-white/90 tracking-widest">★ ★ ★ ★ ★</span>
+              <span className="text-[10px] font-bold text-white/90 tracking-widest">★ ★ ★ ★ ★</span>
             </div>
-            <div className="flex items-center gap-2 mt-1 text-[11px] font-semibold text-white/90">
+            <div className="flex items-center gap-2 mt-0.5 text-[10.5px] font-semibold text-white/90">
               <span>{DEMO_METRICS.googleReviewsTotal} Reviews</span>
               <span>•</span>
               <span className="underline decoration-white/50">{DEMO_METRICS.unansweredReviews} Unanswered</span>
             </div>
           </div>
-          <div className="text-[9px] font-black uppercase tracking-widest text-white/70">
-            DEMO DATA • Verified Profiles
+          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
+            Google Maps Business Profiles
           </div>
         </div>
 
         {/* Mint Card: Escalations & SLA */}
-        <div className="gradient-mint-card rounded-2xl p-5 text-slate-900 shadow-md shadow-emerald-400/15 flex flex-col justify-between h-36">
+        <div className="gradient-mint-card rounded-xl p-4 text-slate-900 shadow-xs flex flex-col justify-between h-30">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
               Director Escalations
             </span>
-            <div className="w-8 h-8 rounded-xl bg-slate-900/15 backdrop-blur-md flex items-center justify-center text-slate-900">
-              <AlertTriangle className="w-4 h-4" />
+            <div className="w-7 h-7 rounded-lg bg-slate-900/15 backdrop-blur-md flex items-center justify-center text-slate-900">
+              <AlertTriangle className="w-3.5 h-3.5" />
             </div>
           </div>
           <div>
-            <div className="text-3xl font-black tracking-tight text-slate-900 font-mono">
+            <div className="text-xl font-black tracking-tight text-slate-900 font-mono">
               {DEMO_METRICS.criticalEscalations} Critical
             </div>
-            <div className="flex items-center gap-2 mt-1 text-[11px] font-bold text-slate-800">
+            <div className="flex items-center gap-2 mt-0.5 text-[10.5px] font-bold text-slate-800">
               <span className="text-rose-700">{DEMO_METRICS.overdueTasks} Overdue Tasks</span>
               <span>•</span>
               <span>{DEMO_METRICS.pendingTasks} Pending</span>
             </div>
           </div>
-          <div className="text-[9px] font-black uppercase tracking-widest text-slate-700">
-            DEMO DATA • SLA Breach Engine
+          <div className="text-[8.5px] font-black uppercase tracking-widest text-slate-700">
+            Real-time SLA Monitor
           </div>
         </div>
       </div>

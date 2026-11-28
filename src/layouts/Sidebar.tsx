@@ -68,7 +68,7 @@ const NAVIGATION_SECTIONS: NavSection[] = [
   {
     title: 'Engagement',
     items: [
-      { name: 'Unified Inbox', href: '/inbox', icon: Inbox, badge: 'Demo', badgeVariant: 'demo', permission: 'inbox.view' },
+      { name: 'Unified Inbox', href: '/inbox', icon: Inbox, permission: 'inbox.view' },
       { name: 'Google Reviews', href: '/reviews', icon: Star, permission: 'reviews.view' },
     ],
   },

@@ -120,6 +120,11 @@ export const WhatsAppAutomationModule: React.FC = () => {
     },
   ]);
 
+  // Automated Trigger Toggles
+  const [autoWelcomeLead, setAutoWelcomeLead] = useState(true);
+  const [autoConfirmAppointment, setAutoConfirmAppointment] = useState(true);
+  const [autoReviewRequest, setAutoReviewRequest] = useState(false);
+
   // New Broadcast Modal State
   const [isNewBroadcastOpen, setIsNewBroadcastOpen] = useState(false);
   const [newCampaignName, setNewCampaignName] = useState('');
@@ -444,8 +449,106 @@ export const WhatsAppAutomationModule: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Columns: Active Broadcasts & Recent Campaigns */}
+        {/* Right Columns: Automated Triggers & Broadcasts */}
         <div className="lg:col-span-2 space-y-5">
+          {/* Automatic Trigger Rules Engine */}
+          <div className="fluent-card p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  Auto-Pilot Workflows (Linked Number: {deviceStatus === 'CONNECTED' ? linkedNumber : 'Scan QR to Activate'})
+                </h2>
+                <p className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                  These automations fire instantly from your connected phone number without any manual work.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Trigger 1 */}
+              <div
+                onClick={() => setAutoWelcomeLead(!autoWelcomeLead)}
+                className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  autoWelcomeLead
+                    ? 'border-emerald-300 bg-emerald-50/50'
+                    : 'border-slate-200 bg-slate-50 opacity-60'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                    Meta Leads Webhook
+                  </span>
+                  <div
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-white font-bold ${
+                      autoWelcomeLead ? 'bg-emerald-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    ✓
+                  </div>
+                </div>
+                <div className="text-xs font-black text-slate-900">Auto-Welcome FB/IG Leads</div>
+                <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+                  Sends instant WhatsApp greeting & doctor schedule when a patient submits a Facebook lead form.
+                </p>
+              </div>
+
+              {/* Trigger 2 */}
+              <div
+                onClick={() => setAutoConfirmAppointment(!autoConfirmAppointment)}
+                className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  autoConfirmAppointment
+                    ? 'border-emerald-300 bg-emerald-50/50'
+                    : 'border-slate-200 bg-slate-50 opacity-60'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                    Camp Registrations
+                  </span>
+                  <div
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-white font-bold ${
+                      autoConfirmAppointment ? 'bg-emerald-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    ✓
+                  </div>
+                </div>
+                <div className="text-xs font-black text-slate-900">Camp QR Slip Auto-Dispatch</div>
+                <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+                  Automatically delivers check-in QR code, camp location map link, and token number to attendees.
+                </p>
+              </div>
+
+              {/* Trigger 3 */}
+              <div
+                onClick={() => setAutoReviewRequest(!autoReviewRequest)}
+                className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  autoReviewRequest
+                    ? 'border-emerald-300 bg-emerald-50/50'
+                    : 'border-slate-200 bg-slate-50 opacity-60'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                    Post-Visit Feedback
+                  </span>
+                  <div
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-white font-bold ${
+                      autoReviewRequest ? 'bg-emerald-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    ✓
+                  </div>
+                </div>
+                <div className="text-xs font-black text-slate-900">Google 5★ Review Request</div>
+                <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+                  Automatically messages OPD patients 2 hours after check-out asking for a positive Google review.
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="fluent-card p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
               <div>

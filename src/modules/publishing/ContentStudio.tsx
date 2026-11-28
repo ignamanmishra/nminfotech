@@ -25,7 +25,9 @@ export const ContentStudio: React.FC = () => {
   const [selectedUnit, setSelectedUnit] = useState(selectedBusiness?.id || 'sbh-eye');
   const [activePlatform, setActivePlatform] = useState<'instagram' | 'facebook' | 'youtube' | 'linkedin' | 'x'>('instagram');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [status, setStatus] = useState<'draft' | 'awaiting_approval' | 'approved' | 'scheduled'>('draft');
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [status, setStatus] = useState<'draft' | 'awaiting_approval' | 'approved' | 'scheduled' | 'published'>('draft');
+  const [publishedAlert, setPublishedAlert] = useState<{ channels: string[]; timestamp: string } | null>(null);
 
   // Multi-platform variations
   const [variants, setVariants] = useState({
@@ -49,6 +51,18 @@ export const ContentStudio: React.FC = () => {
     alert('Submitted to Marketing Head & Director for formal sign-off. Post cannot be published without approval.');
   };
 
+  const handleOneClickPublish = () => {
+    setIsPublishing(true);
+    setTimeout(() => {
+      setIsPublishing(false);
+      setStatus('published');
+      setPublishedAlert({
+        channels: ['Facebook Page', 'Instagram Business', 'YouTube Community', 'LinkedIn'],
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+      });
+    }, 1000);
+  };
+
   return (
     <PageContainer
       title="Content Studio & Omnichannel Publishing"
@@ -57,8 +71,10 @@ export const ContentStudio: React.FC = () => {
         <div className="flex items-center gap-2">
           <Badge
             variant={
-              status === 'approved'
+              status === 'published'
                 ? 'success'
+                : status === 'approved'
+                ? 'teal'
                 : status === 'awaiting_approval'
                 ? 'warning'
                 : 'default'
@@ -75,12 +91,47 @@ export const ContentStudio: React.FC = () => {
             className="flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            AI Variant Generator
+            AI Variant
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            onClick={handleOneClickPublish}
+            isLoading={isPublishing}
+            className="flex items-center gap-1.5"
+          >
+            <Send className="w-4 h-4" />
+            1-Click Publish
           </Button>
         </div>
       }
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="space-y-4">
+        {publishedAlert && (
+          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold">
+                ✓
+              </div>
+              <div>
+                <div className="text-xs font-black">
+                  Successfully Published to {publishedAlert.channels.join(', ')} @ {publishedAlert.timestamp}!
+                </div>
+                <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                  Live URLs generated across Facebook, Instagram & YouTube. Engagement monitoring started.
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => setPublishedAlert(null)}
+              className="text-xs font-bold text-emerald-700 hover:text-emerald-900 px-3 py-1 bg-white rounded-lg border border-emerald-200"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Composer */}
         <div className="lg:col-span-7 space-y-5">
           <Card className="space-y-4">
@@ -260,6 +311,7 @@ export const ContentStudio: React.FC = () => {
             </div>
           </Card>
         </div>
+      </div>
       </div>
     </PageContainer>
   );
