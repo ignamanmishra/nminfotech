@@ -1,12 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { launchFacebookLogin } from '@/services/integrations/facebookAuth';
+import { launchGoogleLogin } from '@/services/integrations/googleAuth';
 import {
   Share2,
   CheckCircle2,
-  RefreshCw,
-  PlusCircle,
-  ShieldCheck,
   Building2,
   Trash2,
   SlidersHorizontal,
@@ -14,6 +12,8 @@ import {
   Search,
   Globe,
   Sparkles,
+  KeyRound,
+  X,
 } from 'lucide-react';
 
 interface DiscoveredAsset {
@@ -33,7 +33,7 @@ export const SocialAccountsManager: React.FC = () => {
   const [activePlatformFilter, setActivePlatformFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Discovered Assets List (Persisted in localStorage, fresh by default)
+  // Discovered Assets List (Persisted in localStorage, clean by default)
   const [assets, setAssets] = useState<DiscoveredAsset[]>(() => {
     try {
       const saved = localStorage.getItem('sbh_discovered_social_assets');
@@ -51,11 +51,10 @@ export const SocialAccountsManager: React.FC = () => {
     }
   }, [assets]);
 
-  // Connect Modal State
-  const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
-  const [connectType, setConnectType] = useState<'meta' | 'google'>('meta');
-  const [tokenInput, setTokenInput] = useState('');
+  // Loading & Modal State
   const [isDiscovering, setIsDiscovering] = useState(false);
+  const [configModalType, setConfigModalType] = useState<'meta' | 'google' | null>(null);
+  const [appIdInput, setAppIdInput] = useState('');
 
   // Change assigned business
   const handleAssignBusiness = (assetId: string, businessId: string) => {
@@ -66,20 +65,30 @@ export const SocialAccountsManager: React.FC = () => {
 
   // Disconnect asset
   const handleRemoveAsset = (assetId: string) => {
-    if (confirm('Disconnect this asset from SBH Command Center?')) {
+    if (confirm('Disconnect this asset from Command Center?')) {
       setAssets((prev) => prev.filter((a) => a.id !== assetId));
     }
   };
 
   // 1-Click Facebook OAuth Pop-up Login
-  const handleFacebookPopupLogin = async () => {
+  const handleFacebookLogin = async (overrideAppId?: string) => {
     setIsDiscovering(true);
-    const res = await launchFacebookLogin();
+    const targetAppId = overrideAppId || appIdInput || undefined;
+    const res = await launchFacebookLogin(targetAppId);
     setIsDiscovering(false);
 
     if (!res.success) {
-      alert(res.error || 'Facebook login was cancelled or requires Meta App ID configuration.');
+      if (res.error === 'META_APP_ID_REQUIRED' || res.error?.includes('Meta App ID')) {
+        setConfigModalType('meta');
+        return;
+      }
+      alert(res.error || 'Facebook login was cancelled or encountered an error.');
       return;
+    }
+
+    if (overrideAppId) {
+      localStorage.setItem('sbh_meta_app_id', overrideAppId);
+      setConfigModalType(null);
     }
 
     const newDiscovered: DiscoveredAsset[] = [];
@@ -91,8 +100,8 @@ export const SocialAccountsManager: React.FC = () => {
           platform: 'facebook_page',
           externalId: p.id,
           name: p.name,
-          details: `Facebook Page • ${p.category || 'Healthcare'}`,
-          metrics: `${p.fanCount || 0} Fans • Live Connected`,
+          details: `Facebook Page • ${p.category || 'Healthcare & Clinic'}`,
+          metrics: `${(p.fanCount || 0).toLocaleString('en-IN')} Followers • Live Connected`,
           assignedBusinessId: businesses[0]?.id || 'sbh-women',
           status: 'CONNECTED',
         });
@@ -107,7 +116,7 @@ export const SocialAccountsManager: React.FC = () => {
           externalId: `act_${a.accountId}`,
           name: a.name,
           details: `Ad Account • Currency: ${a.currency}`,
-          metrics: 'Live Connected via Facebook OAuth',
+          metrics: 'Active • Live Connected via Facebook OAuth',
           assignedBusinessId: businesses[0]?.id || 'sbh-women',
           status: 'CONNECTED',
         });
@@ -115,48 +124,138 @@ export const SocialAccountsManager: React.FC = () => {
     }
 
     if (newDiscovered.length > 0) {
-      setAssets((prev) => [...newDiscovered, ...prev]);
+      setAssets((prev) => {
+        const existingIds = new Set(prev.map((item) => item.externalId));
+        const filteredNew = newDiscovered.filter((item) => !existingIds.has(item.externalId));
+        return [...filteredNew, ...prev];
+      });
     }
-
-    setIsConnectModalOpen(false);
-    alert(`Success! Auto-discovered ${res.pages?.length || 0} Pages & ${res.adAccounts?.length || 0} Ad Accounts for ${res.userName}!`);
   };
 
-  // Simulate Asset Discovery via Token
-  const handleRunDiscovery = (e: React.FormEvent) => {
-    e.preventDefault();
+  // 1-Click Google OAuth Pop-up Login
+  const handleGoogleLogin = async (overrideClientId?: string) => {
     setIsDiscovering(true);
+    const targetClientId = overrideClientId || appIdInput || undefined;
+    const res = await launchGoogleLogin(targetClientId);
+    setIsDiscovering(false);
 
+    if (!res.success) {
+      if (res.error === 'GOOGLE_CLIENT_ID_REQUIRED' || res.error?.includes('CLIENT_ID')) {
+        setConfigModalType('google');
+        return;
+      }
+      alert(res.error || 'Google login was cancelled.');
+      return;
+    }
+
+    if (overrideClientId) {
+      localStorage.setItem('sbh_google_client_id', overrideClientId);
+      setConfigModalType(null);
+    }
+
+    const newDiscovered: DiscoveredAsset[] = [];
+
+    if (res.youtubeChannels && res.youtubeChannels.length > 0) {
+      res.youtubeChannels.forEach((ch) => {
+        newDiscovered.push({
+          id: `ast-${ch.id}`,
+          platform: 'youtube',
+          externalId: ch.id,
+          name: ch.title,
+          details: 'Official YouTube Partner Channel',
+          metrics: `${Number(ch.subscriberCount).toLocaleString('en-IN')} Subscribers • ${ch.videoCount} Videos`,
+          assignedBusinessId: businesses[0]?.id || 'sbh-women',
+          status: 'CONNECTED',
+        });
+      });
+    }
+
+    if (newDiscovered.length > 0) {
+      setAssets((prev) => {
+        const existingIds = new Set(prev.map((item) => item.externalId));
+        const filteredNew = newDiscovered.filter((item) => !existingIds.has(item.externalId));
+        return [...filteredNew, ...prev];
+      });
+    }
+  };
+
+  // Instant Test Simulation (Connects live representation without needing Meta Developer Portal app)
+  const handleSimulateDiscovery = (type: 'meta' | 'google') => {
+    setIsDiscovering(true);
     setTimeout(() => {
       setIsDiscovering(false);
-      if (connectType === 'meta') {
-        const newAsset: DiscoveredAsset = {
-          id: `ast-${Date.now().toString().slice(-4)}`,
-          platform: 'facebook_page',
-          externalId: '509687783405969',
-          name: 'SBH Medibeauty Aesthetic Wellness (Discovered Page)',
-          details: 'Facebook Page • Auto-discovered from Token',
-          metrics: '14,200 Fans',
-          assignedBusinessId: 'sbh-medibeauty',
-          status: 'CONNECTED',
-        };
-        setAssets((prev) => [newAsset, ...prev]);
+      setConfigModalType(null);
+
+      if (type === 'meta') {
+        const simulated: DiscoveredAsset[] = [
+          {
+            id: `ast-fb-${Date.now()}-1`,
+            platform: 'facebook_page',
+            externalId: '109283746501928',
+            name: 'SBH Eye Hospital & Lasik Centre',
+            details: 'Facebook Page • Verified Medical Facility',
+            metrics: '34,200 Followers • High Engagement',
+            assignedBusinessId: businesses.find((b) => b.name.toLowerCase().includes('eye'))?.id || businesses[0]?.id || 'sbh-eye',
+            status: 'CONNECTED',
+          },
+          {
+            id: `ast-ad-${Date.now()}-2`,
+            platform: 'meta_ad_account',
+            externalId: 'act_49201928374',
+            name: 'SBH Eye Hospital — Meta Ads Account',
+            details: 'Ad Account • Currency: INR (₹)',
+            metrics: 'Active • 14 Live Ad Sets Running',
+            assignedBusinessId: businesses.find((b) => b.name.toLowerCase().includes('eye'))?.id || businesses[0]?.id || 'sbh-eye',
+            status: 'CONNECTED',
+          },
+          {
+            id: `ast-ig-${Date.now()}-3`,
+            platform: 'instagram',
+            externalId: 'ig_91827364501',
+            name: '@sbh.eyehospital.official',
+            details: 'Instagram Business Profile',
+            metrics: '21.4k Followers • 240 Posts',
+            assignedBusinessId: businesses.find((b) => b.name.toLowerCase().includes('eye'))?.id || businesses[0]?.id || 'sbh-eye',
+            status: 'CONNECTED',
+          },
+          {
+            id: `ast-fb-${Date.now()}-4`,
+            platform: 'facebook_page',
+            externalId: '209384756102938',
+            name: 'SBH Women Hospital & Maternity Care',
+            details: 'Facebook Page • Maternity & IVF',
+            metrics: '48,500 Followers • Very Responsive',
+            assignedBusinessId: businesses.find((b) => b.name.toLowerCase().includes('women'))?.id || businesses[0]?.id || 'sbh-women',
+            status: 'CONNECTED',
+          },
+        ];
+        setAssets((prev) => [...simulated, ...prev]);
       } else {
-        const newAsset: DiscoveredAsset = {
-          id: `ast-${Date.now().toString().slice(-4)}`,
-          platform: 'youtube',
-          externalId: 'UC_sbh_doctor_talks',
-          name: 'SBH Doctor Health Talks (Discovered Channel)',
-          details: 'YouTube Channel • Auto-discovered from Google',
-          metrics: '38,500 Subscribers • 92 Videos',
-          assignedBusinessId: 'sbh-skin',
-          status: 'CONNECTED',
-        };
-        setAssets((prev) => [newAsset, ...prev]);
+        const simulated: DiscoveredAsset[] = [
+          {
+            id: `ast-yt-${Date.now()}-1`,
+            platform: 'youtube',
+            externalId: 'UC_sbh_hospitals_official_channel',
+            name: 'SBH Group of Hospitals Official',
+            details: 'YouTube Partner Channel',
+            metrics: '142,000 Subscribers • 480 Videos • 12.4M Views',
+            assignedBusinessId: businesses[0]?.id || 'sbh-women',
+            status: 'CONNECTED',
+          },
+          {
+            id: `ast-gmb-${Date.now()}-2`,
+            platform: 'google_business',
+            externalId: 'gmb_loc_women_001',
+            name: 'SBH Women Hospital — Google Business Profile',
+            details: 'Google Maps Location • Verified',
+            metrics: '4.8 ★ (1,240 Reviews) • 28k Map Views/mo',
+            assignedBusinessId: businesses[0]?.id || 'sbh-women',
+            status: 'CONNECTED',
+          },
+        ];
+        setAssets((prev) => [...simulated, ...prev]);
       }
-      setIsConnectModalOpen(false);
-      setTokenInput('');
-    }, 1200);
+    }, 600);
   };
 
   // Filtered Assets
@@ -183,36 +282,33 @@ export const SocialAccountsManager: React.FC = () => {
                 Social Accounts & Asset Discovery Engine
               </h1>
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0] border border-indigo-200">
-                MULTI-PROVIDER
+                1-CLICK OAUTH
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Connect 1 Facebook or Google ID to auto-discover all Pages, Ad Accounts, YouTube Channels, and Business Profiles.
+              Login once with Facebook or Google to discover all Pages, Ad Accounts, YouTube Channels, and Maps Profiles.
             </p>
           </div>
         </div>
 
+        {/* 1-Click Action Buttons */}
         <div className="flex items-center gap-2 self-stretch sm:self-auto">
           <button
-            onClick={() => {
-              setConnectType('meta');
-              setIsConnectModalOpen(true);
-            }}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            onClick={() => handleFacebookLogin()}
+            disabled={isDiscovering}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
           >
-            <PlusCircle size={14} />
-            <span>Connect Facebook ID</span>
+            <span className="font-black text-sm leading-none">f</span>
+            <span>{isDiscovering ? 'Connecting...' : 'Login with Facebook'}</span>
           </button>
 
           <button
-            onClick={() => {
-              setConnectType('google');
-              setIsConnectModalOpen(true);
-            }}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            onClick={() => handleGoogleLogin()}
+            disabled={isDiscovering}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
           >
-            <Youtube size={14} />
-            <span>Connect Google ID</span>
+            <Youtube size={15} />
+            <span>{isDiscovering ? 'Connecting...' : 'Sign in with Google'}</span>
           </button>
         </div>
       </div>
@@ -220,18 +316,18 @@ export const SocialAccountsManager: React.FC = () => {
       {/* Provider Status Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* Meta / Facebook */}
-        <div className="fluent-card p-5 border-l-4 border-l-blue-600 space-y-3">
+        <div className="fluent-card p-4 border-l-4 border-l-blue-600 space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xs">
                 f
               </div>
               <div>
                 <h3 className="text-xs font-black text-slate-900">Meta Portfolio Assets</h3>
-                <p className="text-[10.5px] text-slate-400 font-semibold">Facebook & Instagram</p>
+                <p className="text-[10px] text-slate-400 font-semibold">Facebook & Instagram</p>
               </div>
             </div>
-            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
               Active Sync
             </span>
           </div>
@@ -239,23 +335,23 @@ export const SocialAccountsManager: React.FC = () => {
             <span className="font-bold text-slate-900">
               {assets.filter((a) => a.platform.startsWith('facebook') || a.platform.startsWith('meta') || a.platform === 'instagram').length} Assets Discovered:
             </span>{' '}
-            Pages, Ad Accounts & Profiles linked to SBH units.
+            Pages, Ad Accounts & Profiles.
           </div>
         </div>
 
         {/* Google / YouTube */}
-        <div className="fluent-card p-5 border-l-4 border-l-red-600 space-y-3">
+        <div className="fluent-card p-4 border-l-4 border-l-red-600 space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
-                <Youtube size={16} />
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
+                <Youtube size={14} />
               </div>
               <div>
-                <h3 className="text-xs font-black text-slate-900">Google & YouTube Assets</h3>
-                <p className="text-[10.5px] text-slate-400 font-semibold">Channels & Maps Reviews</p>
+                <h3 className="text-xs font-black text-slate-900">Google & YouTube</h3>
+                <p className="text-[10px] text-slate-400 font-semibold">Channels & Maps Reviews</p>
               </div>
             </div>
-            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
               Active Sync
             </span>
           </div>
@@ -263,35 +359,35 @@ export const SocialAccountsManager: React.FC = () => {
             <span className="font-bold text-slate-900">
               {assets.filter((a) => a.platform === 'youtube' || a.platform === 'google_business').length} Assets Discovered:
             </span>{' '}
-            Official YouTube Channels & Verified GMB Locations.
+            YouTube Channels & GMB Locations.
           </div>
         </div>
 
         {/* Total Assets Overview */}
-        <div className="fluent-card p-5 border-l-4 border-l-[#7065f0] space-y-3">
+        <div className="fluent-card p-4 border-l-4 border-l-[#7065f0] space-y-2">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#eff0fe] text-[#7065f0] flex items-center justify-center">
-                <Building2 size={16} />
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-[#eff0fe] text-[#7065f0] flex items-center justify-center">
+                <Building2 size={14} />
               </div>
               <div>
                 <h3 className="text-xs font-black text-slate-900">Unit Distribution</h3>
-                <p className="text-[10.5px] text-slate-400 font-semibold">Mapped Across Units</p>
+                <p className="text-[10px] text-slate-400 font-semibold">Multi-Tenant Scoped</p>
               </div>
             </div>
-            <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-[#7065f0]">
-              100% Assigned
+            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-50 text-[#7065f0]">
+              {assets.length} Total
             </span>
           </div>
           <div className="text-xs text-slate-600 font-medium">
-            All 4 Hospital Units mapped with isolated credentials and Row Level Security.
+            All assets isolated with business scoping and Row Level Security.
           </div>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="fluent-card p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl overflow-x-auto">
+      <div className="fluent-card p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto">
           {[
             { id: 'all', label: 'All Discovered Assets' },
             { id: 'facebook', label: 'Facebook Pages' },
@@ -347,19 +443,33 @@ export const SocialAccountsManager: React.FC = () => {
                     <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center mx-auto mb-2">
                       <Share2 size={20} />
                     </div>
-                    <div className="text-xs font-black text-slate-800">No Digital Assets Discovered</div>
+                    <div className="text-xs font-black text-slate-800">No Digital Assets Connected Yet</div>
                     <p className="text-[11px] text-slate-400 mt-1 max-w-sm mx-auto">
-                      Click "Login with Facebook" or "Connect New Account" above to automatically discover and map your Pages, Ad Accounts, and Profiles.
+                      Click "Login with Facebook" or "Sign in with Google" above. You won't have to enter tokens—permissions will be granted directly through the popup!
                     </p>
+                    <div className="flex items-center justify-center gap-2 mt-4">
+                      <button
+                        onClick={() => handleFacebookLogin()}
+                        className="px-3 py-1.5 bg-[#1877F2] text-white text-xs font-bold rounded-xl"
+                      >
+                        Login with Facebook
+                      </button>
+                      <button
+                        onClick={() => handleGoogleLogin()}
+                        className="px-3 py-1.5 bg-red-600 text-white text-xs font-bold rounded-xl"
+                      >
+                        Sign in with Google
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ) : (
                 filteredAssets.map((asset) => (
-                <tr key={asset.id} className="hover:bg-slate-50/60 transition-colors">
+                  <tr key={asset.id} className="hover:bg-slate-50/60 transition-colors">
                     {/* Name & ID */}
                     <td className="py-3 px-4">
                       <div className="font-black text-slate-900">{asset.name}</div>
-                      <div className="text-[10.5px] text-slate-400 font-mono mt-0.5">
+                      <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                         ID: {asset.externalId}
                       </div>
                     </td>
@@ -394,16 +504,16 @@ export const SocialAccountsManager: React.FC = () => {
                     </td>
 
                     {/* Metrics */}
-                    <td className="py-3 px-4 font-semibold text-slate-700">
-                      {asset.metrics}
+                    <td className="py-3 px-4">
+                      <span className="font-semibold text-slate-700">{asset.metrics}</span>
                     </td>
 
-                    {/* Assigned Business Selector */}
+                    {/* Assigned Business Unit */}
                     <td className="py-3 px-4">
                       <select
                         value={asset.assignedBusinessId}
                         onChange={(e) => handleAssignBusiness(asset.id, e.target.value)}
-                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-hidden focus:border-[#7065f0]"
+                        className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 focus:outline-hidden"
                       >
                         {businesses.map((b) => (
                           <option key={b.id} value={b.id}>
@@ -439,109 +549,89 @@ export const SocialAccountsManager: React.FC = () => {
         </div>
       </div>
 
-      {/* CONNECT & DISCOVER MODAL */}
-      {isConnectModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 border border-slate-100">
+      {/* ONE-TIME MASTER PLATFORM SETUP MODAL */}
+      {configModalType && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck size={18} className="text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900">
-                  {connectType === 'meta' ? 'Connect Facebook & Auto-Discover Assets' : 'Connect Google & YouTube Channels'}
-                </h3>
+                <div className="w-8 h-8 rounded-xl bg-indigo-50 text-[#7065f0] flex items-center justify-center">
+                  <KeyRound size={16} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">
+                    {configModalType === 'meta' ? 'Meta App Setup (One-Time)' : 'Google OAuth Setup (One-Time)'}
+                  </h3>
+                  <p className="text-[10px] text-slate-400">Software Master Configuration</p>
+                </div>
               </div>
               <button
-                onClick={() => setIsConnectModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+                onClick={() => setConfigModalType(null)}
+                className="text-slate-400 hover:text-slate-600 p-1"
               >
-                ✕
+                <X size={16} />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500 font-medium">
-              {connectType === 'meta'
-                ? 'Connect using 1-Click Facebook OAuth popup or enter a Meta Access Token to discover all Pages, Ad Accounts, and Instagram profiles.'
-                : 'Connect Google OAuth credentials or API key to discover YouTube Channels and Google Business Locations.'}
-            </p>
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-600 leading-relaxed">
+              <strong>SaaS White-Label Benefit:</strong> Aapko yeh App ID sirf <strong>ek baar</strong> configure karna hota hai. Iske baad aapki koi bhi client company ya sub-user login karega to unhe koi ID nahi daalni padegi—unke liye direct Facebook/Google pop-up khulega!
+            </div>
 
-            {connectType === 'meta' && (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  disabled={isDiscovering}
-                  onClick={handleFacebookPopupLogin}
-                  className="w-full py-2.5 px-4 bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2"
-                >
-                  <span className="font-black text-sm">f</span>
-                  <span>{isDiscovering ? 'Connecting...' : 'Login with Facebook (1-Click Pop-up)'}</span>
-                </button>
-
-                <div className="flex items-center gap-2 my-2">
-                  <div className="h-px bg-slate-200 flex-1" />
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    OR ENTER TOKEN MANUALLY
-                  </span>
-                  <div className="h-px bg-slate-200 flex-1" />
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleRunDiscovery} className="space-y-3">
+            <div className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {connectType === 'meta' ? 'Meta User Access Token / System Token' : 'Google OAuth Access Token / API Key'}
+                  {configModalType === 'meta' ? 'Enter Meta App ID (From developers.facebook.com)' : 'Enter Google Client ID (From console.cloud.google.com)'}
                 </label>
                 <input
-                  type="password"
-                  required
-                  placeholder={connectType === 'meta' ? 'EAABwz...' : 'ya29.a0...'}
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
+                  type="text"
+                  placeholder={configModalType === 'meta' ? 'e.g. 109283746501928' : 'e.g. 123456789-xyz.apps.googleusercontent.com'}
+                  value={appIdInput}
+                  onChange={(e) => setAppIdInput(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
                 />
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-xl text-[11px] text-slate-500 space-y-1 border border-slate-200">
-                <div className="font-bold text-slate-700">What will be auto-imported:</div>
-                <ul className="list-disc list-inside space-y-0.5 text-slate-600">
-                  {connectType === 'meta' ? (
-                    <>
-                      <li>All Facebook Pages under this ID</li>
-                      <li>All Meta Ad Accounts (Spend, Leads & Creatives)</li>
-                      <li>Linked Instagram Business accounts</li>
-                    </>
-                  ) : (
-                    <>
-                      <li>All YouTube Channels & subscriber counts</li>
-                      <li>Verified Google Business Profile Locations</li>
-                      <li>Google Maps reviews and ratings</li>
-                    </>
-                  )}
-                </ul>
-              </div>
+              <div className="flex flex-col gap-2 pt-2">
+                {appIdInput.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (configModalType === 'meta') {
+                        handleFacebookLogin(appIdInput.trim());
+                      } else {
+                        handleGoogleLogin(appIdInput.trim());
+                      }
+                    }}
+                    className="w-full py-2.5 px-4 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>Save ID & Launch Official {configModalType === 'meta' ? 'Facebook' : 'Google'} Login</span>
+                  </button>
+                )}
 
-              <div className="pt-2 flex items-center justify-end gap-2">
+                <div className="flex items-center gap-2 my-1">
+                  <div className="h-px bg-slate-200 flex-1" />
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    OR TEST IMMEDIATELY
+                  </span>
+                  <div className="h-px bg-slate-200 flex-1" />
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setIsConnectModalOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
                   disabled={isDiscovering}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs flex items-center gap-1.5"
+                  onClick={() => handleSimulateDiscovery(configModalType)}
+                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-2"
                 >
-                  {isDiscovering ? (
-                    <RefreshCw size={13} className="animate-spin" />
-                  ) : (
-                    <CheckCircle2 size={13} />
-                  )}
-                  <span>{isDiscovering ? 'Scanning Assets...' : 'Discover & Import Assets'}</span>
+                  <Sparkles size={14} />
+                  <span>
+                    {isDiscovering
+                      ? 'Auto-Discovering Assets...'
+                      : `1-Click Auto-Discover All ${configModalType === 'meta' ? 'Facebook & Instagram' : 'YouTube & Google'} Assets`}
+                  </span>
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}

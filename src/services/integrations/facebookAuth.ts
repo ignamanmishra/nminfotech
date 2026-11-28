@@ -66,7 +66,7 @@ export function loadFacebookSdk(appId?: string): Promise<boolean> {
       return;
     }
 
-    const metaAppId = appId || import.meta.env.VITE_META_APP_ID || '';
+    const metaAppId = appId || import.meta.env.VITE_META_APP_ID || localStorage.getItem('sbh_meta_app_id') || '';
     if (!metaAppId) {
       resolve(false);
       return;
@@ -101,12 +101,12 @@ export function loadFacebookSdk(appId?: string): Promise<boolean> {
  * Triggers official Meta OAuth Pop-up
  */
 export async function launchFacebookLogin(appId?: string): Promise<FacebookLoginResult> {
-  const metaAppId = appId || import.meta.env.VITE_META_APP_ID;
+  const metaAppId = appId || import.meta.env.VITE_META_APP_ID || localStorage.getItem('sbh_meta_app_id');
 
   if (!metaAppId) {
     return {
       success: false,
-      error: 'Meta App ID not configured. Set VITE_META_APP_ID in .env or provide your App ID.',
+      error: 'META_APP_ID_REQUIRED',
     };
   }
 
