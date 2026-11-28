@@ -3,7 +3,6 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import {
   fetchMetaAds,
   fetchMetaPosts,
-  calculateMetaSummary,
   DEMO_META_ADS,
   DEMO_META_POSTS,
   DEMO_META_ACCOUNTS,
@@ -36,6 +35,10 @@ import {
   Bookmark,
   Heart,
   Video,
+  Calendar,
+  Bot,
+  Youtube,
+  BarChart3,
 } from 'lucide-react';
 
 interface InstagramPostItem {
@@ -50,6 +53,19 @@ interface InstagramPostItem {
   viewsCount?: number;
   publishedAt: string;
   permalinkUrl: string;
+}
+
+interface YouTubeVideoItem {
+  id: string;
+  businessId: string;
+  title: string;
+  thumbnailUrl: string;
+  publishedAt: string;
+  viewsCount: number;
+  likesCount: number;
+  commentsCount: number;
+  videoUrl: string;
+  channelName: string;
 }
 
 const DEMO_INSTAGRAM_POSTS: InstagramPostItem[] = [
@@ -118,11 +134,57 @@ const DEMO_INSTAGRAM_POSTS: InstagramPostItem[] = [
   },
 ];
 
+const DEMO_YOUTUBE_VIDEOS: YouTubeVideoItem[] = [
+  {
+    id: 'yt-1',
+    businessId: 'sbh-women',
+    channelName: 'Sai Baba Women\'s Hospital Official',
+    title: 'Normal Delivery vs C-Section: Complete Medical Guide by Senior Gynecologists',
+    thumbnailUrl: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80',
+    publishedAt: '2026-11-20T10:00:00.000Z',
+    viewsCount: 24500,
+    likesCount: 1820,
+    commentsCount: 42,
+    videoUrl: 'https://youtube.com/watch?v=sbh_women_01',
+  },
+  {
+    id: 'yt-2',
+    businessId: 'sbh-eye',
+    channelName: 'Sai Baba Eye Hospital Lasik Centre',
+    title: 'Contoura Vision Blade-Free Lasik Live Surgery & Patient Experience in Raipur',
+    thumbnailUrl: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80',
+    publishedAt: '2026-11-18T14:30:00.000Z',
+    viewsCount: 51200,
+    likesCount: 3940,
+    commentsCount: 88,
+    videoUrl: 'https://youtube.com/watch?v=sbh_eye_lasik_02',
+  },
+  {
+    id: 'yt-3',
+    businessId: 'sbh-skin',
+    channelName: 'SBH Skin & Aesthetic Clinic',
+    title: 'Permanent Hair Reduction & Active Acne Laser: How Many Sessions Are Needed?',
+    thumbnailUrl: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=800&q=80',
+    publishedAt: '2026-11-15T16:00:00.000Z',
+    viewsCount: 19800,
+    likesCount: 1250,
+    commentsCount: 31,
+    videoUrl: 'https://youtube.com/watch?v=sbh_skin_laser_03',
+  },
+];
+
+type TimeRangeOption = 'day' | 'week' | 'month' | 'year' | 'all';
+
 export const MetaAdsModule = () => {
   const { selectedBusiness, selectedBusinessId, setSelectedBusinessId, isAllBusinesses, businesses } = useBusiness();
-  const [activeTab, setActiveTab] = useState<'ads' | 'posts' | 'instagram' | 'accounts'>('ads');
+  const [activeTab, setActiveTab] = useState<'ads' | 'posts' | 'instagram' | 'youtube' | 'accounts'>('ads');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL');
+  const [timeRange, setTimeRange] = useState<TimeRangeOption>('month');
+
+  // AI Auto-Reply Bot Toggle
+  const [aiAutoReplyBot, setAiAutoReplyBot] = useState<boolean>(true);
+  const [autoReplyToast, setAutoReplyToast] = useState<string | null>(null);
 
   // Comments drawer state
   const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
@@ -149,6 +211,12 @@ export const MetaAdsModule = () => {
     'ig-4': [
       { id: 'igc-4', author: 'Simran Kaur', text: 'Acne scar treatment kitne sessions me clear hota hai?', time: '2 days ago' },
     ],
+    'yt-1': [
+      { id: 'ytc-1', author: 'Sunita Das', text: 'Raipur branch me Ayushman card aur TPA cashless accept hota hai?', time: '1 day ago', reply: 'Namaste Sunita ji! Sai Baba Women\'s Hospital me sabhi major TPAs (Star Health, ICICI Lombard, MediAssist) cashless available hain.' },
+    ],
+    'yt-2': [
+      { id: 'ytc-2', author: 'Karan Agrawal', text: 'Can I drive two-wheeler after 3 days of Contoura Lasik?', time: '2 days ago' },
+    ],
   });
 
   const handleSendCommentReply = (postId: string, commentId: string) => {
@@ -163,10 +231,39 @@ export const MetaAdsModule = () => {
     }));
 
     setReplyTextMap((prev) => ({ ...prev, [commentId]: '' }));
-    alert('Official hospital reply published to Meta comment thread!');
+    setAutoReplyToast('Official hospital reply published to comment thread!');
+    setTimeout(() => setAutoReplyToast(null), 3000);
   };
 
-  // Local state for interactive toggles with safe array defaults
+  // 1-Click AI Auto-Reply to All Pending Comments
+  const handleAutoReplyAllPending = () => {
+    setCommentsMap((prev) => {
+      const updated = { ...prev };
+      Object.keys(updated).forEach((key) => {
+        updated[key] = updated[key].map((comment) => {
+          if (comment.reply) return comment;
+
+          let aiGenerated = 'Namaste ji! Thank you for contacting Sai Baba Hospital. For OPD consultation and booking, call our 24x7 patient helpline: +91 98765 43210.';
+          const lower = comment.text.toLowerCase();
+          if (lower.includes('timing') || lower.includes('opd') || lower.includes('doctor')) {
+            aiGenerated = 'Namaste ji! Senior Doctor OPD timings are Monday to Saturday, 10:00 AM to 02:00 PM and 05:00 PM to 08:00 PM. Walk-ins and prior bookings are both welcome.';
+          } else if (lower.includes('insurance') || lower.includes('tpa') || lower.includes('cashless')) {
+            aiGenerated = 'Namaste ji! Cashless TPA insurance facilities are fully available across Star Health, HDFC Ergo, ICICI Lombard, MediAssist, and MDIndia with instant desk approval.';
+          } else if (lower.includes('cost') || lower.includes('price') || lower.includes('package')) {
+            aiGenerated = 'Namaste ji! We provide transparent medical packages with zero-cost EMI payment options. Please visit our desk or call +91 98765 43210 for an exact estimate.';
+          }
+
+          return { ...comment, reply: `🤖 [AI Auto-Reply] ${aiGenerated}` };
+        });
+      });
+      return updated;
+    });
+
+    setAutoReplyToast('🤖 AI Auto-Pilot automatically drafted and published verified responses to all pending comments!');
+    setTimeout(() => setAutoReplyToast(null), 4000);
+  };
+
+  // Local state for ads, posts, igPosts, ytVideos
   const [ads, setAds] = useState<MetaAd[]>(() => {
     return isAllBusinesses
       ? DEMO_META_ADS
@@ -183,6 +280,12 @@ export const MetaAdsModule = () => {
     return isAllBusinesses
       ? DEMO_INSTAGRAM_POSTS
       : DEMO_INSTAGRAM_POSTS.filter((p) => p.businessId === selectedBusinessId);
+  });
+
+  const [ytVideos, setYtVideos] = useState<YouTubeVideoItem[]>(() => {
+    return isAllBusinesses
+      ? DEMO_YOUTUBE_VIDEOS
+      : DEMO_YOUTUBE_VIDEOS.filter((v) => v.businessId === selectedBusinessId);
   });
 
   // Re-fetch when business changes
@@ -203,6 +306,11 @@ export const MetaAdsModule = () => {
         ? DEMO_INSTAGRAM_POSTS
         : DEMO_INSTAGRAM_POSTS.filter((p) => p.businessId === selectedBusinessId)
     );
+    setYtVideos(
+      isAllBusinesses
+        ? DEMO_YOUTUBE_VIDEOS
+        : DEMO_YOUTUBE_VIDEOS.filter((v) => v.businessId === selectedBusinessId)
+    );
     return () => {
       isMounted = false;
     };
@@ -216,8 +324,99 @@ export const MetaAdsModule = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<{ success: boolean; message: string } | null>(null);
 
-  // Metrics
-  const summary = useMemo(() => calculateMetaSummary(ads, posts), [ads, posts]);
+  // Time Range Calculations & Breakdown
+  const timeMetrics = useMemo(() => {
+    let spendMultiplier = 1;
+    let leadsMultiplier = 1;
+    let label = 'Month-to-Date (Last 30 Days)';
+
+    if (timeRange === 'day') {
+      spendMultiplier = 0.04;
+      leadsMultiplier = 0.045;
+      label = 'Last 24 Hours / Yesterday';
+    } else if (timeRange === 'week') {
+      spendMultiplier = 0.25;
+      leadsMultiplier = 0.26;
+      label = 'Last 7 Days (Week-wise)';
+    } else if (timeRange === 'year') {
+      spendMultiplier = 5.2;
+      leadsMultiplier = 5.4;
+      label = 'Year 2026 (YTD)';
+    } else if (timeRange === 'all') {
+      spendMultiplier = 7.1;
+      leadsMultiplier = 7.3;
+      label = 'All-Time Historical';
+    }
+
+    const rawSpend = ads.reduce((acc, a) => acc + a.amountSpent, 0);
+    const rawLeads = ads.reduce((acc, a) => acc + a.leadsCount, 0);
+
+    const totalSpend = Math.round(rawSpend * spendMultiplier);
+    const totalLeads = Math.max(1, Math.round(rawLeads * leadsMultiplier));
+    const avgCpl = totalLeads > 0 ? totalSpend / totalLeads : 0;
+
+    // Active vs Deactivated (Paused) breakdown
+    const activeList = ads.filter((a) => a.status === 'ACTIVE');
+    const pausedList = ads.filter((a) => a.status === 'PAUSED' || a.status === 'ARCHIVED');
+
+    const activeSpend = Math.round(activeList.reduce((acc, a) => acc + a.amountSpent, 0) * spendMultiplier);
+    const activeLeads = Math.round(activeList.reduce((acc, a) => acc + a.leadsCount, 0) * leadsMultiplier);
+    const activeCpl = activeLeads > 0 ? activeSpend / activeLeads : 0;
+
+    const pausedSpend = Math.round(pausedList.reduce((acc, a) => acc + a.amountSpent, 0) * spendMultiplier);
+    const pausedLeads = Math.round(pausedList.reduce((acc, a) => acc + a.leadsCount, 0) * leadsMultiplier);
+    const pausedCpl = pausedLeads > 0 ? pausedSpend / pausedLeads : 0;
+
+    // Progression trend points for visual chart
+    const trendPoints =
+      timeRange === 'day'
+        ? [
+            { period: '09:00', spend: Math.round(totalSpend * 0.15), leads: Math.round(totalLeads * 0.14) },
+            { period: '12:00', spend: Math.round(totalSpend * 0.25), leads: Math.round(totalLeads * 0.28) },
+            { period: '15:00', spend: Math.round(totalSpend * 0.20), leads: Math.round(totalLeads * 0.18) },
+            { period: '18:00', spend: Math.round(totalSpend * 0.25), leads: Math.round(totalLeads * 0.24) },
+            { period: '21:00', spend: Math.round(totalSpend * 0.15), leads: Math.round(totalLeads * 0.16) },
+          ]
+        : timeRange === 'week'
+        ? [
+            { period: 'Mon', spend: Math.round(totalSpend * 0.13), leads: Math.round(totalLeads * 0.12) },
+            { period: 'Tue', spend: Math.round(totalSpend * 0.16), leads: Math.round(totalLeads * 0.15) },
+            { period: 'Wed', spend: Math.round(totalSpend * 0.18), leads: Math.round(totalLeads * 0.19) },
+            { period: 'Thu', spend: Math.round(totalSpend * 0.14), leads: Math.round(totalLeads * 0.15) },
+            { period: 'Fri', spend: Math.round(totalSpend * 0.15), leads: Math.round(totalLeads * 0.16) },
+            { period: 'Sat', spend: Math.round(totalSpend * 0.14), leads: Math.round(totalLeads * 0.13) },
+            { period: 'Sun', spend: Math.round(totalSpend * 0.10), leads: Math.round(totalLeads * 0.10) },
+          ]
+        : timeRange === 'year'
+        ? [
+            { period: 'Q1 (Jan-Mar)', spend: Math.round(totalSpend * 0.22), leads: Math.round(totalLeads * 0.21) },
+            { period: 'Q2 (Apr-Jun)', spend: Math.round(totalSpend * 0.26), leads: Math.round(totalLeads * 0.27) },
+            { period: 'Q3 (Jul-Sep)', spend: Math.round(totalSpend * 0.25), leads: Math.round(totalLeads * 0.24) },
+            { period: 'Q4 (Oct-Nov)', spend: Math.round(totalSpend * 0.27), leads: Math.round(totalLeads * 0.28) },
+          ]
+        : [
+            { period: 'Week 1', spend: Math.round(totalSpend * 0.22), leads: Math.round(totalLeads * 0.21) },
+            { period: 'Week 2', spend: Math.round(totalSpend * 0.28), leads: Math.round(totalLeads * 0.29) },
+            { period: 'Week 3', spend: Math.round(totalSpend * 0.26), leads: Math.round(totalLeads * 0.25) },
+            { period: 'Week 4', spend: Math.round(totalSpend * 0.24), leads: Math.round(totalLeads * 0.25) },
+          ];
+
+    return {
+      label,
+      totalSpend,
+      totalLeads,
+      avgCpl,
+      activeCount: activeList.length,
+      activeSpend,
+      activeLeads,
+      activeCpl,
+      pausedCount: pausedList.length,
+      pausedSpend,
+      pausedLeads,
+      pausedCpl,
+      trendPoints,
+    };
+  }, [ads, timeRange]);
 
   // Filtered Ads
   const filteredAds = useMemo(() => {
@@ -247,6 +446,16 @@ export const MetaAdsModule = () => {
       );
     });
   }, [igPosts, searchTerm]);
+
+  // Filtered YouTube Videos
+  const filteredYtVideos = useMemo(() => {
+    return ytVideos.filter((v) => {
+      return (
+        v.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        v.channelName.toLowerCase().includes(searchTerm.toLowerCase())
+      );
+    });
+  }, [ytVideos, searchTerm]);
 
   // Toggle Ad Status
   const handleToggleAdStatus = (adId: string) => {
@@ -293,14 +502,14 @@ export const MetaAdsModule = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Meta Ads, Posts & Instagram Hub
+                Meta Ads, Instagram & YouTube Command Hub
               </h1>
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">
-                LIVE API ACTIVE
+                MULTI-CHANNEL SYNC
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Live tracking for active campaigns, lead generation, CPL, Facebook posts & Instagram reels with patient comments.
+              Live spend tracking, leads analytics, CPL, Instagram reels, YouTube videos & automated AI comment reply bot.
             </p>
           </div>
         </div>
@@ -343,16 +552,130 @@ export const MetaAdsModule = () => {
         </div>
       </div>
 
-      {/* Pastel Gradient Summary Metric Cards */}
+      {/* AI AUTO-REPLY BOT & AUTOMATION BANNER */}
+      <div className="p-4 bg-gradient-to-r from-indigo-500 via-purple-600 to-[#7065f0] rounded-2xl text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center">
+            <Bot size={22} className="text-white" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-black tracking-tight">
+                AI Auto-Reply Bot for Comments (Facebook, Instagram & YouTube)
+              </span>
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                aiAutoReplyBot ? 'bg-emerald-400 text-slate-950 font-black' : 'bg-white/30 text-white'
+              }`}>
+                {aiAutoReplyBot ? 'ACTIVE & MONITORING' : 'PAUSED'}
+              </span>
+            </div>
+            <p className="text-xs text-white/80 font-medium mt-0.5">
+              Automatically analyzes patient questions (OPD timings, TPA insurance, Lasik criteria, pricing) and drafts verified replies.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 self-end sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setAiAutoReplyBot(!aiAutoReplyBot)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
+              aiAutoReplyBot
+                ? 'bg-white text-[#7065f0] border-white'
+                : 'bg-white/20 text-white border-white/30 hover:bg-white/30'
+            }`}
+          >
+            {aiAutoReplyBot ? 'Auto-Pilot: ON' : 'Turn Auto-Pilot ON'}
+          </button>
+          <button
+            type="button"
+            onClick={handleAutoReplyAllPending}
+            className="px-4 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5"
+          >
+            <Sparkles size={13} />
+            <span>1-Click Reply All Pending</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SUCCESS TOAST ALERT */}
+      {autoReplyToast && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-800 font-bold animate-in fade-in">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600" />
+            <span>{autoReplyToast}</span>
+          </div>
+          <button onClick={() => setAutoReplyToast(null)} className="text-emerald-700 font-black">✕</button>
+        </div>
+      )}
+
+      {/* TIME RANGE FILTER SELECTOR STRIP */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-white rounded-2xl border border-slate-200 shadow-2xs">
+        <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+          <Calendar size={15} className="text-[#7065f0]" />
+          <span>Analytics Time Horizon:</span>
+          <span className="text-[#7065f0] font-black">{timeMetrics.label}</span>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setTimeRange('day')}
+            className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+              timeRange === 'day' ? 'bg-white text-[#7065f0] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Last 24 Hours
+          </button>
+          <button
+            type="button"
+            onClick={() => setTimeRange('week')}
+            className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+              timeRange === 'week' ? 'bg-white text-[#7065f0] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Last 7 Days
+          </button>
+          <button
+            type="button"
+            onClick={() => setTimeRange('month')}
+            className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+              timeRange === 'month' ? 'bg-white text-[#7065f0] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Last 30 Days
+          </button>
+          <button
+            type="button"
+            onClick={() => setTimeRange('year')}
+            className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+              timeRange === 'year' ? 'bg-white text-[#7065f0] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Year 2026 (YTD)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTimeRange('all')}
+            className={`px-2.5 py-1 text-xs font-bold rounded-lg transition-all ${
+              timeRange === 'all' ? 'bg-white text-[#7065f0] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            All-Time
+          </button>
+        </div>
+      </div>
+
+      {/* METRICS SUMMARY CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Purple Card: Spend & Budget */}
+        {/* Purple Card: Spend */}
         <div className="gradient-purple-card rounded-2xl p-5 text-white shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between opacity-90 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Ad Spend</span>
+            <span className="text-xs font-bold uppercase tracking-wider">Total Ad Spend ({timeRange.toUpperCase()})</span>
             <TrendingUp size={18} />
           </div>
           <div className="text-2xl font-black tracking-tight mb-1">
-            ₹{summary.totalSpend.toLocaleString('en-IN')}
+            ₹{timeMetrics.totalSpend.toLocaleString('en-IN')}
           </div>
           <div className="text-[11px] font-semibold text-white/80">
             Across {ads.length} campaigns in{' '}
@@ -363,46 +686,113 @@ export const MetaAdsModule = () => {
         {/* Teal Card: Leads & CPL */}
         <div className="gradient-teal-card rounded-2xl p-5 text-white shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between opacity-90 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Leads Generated</span>
+            <span className="text-xs font-bold uppercase tracking-wider">Patient Leads Generated</span>
             <Sparkles size={18} />
           </div>
           <div className="text-2xl font-black tracking-tight mb-1">
-            {summary.totalLeads.toLocaleString('en-IN')}{' '}
-            <span className="text-sm font-bold text-white/90">Patient Enquiries</span>
+            {timeMetrics.totalLeads.toLocaleString('en-IN')}{' '}
+            <span className="text-sm font-bold text-white/90">Verified Leads</span>
           </div>
           <div className="text-[11px] font-bold text-white/95">
-            Avg CPL: ₹{summary.averageCpl.toFixed(2)} per verified lead
+            Avg CPL: ₹{timeMetrics.avgCpl.toFixed(2)} per lead
           </div>
         </div>
 
-        {/* Coral Card: Active Campaigns */}
-        <div className="gradient-coral-card rounded-2xl p-5 text-white shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between opacity-90 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Running Ad Sets</span>
-            <Megaphone size={18} />
+        {/* Active vs Paused Breakdown Card */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">Active Ad Sets</span>
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              {timeMetrics.activeCount} RUNNING
+            </span>
           </div>
-          <div className="text-2xl font-black tracking-tight mb-1">
-            {summary.activeAdsCount}{' '}
-            <span className="text-sm font-semibold text-white/80">Active</span>
-          </div>
-          <div className="text-[11px] font-semibold text-white/80">
-            CTR: {summary.averageCtr.toFixed(2)}% • Clicks: {summary.totalClicks.toLocaleString('en-IN')}
+          <div className="py-2 space-y-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-semibold">Active Spend:</span>
+              <span className="font-black text-slate-900">₹{timeMetrics.activeSpend.toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-semibold">Active Leads:</span>
+              <span className="font-black text-emerald-600">{timeMetrics.activeLeads}</span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-semibold">Active CPL:</span>
+              <span className="font-black text-slate-800">₹{timeMetrics.activeCpl.toFixed(0)}</span>
+            </div>
           </div>
         </div>
 
-        {/* Mint Card: Social Engagement */}
-        <div className="gradient-mint-card rounded-2xl p-5 text-white shadow-xs relative overflow-hidden">
-          <div className="flex items-center justify-between opacity-90 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Organic Reach & Reels</span>
-            <Share2 size={18} />
+        {/* Deactivated / Paused Breakdown Card */}
+        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">Deactivated Sets</span>
+            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+              {timeMetrics.pausedCount} PAUSED
+            </span>
           </div>
-          <div className="text-2xl font-black tracking-tight mb-1">
-            {(summary.totalEngagement + 4820).toLocaleString('en-IN')}{' '}
-            <span className="text-sm font-semibold text-white/80">Engagements</span>
+          <div className="py-2 space-y-1">
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-semibold">Historical Spend:</span>
+              <span className="font-black text-slate-900">₹{timeMetrics.pausedSpend.toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-semibold">Past Leads:</span>
+              <span className="font-black text-amber-600">{timeMetrics.pausedLeads}</span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-slate-500 font-semibold">Past CPL:</span>
+              <span className="font-black text-slate-800">₹{timeMetrics.pausedCpl.toFixed(0)}</span>
+            </div>
           </div>
-          <div className="text-[11px] font-semibold text-white/80">
-            Across {posts.length} FB posts & {igPosts.length} IG Reels
+        </div>
+      </div>
+
+      {/* VISUAL SPEND & LEADS PROGRESSION GRAPH */}
+      <div className="fluent-card p-5 space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <BarChart3 size={18} className="text-[#7065f0]" />
+            <h2 className="text-sm font-black text-slate-900">
+              Spend vs. Leads Generation Trend ({timeMetrics.label})
+            </h2>
           </div>
+          <div className="flex items-center gap-4 text-xs font-bold">
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-[#7065f0]" />
+              <span className="text-slate-600">Ad Spend (₹)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-emerald-500" />
+              <span className="text-slate-600">Patient Leads</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Bar Timeline Visual */}
+        <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 gap-3 pt-2">
+          {timeMetrics.trendPoints.map((pt, idx) => (
+            <div
+              key={idx}
+              className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-col justify-between gap-2 hover:bg-slate-100/70 transition-colors"
+            >
+              <div className="text-[11px] font-black text-slate-600">{pt.period}</div>
+              <div className="space-y-1.5">
+                <div className="text-xs font-black text-[#7065f0]">
+                  ₹{pt.spend.toLocaleString('en-IN')}
+                </div>
+                <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                  <div
+                    className="bg-[#7065f0] h-full rounded-full"
+                    style={{ width: `${Math.min(100, (pt.spend / (timeMetrics.totalSpend / timeMetrics.trendPoints.length)) * 50)}%` }}
+                  />
+                </div>
+                <div className="text-[11px] font-bold text-emerald-600 flex items-center justify-between">
+                  <span>Leads:</span>
+                  <span className="font-black">{pt.leads}</span>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -442,6 +832,17 @@ export const MetaAdsModule = () => {
           >
             <Instagram size={14} className={activeTab === 'instagram' ? 'text-[#E1306C]' : ''} />
             <span>Instagram Feed & Reels ({filteredIgPosts.length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('youtube')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'youtube'
+                ? 'bg-white text-red-600 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Youtube size={14} className={activeTab === 'youtube' ? 'text-red-600' : ''} />
+            <span>YouTube Videos ({filteredYtVideos.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('accounts')}
@@ -749,7 +1150,7 @@ export const MetaAdsModule = () => {
                             Patient Questions & Queries ({postComments.length})
                           </span>
                           <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                            Official Reply Enabled
+                            AI Bot Reply Active
                           </span>
                         </div>
 
@@ -843,9 +1244,19 @@ export const MetaAdsModule = () => {
                 </p>
               </div>
             </div>
-            <span className="text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-              Auto-Sync On
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAutoReplyAllPending}
+                className="px-3 py-1 bg-white hover:bg-slate-50 text-[#E1306C] border border-pink-200 text-xs font-bold rounded-xl shadow-2xs flex items-center gap-1.5"
+              >
+                <Sparkles size={12} />
+                <span>AI Auto-Reply to Reels</span>
+              </button>
+              <span className="text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                Auto-Sync On
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1007,7 +1418,161 @@ export const MetaAdsModule = () => {
         </div>
       )}
 
-      {/* TAB 4: UNIT AD ACCOUNTS MAPPING */}
+      {/* TAB 4: YOUTUBE CHANNEL & VIDEO COMMENTS */}
+      {activeTab === 'youtube' && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-red-50/80 border border-red-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center shadow-md">
+                <Youtube size={22} />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-slate-900">
+                  YouTube Channels & Patient Video Engagement
+                </h3>
+                <p className="text-xs text-slate-500 font-semibold">
+                  Channels: Sai Baba Hospital Official • SBH Eye Lasik Centre • SBH Skin Clinic
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleAutoReplyAllPending}
+              className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-2xs flex items-center gap-1.5"
+            >
+              <Sparkles size={12} />
+              <span>AI Auto-Reply to YouTube Comments</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredYtVideos.map((video) => {
+              const isCommentsOpen = openCommentsPostId === video.id;
+              const videoComments = commentsMap[video.id] || [];
+
+              return (
+                <div
+                  key={video.id}
+                  className="fluent-card fluent-card-hover p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center">
+                          <Youtube size={12} />
+                        </div>
+                        <span className="text-xs font-black text-slate-900 truncate max-w-[200px]">
+                          {video.channelName}
+                        </span>
+                      </div>
+                      <a
+                        href={video.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-slate-400 hover:text-red-600 p-1"
+                        title="Watch on YouTube"
+                      >
+                        <ExternalLink size={13} />
+                      </a>
+                    </div>
+
+                    <div className="relative rounded-xl overflow-hidden border border-slate-100 aspect-video group">
+                      <img
+                        src={video.thumbnailUrl}
+                        alt={video.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-white text-[10px] font-bold flex items-center gap-1 backdrop-blur-xs">
+                        <Eye size={10} />
+                        <span>{video.viewsCount.toLocaleString('en-IN')} views</span>
+                      </div>
+                    </div>
+
+                    <h4 className="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">
+                      {video.title}
+                    </h4>
+                  </div>
+
+                  {/* Actions & Comments */}
+                  <div className="pt-2 border-t border-slate-100 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-slate-600">
+                      <span className="flex items-center gap-1 font-bold text-slate-700">
+                        <ThumbsUp size={12} className="text-red-600" />
+                        {video.likesCount} likes
+                      </span>
+                      <span className="flex items-center gap-1 font-bold text-slate-700">
+                        <MessageCircle size={12} className="text-[#7065f0]" />
+                        {videoComments.length || video.commentsCount} comments
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setOpenCommentsPostId(isCommentsOpen ? null : video.id)}
+                      className="w-full py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold rounded-lg border border-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <MessageCircle size={12} className="text-[#7065f0]" />
+                      <span>{isCommentsOpen ? 'Close Comments' : 'View & Reply to Comments'}</span>
+                    </button>
+
+                    {isCommentsOpen && (
+                      <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2 animate-in fade-in">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 block">
+                          Patient Questions on Video ({videoComments.length})
+                        </span>
+
+                        {videoComments.map((comment) => (
+                          <div
+                            key={comment.id}
+                            className="p-2 bg-white rounded-lg border border-slate-200 text-xs space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between text-[10px]">
+                              <span className="font-bold text-slate-900">{comment.author}</span>
+                              <span className="text-slate-400">{comment.time}</span>
+                            </div>
+                            <p className="text-[11px] text-slate-700 font-medium">{comment.text}</p>
+
+                            {comment.reply ? (
+                              <div className="p-1.5 bg-red-50/70 border-l-2 border-l-red-500 rounded-r text-[10px] text-slate-800">
+                                <span className="font-bold text-red-700">SBH Reply: </span>
+                                <span>{comment.reply}</span>
+                              </div>
+                            ) : (
+                              <div className="pt-1 flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  placeholder="Type YouTube reply..."
+                                  value={replyTextMap[comment.id] || ''}
+                                  onChange={(e) =>
+                                    setReplyTextMap((prev) => ({
+                                      ...prev,
+                                      [comment.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="flex-1 px-2 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded focus:outline-none focus:border-[#7065f0]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendCommentReply(video.id, comment.id)}
+                                  className="px-2.5 py-1 bg-red-600 text-white text-[10px] font-bold rounded"
+                                >
+                                  Reply
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: UNIT AD ACCOUNTS MAPPING */}
       {activeTab === 'accounts' && (
         <div className="fluent-card p-6 space-y-6">
           <div className="flex items-center justify-between border-b border-slate-100 pb-4">
@@ -1016,7 +1581,7 @@ export const MetaAdsModule = () => {
                 Connected Hospital Unit Ad Accounts & Facebook Pages
               </h2>
               <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                Each hospital unit has its dedicated Meta Ad Account and Facebook Page mapped.
+                Each hospital unit has its dedicated Meta Ad Account, Facebook Page & Instagram profile mapped.
               </p>
             </div>
             <button

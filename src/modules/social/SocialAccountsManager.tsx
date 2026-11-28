@@ -19,6 +19,9 @@ import {
   PlusCircle,
   Building2,
   Layers,
+  Instagram,
+  LogOut,
+  RefreshCw,
 } from 'lucide-react';
 
 interface DiscoveredAsset {
@@ -134,6 +137,66 @@ const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
     assignedBusinessId: 'sbh-women',
     status: 'CONNECTED',
   },
+  {
+    id: 'ast-yt-women',
+    platform: 'youtube',
+    externalId: 'yt_sbh_women_official',
+    name: 'Sai Baba Women\'s Hospital Official',
+    details: 'YouTube Channel • Obstetrics & Maternity Guides',
+    metrics: '12.4k Subscribers • 86 Videos',
+    assignedBusinessId: 'sbh-women',
+    status: 'CONNECTED',
+  },
+  {
+    id: 'ast-yt-eye',
+    platform: 'youtube',
+    externalId: 'yt_sbh_eye_official',
+    name: 'Sai Baba Eye Hospital Lasik Centre',
+    details: 'YouTube Channel • Lasik Surgeries & Testimonials',
+    metrics: '28.9k Subscribers • 142 Videos',
+    assignedBusinessId: 'sbh-eye',
+    status: 'CONNECTED',
+  },
+  {
+    id: 'ast-yt-skin',
+    platform: 'youtube',
+    externalId: 'yt_sbh_skin_official',
+    name: 'SBH Skin & Aesthetic Clinic',
+    details: 'YouTube Channel • Derma & Laser Care',
+    metrics: '8.1k Subscribers • 64 Videos',
+    assignedBusinessId: 'sbh-skin',
+    status: 'CONNECTED',
+  },
+  {
+    id: 'ast-gmb-women',
+    platform: 'google_business',
+    externalId: 'gmb_sbh_women',
+    name: 'Sai Baba Women\'s Hospital GMB Profile',
+    details: 'Google Business Profile • Maternity & IVF Centre',
+    metrics: '4.8 ★ (840+ Reviews on Google Maps)',
+    assignedBusinessId: 'sbh-women',
+    status: 'CONNECTED',
+  },
+  {
+    id: 'ast-gmb-eye',
+    platform: 'google_business',
+    externalId: 'gmb_sbh_eye',
+    name: 'Sai Baba Eye Hospital GMB Profile',
+    details: 'Google Business Profile • Lasik & Cornea Centre',
+    metrics: '4.9 ★ (1,240+ Reviews on Google Maps)',
+    assignedBusinessId: 'sbh-eye',
+    status: 'CONNECTED',
+  },
+  {
+    id: 'ast-gmb-skin',
+    platform: 'google_business',
+    externalId: 'gmb_sbh_skin',
+    name: 'SBH Skin Clinic & Medi Beauty Salon GMB Profile',
+    details: 'Google Business Profile • Dermatology & Aesthetics',
+    metrics: '4.7 ★ (410+ Reviews on Google Maps)',
+    assignedBusinessId: 'sbh-skin',
+    status: 'CONNECTED',
+  },
 ];
 
 export const SocialAccountsManager: React.FC = () => {
@@ -172,6 +235,17 @@ export const SocialAccountsManager: React.FC = () => {
   const [syncPostsComments, setSyncPostsComments] = useState<boolean>(true);
   const [syncLeadAds, setSyncLeadAds] = useState<boolean>(true);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
+    return localStorage.getItem('sbh_meta_logged_in') !== 'false';
+  });
+
+  const handleLogout = () => {
+    if (confirm('Are you sure you want to log out and disconnect your Meta & Instagram accounts?')) {
+      setIsLoggedIn(false);
+      localStorage.setItem('sbh_meta_logged_in', 'false');
+      setSuccessToast('Successfully logged out from Meta & Instagram. Reconnect anytime.');
+    }
+  };
 
   // Check if returning from OAuth redirect
   useEffect(() => {
@@ -328,7 +402,16 @@ export const SocialAccountsManager: React.FC = () => {
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
           >
             <span className="font-black text-sm leading-none">f</span>
-            <span>{isDiscovering ? 'Connecting...' : 'Login with Facebook'}</span>
+            <span>Login with Facebook</span>
+          </button>
+
+          <button
+            onClick={() => handleFacebookLogin()}
+            disabled={isDiscovering}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#833ab4] via-[#fd1d1d] to-[#fcb045] hover:opacity-90 text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
+          >
+            <Instagram size={15} />
+            <span>Login with Instagram</span>
           </button>
 
           <button
@@ -337,7 +420,7 @@ export const SocialAccountsManager: React.FC = () => {
             className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
           >
             <Youtube size={15} />
-            <span>{isDiscovering ? 'Connecting...' : 'Sign in with Google'}</span>
+            <span>Sign in with Google</span>
           </button>
         </div>
       </div>
@@ -356,31 +439,67 @@ export const SocialAccountsManager: React.FC = () => {
       )}
 
       {/* LIVE LOGIN STATUS BAR */}
-      <div className="p-3.5 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <div>
-            <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-              <ShieldCheck size={14} className="text-emerald-600" />
-              <span>STATUS: LOGGED IN AS NAMAN MISHRA (ID: 1815153706421269)</span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
-                ACTIVE TOKEN
-              </span>
-            </div>
-            <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-              Meta Graph API Active • 5 Facebook Pages • 4 Ad Accounts • 2 Instagram Profiles Connected
+      {isLoggedIn ? (
+        <div className="p-3.5 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <div>
+              <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                <ShieldCheck size={14} className="text-emerald-600" />
+                <span>STATUS: LOGGED IN AS NAMAN MISHRA (ID: 1815153706421269)</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase">
+                  ACTIVE TOKEN
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                Meta Graph API Active • 5 Facebook Pages • 4 Ad Accounts • 2 Instagram Profiles Connected
+              </div>
             </div>
           </div>
-        </div>
 
-        <button
-          onClick={() => setIsUnitSyncModalOpen(true)}
-          className="text-xs font-bold text-[#7065f0] hover:underline flex items-center gap-1"
-        >
-          <Layers size={13} />
-          <span>Configure Unit Mappings</span>
-        </button>
-      </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setIsUnitSyncModalOpen(true)}
+              className="text-xs font-bold text-[#7065f0] hover:underline flex items-center gap-1"
+            >
+              <Layers size={13} />
+              <span>Map to Hospital Units</span>
+            </button>
+            <button
+              onClick={handleLogout}
+              className="px-3 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-all flex items-center gap-1.5 shadow-2xs"
+            >
+              <LogOut size={13} />
+              <span>Logout / Disconnect</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
+            <div>
+              <div className="text-xs font-black text-slate-700 flex items-center gap-1.5">
+                <span>STATUS: DISCONNECTED / LOGGED OUT</span>
+              </div>
+              <div className="text-[11px] text-slate-500 font-medium mt-0.5">
+                Click Login with Facebook or Instagram to discover pages and attach to hospital units.
+              </div>
+            </div>
+          </div>
+
+          <button
+            onClick={() => {
+              setIsLoggedIn(true);
+              setIsUnitSyncModalOpen(true);
+            }}
+            className="px-4 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+          >
+            <RefreshCw size={13} />
+            <span>Login / Reconnect Now</span>
+          </button>
+        </div>
+      )}
 
       {/* Provider Status Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -664,36 +783,52 @@ export const SocialAccountsManager: React.FC = () => {
                 </select>
               </div>
 
-              {/* 4. Instagram Profile */}
+              {/* 4. Instagram Profile Selection */}
               <div>
                 <label className="block text-xs font-black text-slate-900 mb-1">
-                  4. Instagram Profile Handle:
+                  4. Select Discovered Instagram Business Account to Attach:
                 </label>
-                <div className="space-y-1.5">
-                  <input
-                    type="text"
-                    value={selectedInstagramHandle}
-                    onChange={(e) => setSelectedInstagramHandle(e.target.value)}
-                    placeholder="@sbh.womenhospital"
-                    className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
-                  />
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] text-slate-400 font-semibold">Quick pick:</span>
-                    {['@sbh.womenhospital', '@sbh.eyehospital.official', '@sbhskinclinic', '@digikhoj.tech'].map((h) => (
-                      <button
-                        type="button"
-                        key={h}
-                        onClick={() => setSelectedInstagramHandle(h)}
-                        className="text-[10px] px-2 py-0.5 rounded-md bg-pink-50 hover:bg-pink-100 text-pink-700 font-bold border border-pink-200 transition-colors"
-                      >
-                        {h}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <select
+                  value={selectedInstagramHandle}
+                  onChange={(e) => setSelectedInstagramHandle(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                >
+                  <option value="@sbh.womenhospital">📸 @sbh.womenhospital (Sai Baba Women's Hospital • 14.8k followers)</option>
+                  <option value="@sbh.eyehospital.official">📸 @sbh.eyehospital.official (Sai Baba Eye Hospital • 21.4k followers)</option>
+                  <option value="@sbhskinclinic">📸 @sbhskinclinic (SBH Skin Clinic & Medi Beauty • 9.2k followers)</option>
+                  <option value="@digikhoj.tech">📸 @digikhoj.tech (Digikhoj Tech & Healthcare • 3.4k followers)</option>
+                </select>
               </div>
 
-              {/* 5. What Components to Sync */}
+              {/* 5. YouTube Channel Selection */}
+              <div>
+                <label className="block text-xs font-black text-slate-900 mb-1">
+                  5. Select Discovered YouTube Channel to Attach:
+                </label>
+                <select
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                >
+                  <option value="yt_sbh_women_official">▶️ Sai Baba Women's Hospital Official (12.4k Subscribers)</option>
+                  <option value="yt_sbh_eye_official">▶️ Sai Baba Eye Hospital Lasik Centre (28.9k Subscribers)</option>
+                  <option value="yt_sbh_skin_official">▶️ SBH Skin & Aesthetic Clinic (8.1k Subscribers)</option>
+                </select>
+              </div>
+
+              {/* 6. Google My Business Profile */}
+              <div>
+                <label className="block text-xs font-black text-slate-900 mb-1">
+                  6. Select Google Business Profile (GMB) to Attach:
+                </label>
+                <select
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                >
+                  <option value="gmb_sbh_women">📍 Sai Baba Women's Hospital GMB (4.8★ • 840+ Google Reviews)</option>
+                  <option value="gmb_sbh_eye">📍 Sai Baba Eye Hospital GMB (4.9★ • 1,240+ Google Reviews)</option>
+                  <option value="gmb_sbh_skin">📍 SBH Skin Clinic & Medi Beauty GMB (4.7★ • 410+ Google Reviews)</option>
+                </select>
+              </div>
+
+              {/* 7. What Components to Sync */}
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
                 <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500">
                   Select Data Components to Sync:
