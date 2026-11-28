@@ -102,7 +102,7 @@ const INITIAL_SCHEDULE_ITEMS: CalendarScheduleItem[] = [
   },
   {
     id: 'TSK-2026-006',
-    title: 'Google My Business (GMB): Weekend Maternity Package @ ₹35k Update',
+    title: 'Google My Business (GMB): Sai Baba Women\'s Hospital Maternity Care & LDR Suites Update',
     channel: 'google_business',
     businessId: 'sbh-women',
     businessName: "Sai Baba Women's Hospital",

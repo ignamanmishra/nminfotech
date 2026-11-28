@@ -336,7 +336,7 @@ export const ClaudeContentIntelligence: React.FC = () => {
           day: 'Friday',
           channel: 'Google Business' as const,
           format: 'GMB Offer / Update' as const,
-          hindiHook: 'Maternity Package — Normal Delivery @ ₹35k All-Inclusive',
+          hindiHook: 'Sai Baba Women Hospital — Comprehensive Maternal Care & LDR Suites',
           scriptIdea: 'GMB update post detailing room, nursing, pediatric checkup, and lab tests.',
           keywords: ['Maternity Hospital Near Me', 'Delivery Package Raipur'],
           bestTime: '10:00 AM',
