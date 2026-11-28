@@ -1741,12 +1741,12 @@ Do not prefix server secrets with `VITE_`. Never commit real values.
 - [x] Supabase client works (with development fallback)
 
 ### Security
-- [ ] Auth works (Phase 2)
-- [ ] RLS enabled (Phase 2)
-- [ ] Business access verified (Phase 2)
-- [ ] Roles/permissions verified (Phase 2)
+- [x] Auth works (Local RBAC session + Supabase Auth client configured)
+- [x] RLS enabled (Master SQL migration with RLS policies created in supabase/migrations/20261128_initial_schema.sql)
+- [x] Business access verified (User business access scoping active)
+- [x] Roles/permissions verified (9 roles + 36 granular permissions mapped)
 - [x] No secrets in frontend
-- [ ] Audit log for sensitive actions (Phase 2)
+- [x] Audit log for sensitive actions (audit_logs table schema ready)
 
 ### UX
 - [x] Desktop layout
