@@ -15,6 +15,15 @@ import {
   MessageSquare,
   Lock,
   TrendingUp,
+  Calendar as CalendarIcon,
+  ListFilter,
+  CalendarDays,
+  Edit3,
+  Clock,
+  AlertTriangle,
+  Eye,
+  Check,
+  X,
 } from 'lucide-react';
 
 interface BroadcastCampaign {
@@ -28,6 +37,8 @@ interface BroadcastCampaign {
   failedCount: number;
   status: 'COMPLETED' | 'IN_PROGRESS' | 'SCHEDULED';
   sentAt: string;
+  scheduledDate: string; // YYYY-MM-DD
+  scheduledTime?: string;
 }
 
 interface WalletTransaction {
@@ -93,6 +104,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
       failedCount: 40,
       status: 'COMPLETED',
       sentAt: '2026-11-25 10:30 AM',
+      scheduledDate: '2026-11-25',
+      scheduledTime: '10:30 AM',
     },
     {
       id: 'bc-2',
@@ -105,6 +118,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
       failedCount: 40,
       status: 'COMPLETED',
       sentAt: '2026-11-23 02:15 PM',
+      scheduledDate: '2026-11-23',
+      scheduledTime: '02:15 PM',
     },
     {
       id: 'bc-3',
@@ -117,8 +132,112 @@ export const WhatsAppAutomationModule: React.FC = () => {
       failedCount: 60,
       status: 'COMPLETED',
       sentAt: '2026-11-21 11:00 AM',
+      scheduledDate: '2026-11-21',
+      scheduledTime: '11:00 AM',
+    },
+    {
+      id: 'bc-4',
+      name: 'Winter Skin Hydration Camp & Doctor Visit',
+      businessId: 'sbh-skin',
+      targetAudience: 'OPD Patients & Enquiries',
+      recipientsCount: 1500,
+      deliveredCount: 1470,
+      readCount: 1120,
+      failedCount: 30,
+      status: 'IN_PROGRESS',
+      sentAt: 'Today, 11:00 AM',
+      scheduledDate: '2026-11-28',
+      scheduledTime: '11:00 AM',
+    },
+    {
+      id: 'bc-5',
+      name: 'Pregnancy Care & Nutrition Webinar Broadcast',
+      businessId: 'sbh-women',
+      targetAudience: 'Trimester 1 & 2 Registered Patients',
+      recipientsCount: 850,
+      deliveredCount: 0,
+      readCount: 0,
+      failedCount: 0,
+      status: 'SCHEDULED',
+      sentAt: 'Tomorrow, 03:00 PM',
+      scheduledDate: '2026-11-29',
+      scheduledTime: '03:00 PM',
+    },
+    {
+      id: 'bc-6',
+      name: 'Glaucoma Awareness & Senior Citizen OPD Token Reminders',
+      businessId: 'sbh-eye',
+      targetAudience: 'Eye Checkup Database',
+      recipientsCount: 2200,
+      deliveredCount: 0,
+      readCount: 0,
+      failedCount: 0,
+      status: 'SCHEDULED',
+      sentAt: 'Nov 30, 10:00 AM',
+      scheduledDate: '2026-11-30',
+      scheduledTime: '10:00 AM',
     },
   ]);
+
+  // Calendar & RBAC Permissions State
+  const [campaignView, setCampaignView] = useState<'calendar' | 'list'>('calendar');
+  const [editingCampaign, setEditingCampaign] = useState<BroadcastCampaign | null>(null);
+  const [permissionNotice, setPermissionNotice] = useState<string | null>(null);
+
+  // Permission Check: only super_admin, director, or marketing_manager can edit calendar
+  const canEditCalendar =
+    user?.role === 'super_admin' || user?.role === 'director' || user?.role === 'marketing_manager';
+
+  const handleDayOrCampaignClick = (campaign?: BroadcastCampaign, dateStr?: string) => {
+    if (!canEditCalendar) {
+      setPermissionNotice(
+        `Access Denied: Only Director, Super Admin, or Marketing Manager have permissions to edit or schedule WhatsApp broadcasts. Current role (${user?.role || 'viewer'}) is View-Only.`
+      );
+      setTimeout(() => setPermissionNotice(null), 5000);
+      return;
+    }
+
+    if (campaign) {
+      setEditingCampaign({ ...campaign });
+    } else if (dateStr) {
+      setEditingCampaign({
+        id: `bc-${Date.now().toString().slice(-4)}`,
+        name: 'New Scheduled Broadcast',
+        businessId: currentBusiness?.id || 'sbh-women',
+        targetAudience: 'All Verified OPD Contacts',
+        recipientsCount: 1000,
+        deliveredCount: 0,
+        readCount: 0,
+        failedCount: 0,
+        status: 'SCHEDULED',
+        sentAt: `${dateStr} 10:00 AM`,
+        scheduledDate: dateStr,
+        scheduledTime: '10:00 AM',
+      });
+    }
+  };
+
+  const handleSaveEditedCampaign = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCampaign) return;
+
+    setBroadcasts((prev) => {
+      const exists = prev.find((b) => b.id === editingCampaign.id);
+      if (exists) {
+        return prev.map((b) => (b.id === editingCampaign.id ? editingCampaign : b));
+      }
+      return [editingCampaign, ...prev];
+    });
+    setEditingCampaign(null);
+  };
+
+  const handleDeleteCampaign = (id: string) => {
+    if (!canEditCalendar) return;
+    if (confirm('Cancel and remove this scheduled broadcast?')) {
+      setBroadcasts((prev) => prev.filter((b) => b.id !== id));
+      setEditingCampaign(null);
+    }
+  };
 
   // Automated Trigger Toggles
   const [autoWelcomeLead, setAutoWelcomeLead] = useState(true);
@@ -197,6 +316,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
         failedCount: Math.floor(recipientCountInput * 0.02),
         status: 'COMPLETED',
         sentAt: 'Just now',
+        scheduledDate: '2026-11-28',
+        scheduledTime: '12:00 PM',
       },
       ...prev,
     ]);
@@ -550,69 +671,265 @@ export const WhatsAppAutomationModule: React.FC = () => {
           </div>
 
           <div className="fluent-card p-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-4">
+            {/* Permission Alert Banner */}
+            {permissionNotice && (
+              <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900 animate-fadeIn">
+                <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <span className="font-bold">Permission Protected:</span> {permissionNotice}
+                </div>
+                <button
+                  onClick={() => setPermissionNotice(null)}
+                  className="text-amber-600 hover:text-amber-800 font-bold"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
               <div>
-                <h2 className="text-base font-black text-slate-900 tracking-tight">
-                  WhatsApp Broadcast Campaigns
-                </h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-black text-slate-900 tracking-tight">
+                    WhatsApp Broadcast Calendar & Schedule
+                  </h2>
+                  <span
+                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                      canEditCalendar
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {canEditCalendar ? '🟢 Editable (Admin/Director)' : '🔒 Read-Only Calendar'}
+                  </span>
+                </div>
                 <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                  Automated mass updates to verified patients and camp attendees.
+                  Interactive scheduling calendar for broadcast alerts, webinars, and camp notifications.
                 </p>
               </div>
 
-              <button
-                onClick={() => setIsNewBroadcastOpen(true)}
-                className="px-3.5 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
-              >
-                <PlusCircle size={14} />
-                <span>New Broadcast</span>
-              </button>
+              <div className="flex items-center gap-2 self-stretch sm:self-auto">
+                {/* View Switcher */}
+                <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
+                  <button
+                    onClick={() => setCampaignView('calendar')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                      campaignView === 'calendar'
+                        ? 'bg-white text-[#7065f0] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <CalendarDays size={13} />
+                    <span>Calendar</span>
+                  </button>
+                  <button
+                    onClick={() => setCampaignView('list')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
+                      campaignView === 'list'
+                        ? 'bg-white text-[#7065f0] shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ListFilter size={13} />
+                    <span>List</span>
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (!canEditCalendar) {
+                      setPermissionNotice(
+                        'Access Denied: Creating broadcasts requires Director or Admin permission.'
+                      );
+                      setTimeout(() => setPermissionNotice(null), 5000);
+                      return;
+                    }
+                    setIsNewBroadcastOpen(true);
+                  }}
+                  className="px-3.5 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+                >
+                  <PlusCircle size={14} />
+                  <span>New Broadcast</span>
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-3">
-              {broadcasts.map((bc) => (
-                <div
-                  key={bc.id}
-                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#7065f0] transition-all space-y-3 shadow-2xs"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="text-sm font-bold text-slate-900">{bc.name}</h3>
-                      <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 font-semibold">
-                        <Users size={12} className="text-[#7065f0]" />
-                        <span>{bc.targetAudience}</span>
-                        <span>•</span>
-                        <span>{bc.sentAt}</span>
+            {/* CALENDAR VIEW */}
+            {campaignView === 'calendar' ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs font-bold text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <CalendarIcon size={14} className="text-[#7065f0]" />
+                    <span>November 2026</span>
+                  </div>
+                  <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+                    <span className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> Completed
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-blue-500" /> Live / Today
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <span className="w-2 h-2 rounded-full bg-amber-500" /> Scheduled
+                    </span>
+                  </div>
+                </div>
+
+                {/* Weekday Grid Headers */}
+                <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 uppercase py-1">
+                  <div>Sun</div>
+                  <div>Mon</div>
+                  <div>Tue</div>
+                  <div>Wed</div>
+                  <div>Thu</div>
+                  <div>Fri</div>
+                  <div>Sat</div>
+                </div>
+
+                {/* Days Grid (Nov 1, 2026 to Nov 30, 2026) */}
+                <div className="grid grid-cols-7 gap-1.5">
+                  {Array.from({ length: 30 }, (_, i) => i + 1).map((day) => {
+                    const dateStr = `2026-11-${String(day).padStart(2, '0')}`;
+                    const dayCampaigns = broadcasts.filter((b) => b.scheduledDate === dateStr);
+                    const isToday = day === 28;
+
+                    return (
+                      <div
+                        key={day}
+                        onClick={() => {
+                          if (dayCampaigns.length > 0) {
+                            handleDayOrCampaignClick(dayCampaigns[0]);
+                          } else {
+                            handleDayOrCampaignClick(undefined, dateStr);
+                          }
+                        }}
+                        className={`min-h-[92px] p-2 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
+                          isToday
+                            ? 'border-indigo-400 bg-indigo-50/50 shadow-xs ring-1 ring-indigo-400/50'
+                            : dayCampaigns.length > 0
+                            ? 'border-slate-300 bg-white hover:border-[#7065f0] shadow-2xs'
+                            : 'border-slate-100 bg-slate-50/40 hover:bg-white hover:border-slate-200'
+                        }`}
+                        title={
+                          canEditCalendar
+                            ? dayCampaigns.length > 0
+                              ? `Click to edit: ${dayCampaigns.map((c) => c.name).join(', ')}`
+                              : `Click to schedule campaign on ${dateStr}`
+                            : 'View only'
+                        }
+                      >
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`text-xs font-black ${
+                              isToday ? 'text-indigo-700' : 'text-slate-700'
+                            }`}
+                          >
+                            {day}
+                          </span>
+                          {isToday && (
+                            <span className="text-[9px] font-black uppercase px-1 rounded-sm bg-indigo-600 text-white tracking-wider">
+                              TODAY
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Campaign Pills */}
+                        <div className="space-y-1 my-1">
+                          {dayCampaigns.map((c) => (
+                            <div
+                              key={c.id}
+                              className={`p-1 rounded-md text-[10px] font-bold truncate leading-tight ${
+                                c.status === 'COMPLETED'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : c.status === 'IN_PROGRESS'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              <div className="truncate">{c.name}</div>
+                              <div className="text-[9px] font-semibold opacity-80 flex items-center gap-0.5">
+                                <Clock size={8} /> {c.scheduledTime || '10:00 AM'} • {c.recipientsCount}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Subtle Add hint if empty and editable */}
+                        {dayCampaigns.length === 0 && canEditCalendar && (
+                          <div className="text-[9px] text-slate-300 text-center font-bold opacity-0 hover:opacity-100 transition-opacity">
+                            + Schedule
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              /* LIST VIEW */
+              <div className="space-y-3">
+                {broadcasts.map((bc) => (
+                  <div
+                    key={bc.id}
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#7065f0] transition-all space-y-3 shadow-2xs"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">{bc.name}</h3>
+                        <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 font-semibold">
+                          <Users size={12} className="text-[#7065f0]" />
+                          <span>{bc.targetAudience}</span>
+                          <span>•</span>
+                          <span>{bc.scheduledDate} ({bc.scheduledTime || '10:00 AM'})</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                            bc.status === 'COMPLETED'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : bc.status === 'IN_PROGRESS'
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {bc.status}
+                        </span>
+
+                        <button
+                          onClick={() => handleDayOrCampaignClick(bc)}
+                          className="p-1 text-slate-400 hover:text-[#7065f0] hover:bg-indigo-50 rounded-lg transition-colors"
+                          title={canEditCalendar ? 'Edit / Reschedule' : 'View Campaign'}
+                        >
+                          {canEditCalendar ? <Edit3 size={14} /> : <Eye size={14} />}
+                        </button>
                       </div>
                     </div>
 
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {bc.status}
-                    </span>
-                  </div>
-
-                  {/* Progress / Delivery Counters */}
-                  <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200/60 text-center">
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">
-                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Total</div>
-                      <div className="text-xs font-black text-slate-800">{bc.recipientsCount}</div>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">
-                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Delivered</div>
-                      <div className="text-xs font-black text-emerald-600">{bc.deliveredCount}</div>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">
-                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Read</div>
-                      <div className="text-xs font-black text-[#7065f0]">{bc.readCount}</div>
-                    </div>
-                    <div className="bg-white p-2 rounded-lg border border-slate-100">
-                      <div className="text-[9.5px] uppercase font-bold text-slate-400">Failed</div>
-                      <div className="text-xs font-black text-rose-500">{bc.failedCount}</div>
+                    {/* Progress / Delivery Counters */}
+                    <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200/60 text-center">
+                      <div className="bg-white p-2 rounded-lg border border-slate-100">
+                        <div className="text-[9.5px] uppercase font-bold text-slate-400">Total</div>
+                        <div className="text-xs font-black text-slate-800">{bc.recipientsCount}</div>
+                      </div>
+                      <div className="bg-white p-2 rounded-lg border border-slate-100">
+                        <div className="text-[9.5px] uppercase font-bold text-slate-400">Delivered</div>
+                        <div className="text-xs font-black text-emerald-600">{bc.deliveredCount}</div>
+                      </div>
+                      <div className="bg-white p-2 rounded-lg border border-slate-100">
+                        <div className="text-[9.5px] uppercase font-bold text-slate-400">Read</div>
+                        <div className="text-xs font-black text-[#7065f0]">{bc.readCount}</div>
+                      </div>
+                      <div className="bg-white p-2 rounded-lg border border-slate-100">
+                        <div className="text-[9.5px] uppercase font-bold text-slate-400">Failed</div>
+                        <div className="text-xs font-black text-rose-500">{bc.failedCount}</div>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Super Admin Wallet Transaction History */}
@@ -827,6 +1144,163 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   <Send size={13} />
                   <span>Send Broadcast Now</span>
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* EDIT / RESCHEDULE CAMPAIGN MODAL (RBAC Protected) */}
+      {editingCampaign && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 border border-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <CalendarDays size={18} className="text-[#7065f0]" />
+                <h3 className="text-sm font-black text-slate-900">
+                  {canEditCalendar ? 'Edit / Reschedule Broadcast' : 'Broadcast Details (View Only)'}
+                </h3>
+              </div>
+              <button
+                onClick={() => setEditingCampaign(null)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditedCampaign} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Campaign Title</label>
+                <input
+                  type="text"
+                  required
+                  disabled={!canEditCalendar}
+                  value={editingCampaign.name}
+                  onChange={(e) =>
+                    setEditingCampaign({ ...editingCampaign, name: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Target Audience</label>
+                <input
+                  type="text"
+                  required
+                  disabled={!canEditCalendar}
+                  value={editingCampaign.targetAudience}
+                  onChange={(e) =>
+                    setEditingCampaign({ ...editingCampaign, targetAudience: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Scheduled Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    disabled={!canEditCalendar}
+                    value={editingCampaign.scheduledDate}
+                    onChange={(e) =>
+                      setEditingCampaign({ ...editingCampaign, scheduledDate: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Scheduled Time
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    disabled={!canEditCalendar}
+                    placeholder="e.g. 11:00 AM"
+                    value={editingCampaign.scheduledTime || '10:00 AM'}
+                    onChange={(e) =>
+                      setEditingCampaign({ ...editingCampaign, scheduledTime: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Recipients Count</label>
+                  <input
+                    type="number"
+                    min="1"
+                    disabled={!canEditCalendar}
+                    value={editingCampaign.recipientsCount}
+                    onChange={(e) =>
+                      setEditingCampaign({
+                        ...editingCampaign,
+                        recipientsCount: Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Status</label>
+                  <select
+                    disabled={!canEditCalendar}
+                    value={editingCampaign.status}
+                    onChange={(e) =>
+                      setEditingCampaign({
+                        ...editingCampaign,
+                        status: e.target.value as 'COMPLETED' | 'IN_PROGRESS' | 'SCHEDULED',
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                  >
+                    <option value="SCHEDULED">SCHEDULED</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS (LIVE)</option>
+                    <option value="COMPLETED">COMPLETED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                {canEditCalendar ? (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCampaign(editingCampaign.id)}
+                    className="px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                  >
+                    Cancel Broadcast
+                  </button>
+                ) : (
+                  <div className="text-[11px] text-slate-400">Read-Only Mode</div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCampaign(null)}
+                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  >
+                    Close
+                  </button>
+                  {canEditCalendar && (
+                    <button
+                      type="submit"
+                      className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs flex items-center gap-1.5"
+                    >
+                      <Check size={13} />
+                      <span>Save Changes</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </form>
           </div>
