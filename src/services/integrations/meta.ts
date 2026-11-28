@@ -292,17 +292,20 @@ export async function fetchMetaPosts(businessId?: string): Promise<MetaPost[]> {
   }
 }
 
-export function calculateMetaSummary(ads: MetaAd[], posts: MetaPost[]): MetaMetricsSummary {
-  const totalSpend = ads.reduce((acc, a) => acc + a.amountSpent, 0);
-  const totalLeads = ads.reduce((acc, a) => acc + a.leadsCount, 0);
-  const totalImpressions = ads.reduce((acc, a) => acc + a.impressions, 0);
-  const totalClicks = ads.reduce((acc, a) => acc + a.clicks, 0);
-  const activeAdsCount = ads.filter((a) => a.status === 'ACTIVE').length;
+export function calculateMetaSummary(ads: MetaAd[] = [], posts: MetaPost[] = []): MetaMetricsSummary {
+  const safeAds = Array.isArray(ads) ? ads : [];
+  const safePosts = Array.isArray(posts) ? posts : [];
+
+  const totalSpend = safeAds.reduce((acc, a) => acc + (a?.amountSpent || 0), 0);
+  const totalLeads = safeAds.reduce((acc, a) => acc + (a?.leadsCount || 0), 0);
+  const totalImpressions = safeAds.reduce((acc, a) => acc + (a?.impressions || 0), 0);
+  const totalClicks = safeAds.reduce((acc, a) => acc + (a?.clicks || 0), 0);
+  const activeAdsCount = safeAds.filter((a) => a?.status === 'ACTIVE').length;
   const averageCpl = totalLeads > 0 ? totalSpend / totalLeads : 0;
   const averageCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
 
-  const totalEngagement = posts.reduce(
-    (acc, p) => acc + p.likesCount + p.commentsCount + p.sharesCount,
+  const totalEngagement = safePosts.reduce(
+    (acc, p) => acc + (p?.likesCount || 0) + (p?.commentsCount || 0) + (p?.sharesCount || 0),
     0
   );
 
@@ -314,7 +317,7 @@ export function calculateMetaSummary(ads: MetaAd[], posts: MetaPost[]): MetaMetr
     totalClicks,
     averageCtr,
     activeAdsCount,
-    totalPostsCount: posts.length,
+    totalPostsCount: safePosts.length,
     totalEngagement,
   };
 }

@@ -1,9 +1,11 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import {
   fetchMetaAds,
   fetchMetaPosts,
   calculateMetaSummary,
+  DEMO_META_ADS,
+  DEMO_META_POSTS,
   DEMO_META_ACCOUNTS,
   triggerLiveMetaSync,
 } from '@/services/integrations/meta';
@@ -35,23 +37,35 @@ export const MetaAdsModule = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PAUSED'>('ALL');
 
-  // Local state for interactive toggles
+  // Local state for interactive toggles with safe array defaults
   const [ads, setAds] = useState<MetaAd[]>(() => {
     return isAllBusinesses
-      ? (fetchMetaAds() as unknown as MetaAd[])
-      : (fetchMetaAds(selectedBusinessId) as unknown as MetaAd[]);
+      ? DEMO_META_ADS
+      : DEMO_META_ADS.filter((a) => a.businessId === selectedBusinessId);
   });
 
-  const [posts] = useState<MetaPost[]>(() => {
+  const [posts, setPosts] = useState<MetaPost[]>(() => {
     return isAllBusinesses
-      ? (fetchMetaPosts() as unknown as MetaPost[])
-      : (fetchMetaPosts(selectedBusinessId) as unknown as MetaPost[]);
+      ? DEMO_META_POSTS
+      : DEMO_META_POSTS.filter((p) => p.businessId === selectedBusinessId);
   });
 
   // Re-fetch when business changes
-  useMemo(() => {
-    fetchMetaAds(isAllBusinesses ? undefined : selectedBusinessId).then((data) => setAds(data));
-    fetchMetaPosts(isAllBusinesses ? undefined : selectedBusinessId);
+  useEffect(() => {
+    let isMounted = true;
+    fetchMetaAds(isAllBusinesses ? undefined : selectedBusinessId).then((data) => {
+      if (isMounted && Array.isArray(data)) {
+        setAds(data);
+      }
+    });
+    fetchMetaPosts(isAllBusinesses ? undefined : selectedBusinessId).then((data) => {
+      if (isMounted && Array.isArray(data)) {
+        setPosts(data);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
   }, [selectedBusinessId, isAllBusinesses]);
 
   // Modal State for Meta API Token / Sync

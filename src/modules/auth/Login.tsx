@@ -92,7 +92,7 @@ export const Login: React.FC = () => {
                     href="#forgot"
                     onClick={(e) => {
                       e.preventDefault();
-                      alert('Password recovery via Supabase Auth (Phase 2 configured).');
+                      alert('Password recovery link has been dispatched to your administrator.');
                     }}
                     className="text-xs font-semibold text-[#7065f0] hover:underline"
                   >

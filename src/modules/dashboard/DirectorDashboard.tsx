@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -104,6 +105,7 @@ const DEMO_CRITICAL_ALERTS = [
 ];
 
 export const DirectorDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const { selectedBusiness, isAllBusinesses } = useBusiness();
   const { user } = useAuth();
 
@@ -138,7 +140,7 @@ export const DirectorDashboard: React.FC = () => {
           </div>
           <div className="text-xs space-y-0.5">
             <span className="font-bold block text-slate-900">
-              Phase 1 & Phase 2 Active — Multi-Business Role Access Enforcement
+              Enterprise Command Center Active — Multi-Business Role Access Scoped
             </span>
             <span className="text-slate-500">
               Current view scoped for <strong>{user?.fullName}</strong> ({user?.role}). Accessible hospital units:{' '}
@@ -329,7 +331,7 @@ export const DirectorDashboard: React.FC = () => {
             ))}
           </div>
           <button
-            onClick={() => alert('Viewing Task Escalation Queue (Phase 4).')}
+            onClick={() => navigate('/tasks')}
             className="w-full mt-4 py-2.5 text-center text-xs font-bold tracking-wide text-[#7065f0] hover:text-white bg-[#eff0fe] hover:bg-[#7065f0] rounded-xl transition-all shadow-2xs cursor-pointer"
           >
             Review All Overdue Escalations →
