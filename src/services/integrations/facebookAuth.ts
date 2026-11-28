@@ -38,12 +38,9 @@ declare global {
 
 export const META_SCOPES = [
   'public_profile',
-  'email',
-  'ads_read',
   'pages_show_list',
   'pages_read_engagement',
-  'pages_manage_posts',
-  'leads_retrieval',
+  'ads_read',
 ].join(',');
 
 export interface FacebookLoginResult {

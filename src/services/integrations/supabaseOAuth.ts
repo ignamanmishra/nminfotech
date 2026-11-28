@@ -12,7 +12,7 @@ export async function loginWithFacebookSupabase(redirectTo?: string) {
       provider: 'facebook',
       options: {
         redirectTo: targetUrl,
-        scopes: 'email,public_profile,pages_show_list,pages_read_engagement,ads_read',
+        scopes: 'public_profile',
       },
     });
 
