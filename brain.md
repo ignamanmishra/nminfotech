@@ -1,7 +1,7 @@
 # SBH Marketing Command Center — Project Brain
 
 > **Document type:** Master project specification / source of truth for AI coding agents  
-> **Project status:** Phase 0 & Phase 1 Completed (Foundation, Layout & Dashboard Skeleton Active)  
+> **Project status:** Active Core Modules Deployed (Dashboard, Campaigns, Content Studio, Inbox, Reviews, Tasks, Approvals, Offline Camps, Hoardings, Print Ads, AI Assistant, Businesses, Users RBAC, Audit Trails)  
 > **Owner:** SBH Group of Hospitals  
 > **Working name:** SBH Marketing Command Center  
 > **Primary goal:** Build a secure, multi-business, AI-assisted marketing operations platform for digital marketing, reputation management, campaigns, tasks, offline marketing, reporting, and automation.
