@@ -3,6 +3,11 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { launchFacebookLogin } from '@/services/integrations/facebookAuth';
 import { launchGoogleLogin } from '@/services/integrations/googleAuth';
 import {
+  loginWithFacebookSupabase,
+  loginWithGoogleSupabase,
+  getProviderTokenFromSession,
+} from '@/services/integrations/supabaseOAuth';
+import {
   Share2,
   CheckCircle2,
   Building2,
@@ -134,6 +139,39 @@ export const SocialAccountsManager: React.FC = () => {
     }
   }, [assets]);
 
+  // Check if returning from Supabase OAuth with a live provider token
+  useEffect(() => {
+    getProviderTokenFromSession().then(async (res) => {
+      if (res?.providerToken && res.provider === 'facebook') {
+        try {
+          const pRes = await fetch(
+            `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,fan_count&access_token=${res.providerToken}`
+          );
+          const pData = await pRes.json();
+          if (pData.data && pData.data.length > 0) {
+            const newlyFetched: DiscoveredAsset[] = pData.data.map((p: any) => ({
+              id: `ast-pg-${p.id}`,
+              platform: 'facebook_page',
+              externalId: p.id,
+              name: p.name,
+              details: `Facebook Page • ${p.category || 'Healthcare'}`,
+              metrics: 'Live Connected via Supabase OAuth',
+              assignedBusinessId: businesses[0]?.id || 'sbh-women',
+              status: 'CONNECTED',
+            }));
+            setAssets((prev) => {
+              const ids = new Set(prev.map((it) => it.externalId));
+              const filtered = newlyFetched.filter((it) => !ids.has(it.externalId));
+              return [...filtered, ...prev];
+            });
+          }
+        } catch (err) {
+          console.warn('Error fetching live pages with session provider token:', err);
+        }
+      }
+    });
+  }, [businesses]);
+
   // Loading & Modal State
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [configModalType, setConfigModalType] = useState<'meta' | 'google' | null>(null);
@@ -156,6 +194,13 @@ export const SocialAccountsManager: React.FC = () => {
   // 1-Click Facebook OAuth Pop-up Login
   const handleFacebookLogin = async (overrideAppId?: string) => {
     setIsDiscovering(true);
+
+    // Try Supabase Auth OAuth first (Redirects via https://fdpkflazswamyvcfrvbm.supabase.co/auth/v1/callback)
+    const sbRes = await loginWithFacebookSupabase();
+    if (sbRes.success) {
+      return;
+    }
+
     const targetAppId = overrideAppId || appIdInput || undefined;
     const res = await launchFacebookLogin(targetAppId);
     setIsDiscovering(false);
@@ -218,6 +263,13 @@ export const SocialAccountsManager: React.FC = () => {
   // 1-Click Google OAuth Pop-up Login
   const handleGoogleLogin = async (overrideClientId?: string) => {
     setIsDiscovering(true);
+
+    // Try Supabase Auth Google OAuth first
+    const sbRes = await loginWithGoogleSupabase();
+    if (sbRes.success) {
+      return;
+    }
+
     const targetClientId = overrideClientId || appIdInput || undefined;
     const res = await launchGoogleLogin(targetClientId);
     setIsDiscovering(false);
