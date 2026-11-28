@@ -144,8 +144,8 @@ const DEMO_INSTAGRAM_POSTS: InstagramPostItem[] = [
   {
     id: 'ig-5',
     businessId: 'digikhoj',
-    handle: '@digikhoj.tech',
-    caption: 'AI Automations & Multi-Channel Healthcare CRM in action. Powering patient lead journeys from Meta Ads directly to WhatsApp. 🚀📊 #HealthTech #MarketingAutomation',
+    handle: '@digikhojindia',
+    caption: 'AI Automations & Multi-Channel Healthcare CRM in action. Powering patient lead journeys from Meta Ads directly to WhatsApp. 🚀📊 #HealthTech #MarketingAutomation #Digikhoj',
     mediaUrl: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
     mediaType: 'image',
     likesCount: 380,
