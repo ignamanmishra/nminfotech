@@ -7,6 +7,7 @@ import {
   DEMO_META_POSTS,
   DEMO_META_ACCOUNTS,
   triggerLiveMetaSync,
+  logoutMetaSession,
 } from '@/services/integrations/meta';
 import { MetaAd, MetaPost } from '@/types/meta';
 import {
@@ -43,6 +44,7 @@ import {
   Plus,
   HelpCircle,
   Info,
+  LogOut,
 } from 'lucide-react';
 
 interface InstagramPostItem {
@@ -754,6 +756,22 @@ export const MetaAdsModule = () => {
             <span>Ads Manager</span>
             <ExternalLink size={12} className="text-slate-400" />
           </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm('Disconnect active Meta session and logout?')) {
+                logoutMetaSession();
+                setAutoReplyToast('🔒 Meta session disconnected and logged out successfully.');
+                setTimeout(() => setAutoReplyToast(null), 3000);
+              }
+            }}
+            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl border border-rose-200 transition-colors shadow-2xs cursor-pointer"
+            title="Log out and disconnect Meta session"
+          >
+            <LogOut size={12} className="text-rose-600" />
+            <span>Log Out</span>
+          </button>
         </div>
       </div>
 

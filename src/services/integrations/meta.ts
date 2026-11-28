@@ -253,17 +253,29 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
     const livePosts: MetaPost[] = [];
     const discoveredPages: Array<{ id: string; name: string; category: string; igAccount?: { id: string; username: string } }> = [];
 
-    // 3. Fetch real posts from each page using its specific Page Access Token
+    // Strict Hospital Business Pages Mapping (Strictly exclude personal accounts like Naman Mishra 372078295998403)
+    const HOSPITAL_PAGES_MAP: Record<string, { businessId: string; officialName: string }> = {
+      '368285673301793': { businessId: 'sbh-women', officialName: "Sai Baba Women's Hospital" },
+      '140956115952612': { businessId: 'sbh-eye', officialName: "Sai Baba Eye Hospital" },
+      '1284341751436935': { businessId: 'sbh-skin', officialName: "SBH Skin Clinic & Medi Beauty Salon" },
+      '1407792749086372': { businessId: 'sbh-digikhoj', officialName: "Digikhoj" },
+    };
+
+    // 3. Fetch real posts from each page using its specific Page Access Token (Hospital Pages ONLY)
     for (const page of pagesList) {
       const pageId = page.id;
-      let businessId = 'sbh-women';
-      if (pageId === '140956115952612') businessId = 'sbh-eye';
-      else if (pageId === '1284341751436935') businessId = 'sbh-skin';
-      else if (pageId === '1407792749086372') businessId = 'sbh-digikhoj';
+      const hospitalMeta = HOSPITAL_PAGES_MAP[pageId];
+
+      // STRICT PRIVACY GATE: Skip personal profiles (e.g. 372078295998403) to ensure clinical business data isolation
+      if (!hospitalMeta) {
+        continue;
+      }
+
+      const businessId = hospitalMeta.businessId;
 
       discoveredPages.push({
         id: page.id,
-        name: page.name,
+        name: hospitalMeta.officialName || page.name,
         category: page.category || 'Hospital',
         igAccount: page.instagram_business_account,
       });
@@ -280,7 +292,7 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
               businessId,
               facebookPageId: page.id,
               metaPostId: p.id,
-              message: p.message || `${page.name} Published Creative Update`,
+              message: p.message || `${hospitalMeta.officialName} Published Creative Update`,
               mediaUrl: p.full_picture || 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80',
               mediaType: p.permalink_url?.includes('/reel/') ? 'reel' : 'image',
               permalinkUrl: p.permalink_url || `https://www.facebook.com/${p.id}`,
@@ -366,6 +378,19 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
       pages: [],
       error: errorMsg,
     };
+  }
+}
+
+export function logoutMetaSession() {
+  cachedLiveAds = null;
+  cachedLivePosts = null;
+  try {
+    localStorage.removeItem('sbh_meta_user_token');
+    localStorage.setItem('sbh_meta_logged_in', 'false');
+    localStorage.removeItem('sbh_granted_page_permissions');
+    localStorage.removeItem('sbh_discovered_social_assets');
+  } catch {
+    // ignore
   }
 }
 

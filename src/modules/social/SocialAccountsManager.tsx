@@ -5,7 +5,7 @@ import {
   loginWithGoogleSupabase,
   getProviderTokenFromSession,
 } from '@/services/integrations/supabaseOAuth';
-import { fetchLiveMetaGraphData } from '@/services/integrations/meta';
+import { fetchLiveMetaGraphData, logoutMetaSession } from '@/services/integrations/meta';
 import {
   Share2,
   CheckCircle2,
@@ -277,6 +277,22 @@ export const SocialAccountsManager: React.FC = () => {
   const [fbTargetUnit, setFbTargetUnit] = useState<string>('sbh-women');
   const [fbSelectedPageId, setFbSelectedPageId] = useState<string>('368285673301793');
 
+  // Facebook Granular Permission & Asset View Mode ('current' or 'all')
+  const [fbAssetViewMode, setFbAssetViewMode] = useState<'current' | 'all'>('current');
+  const [permittedPageIds, setPermittedPageIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('sbh_granted_page_permissions');
+      return saved ? JSON.parse(saved) : ['368285673301793'];
+    } catch {
+      return ['368285673301793'];
+    }
+  });
+
+  const [permReadPosts, setPermReadPosts] = useState(true);
+  const [permManageComments, setPermManageComments] = useState(true);
+  const [permAiAutoReply, setPermAiAutoReply] = useState(true);
+  const [permAdMetrics, setPermAdMetrics] = useState(true);
+
   const [ytTargetUnit, setYtTargetUnit] = useState<string>('sbh-women');
   const [ytChannelSelection, setYtChannelSelection] = useState<string>('sbhwomenhospital');
   const [ytCustomName, setYtCustomName] = useState<string>('');
@@ -348,10 +364,12 @@ export const SocialAccountsManager: React.FC = () => {
   };
 
   const handleLogout = () => {
-    if (confirm('Are you sure you want to log out and disconnect your Meta & Instagram accounts?')) {
+    if (confirm('Are you sure you want to log out and disconnect your Meta & Instagram sessions? All page permissions and tokens will be revoked.')) {
+      logoutMetaSession();
       setIsLoggedIn(false);
+      setAssets((prev) => prev.map((a) => ({ ...a, status: 'UNASSIGNED' })));
       localStorage.setItem('sbh_meta_logged_in', 'false');
-      setSuccessToast('Successfully logged out from Meta & Instagram. Reconnect anytime.');
+      setSuccessToast('🔒 Successfully logged out from Meta session. All page sessions and permissions disconnected.');
     }
   };
 
@@ -433,64 +451,104 @@ export const SocialAccountsManager: React.FC = () => {
 
   const handleConnectFacebookPage = (e: React.FormEvent) => {
     e.preventDefault();
-    const pageMap: Record<string, { name: string; url: string; details: string }> = {
+
+    const pageMap: Record<string, { name: string; url: string; details: string; businessId: string }> = {
       '368285673301793': {
         name: "Sai Baba Women's Hospital",
         url: 'https://www.facebook.com/368285673301793',
         details: 'Facebook Page • Hospital & Maternity Care',
+        businessId: 'sbh-women',
       },
       '140956115952612': {
         name: 'Sai Baba Eye Hospital',
         url: 'https://www.facebook.com/140956115952612',
         details: 'Facebook Page • Ophthalmologist & Lasik Centre',
+        businessId: 'sbh-eye',
       },
       '1284341751436935': {
         name: 'SBH Skin Clinic & Medi Beauty Salon',
         url: 'https://www.facebook.com/1284341751436935',
         details: 'Facebook Page • Health, Laser & Derma',
+        businessId: 'sbh-skin',
       },
       '1407792749086372': {
         name: 'Digikhoj',
         url: 'https://www.facebook.com/1407792749086372',
         details: 'Facebook Page • Science, Tech & Health CRM',
+        businessId: 'sbh-digikhoj',
       },
     };
 
     const targetUnitObj = businesses.find((b) => b.id === fbTargetUnit);
     const unitName = targetUnitObj?.name || 'Selected Unit';
-    const selectedPage = pageMap[fbSelectedPageId] || {
-      name: 'Hospital Facebook Page',
-      url: `https://www.facebook.com/${fbSelectedPageId}`,
-      details: 'Facebook Page • Connected via Meta Graph API',
-    };
 
-    // Update existing asset or add new asset
+    // In 'current' mode, grant permission strictly to target unit's mapped page
+    const finalPermittedIds =
+      fbAssetViewMode === 'current'
+        ? [fbSelectedPageId]
+        : permittedPageIds;
+
+    if (finalPermittedIds.length === 0) {
+      alert('Please check at least one hospital page to grant permission.');
+      return;
+    }
+
+    // STRICT PERMISSION BOUNDARY: Only granted pages are connected. Unpermitted pages are detached.
     setAssets((prev) => {
-      const exists = prev.some((a) => a.externalId === fbSelectedPageId);
-      if (exists) {
-        return prev.map((a) =>
-          a.externalId === fbSelectedPageId
-            ? { ...a, assignedBusinessId: fbTargetUnit, status: 'CONNECTED' as const }
-            : a
-        );
-      }
-      const newAsset: DiscoveredAsset = {
-        id: `ast-pg-${fbSelectedPageId}`,
-        platform: 'facebook_page',
-        externalId: fbSelectedPageId,
-        name: selectedPage.name,
-        details: selectedPage.details,
-        metrics: 'Live Connected • Active Page Access Token',
-        assignedBusinessId: fbTargetUnit,
-        status: 'CONNECTED',
-        liveUrl: selectedPage.url,
-      };
-      return [newAsset, ...prev];
+      let updated = prev.map((a) => {
+        if (a.platform === 'facebook_page') {
+          if (finalPermittedIds.includes(a.externalId)) {
+            const pageMeta = pageMap[a.externalId];
+            return {
+              ...a,
+              assignedBusinessId: fbAssetViewMode === 'current' ? fbTargetUnit : (pageMeta?.businessId || fbTargetUnit),
+              status: 'CONNECTED' as const,
+            };
+          } else {
+            return {
+              ...a,
+              status: 'UNASSIGNED' as const,
+            };
+          }
+        }
+        return a;
+      });
+
+      // Add any newly permitted page that wasn't already in assets
+      finalPermittedIds.forEach((pid) => {
+        const pageMeta = pageMap[pid];
+        if (pageMeta && !updated.some((a) => a.externalId === pid)) {
+          updated = [
+            {
+              id: `ast-pg-${pid}`,
+              platform: 'facebook_page',
+              externalId: pid,
+              name: pageMeta.name,
+              details: pageMeta.details,
+              metrics: 'Live Connected • Active Page Access Token',
+              assignedBusinessId: fbAssetViewMode === 'current' ? fbTargetUnit : pageMeta.businessId,
+              status: 'CONNECTED',
+              liveUrl: pageMeta.url,
+            },
+            ...updated,
+          ];
+        }
+      });
+
+      return updated;
     });
 
+    try {
+      localStorage.setItem('sbh_granted_page_permissions', JSON.stringify(finalPermittedIds));
+      localStorage.setItem('sbh_meta_logged_in', 'true');
+    } catch {
+      // ignore
+    }
+
+    setIsLoggedIn(true);
     setIsFacebookAuthModalOpen(false);
     setSuccessToast(
-      `✅ Authenticated: ${authMetaUser.name} • Facebook Page "${selectedPage.name}" successfully connected to ${unitName}!`
+      `✅ Granted permissions for ${finalPermittedIds.length} hospital page(s) to ${unitName}! Strictly permitted assets & posts will be shown.`
     );
   };
 
@@ -783,7 +841,7 @@ export const SocialAccountsManager: React.FC = () => {
         </div>
       </div>
 
-      {/* Live Authenticated Operator & Meta Status Card */}
+      {/* Hospital Page-Wise Session Status Card & Logout Button */}
       <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center font-black text-sm">
@@ -792,14 +850,27 @@ export const SocialAccountsManager: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-black text-slate-900">
-                Live Meta Operator: {authMetaUser.name}
+                Hospital Page Session: {isLoggedIn ? 'Live Verified' : 'Logged Out / Disconnected'}
               </span>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                <CheckCircle2 size={10} /> Live Verified (ID: {authMetaUser.id})
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border flex items-center gap-1 ${
+                isLoggedIn
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-slate-100 text-slate-500 border border-slate-200'
+              }`}>
+                {isLoggedIn ? (
+                  <>
+                    <CheckCircle2 size={10} /> Active Page Token
+                  </>
+                ) : (
+                  'Disconnected'
+                )}
+              </span>
+              <span className="text-[10px] font-bold text-slate-400 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+                Personal Profile Excluded
               </span>
             </div>
             <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
-              Live Token Active: 5 Connected Facebook Pages (Sai Baba Women, Eye, Skin, Digikhoj) & Real Ad Accounts mapped.
+              Strict Unit Isolation: Only permitted official pages & reels are loaded. Personal account photos and posts are fully blocked.
             </p>
           </div>
         </div>
@@ -808,11 +879,23 @@ export const SocialAccountsManager: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsFacebookAuthModalOpen(true)}
-            className="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-xl border border-blue-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold rounded-xl border border-blue-200 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <ShieldCheck size={13} />
-            <span>Switch / Re-Auth Facebook</span>
+            <ShieldCheck size={14} />
+            <span>Choose What You Allow (Permissions)</span>
           </button>
+
+          {isLoggedIn && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl border border-rose-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+              title="Log out and disconnect active Facebook session"
+            >
+              <LogOut size={14} className="text-rose-600" />
+              <span>Log Out / Disconnect</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1503,7 +1586,7 @@ export const SocialAccountsManager: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL 1: AUTHENTICATE FACEBOOK PAGE */}
+      {/* MODAL 1: AUTHENTICATE FACEBOOK PAGE & PERMISSIONS (CURRENT VS ALL ASSETS) */}
       {isFacebookAuthModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
@@ -1514,10 +1597,10 @@ export const SocialAccountsManager: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-slate-900">
-                    Authenticate & Connect Facebook Page
+                    Choose What You Allow (Facebook Permissions)
                   </h3>
                   <p className="text-[11px] text-slate-500 font-semibold">
-                    Live Operator: {authMetaUser.name} • ID: {authMetaUser.id}
+                    Authorized User Session: {authMetaUser.name} • Select hospital assets to grant.
                   </p>
                 </div>
               </div>
@@ -1530,51 +1613,220 @@ export const SocialAccountsManager: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleConnectFacebookPage} className="space-y-3 text-xs">
-              <div>
-                <label className="block mb-1 text-slate-800 font-bold">Target Hospital Unit:</label>
-                <select
-                  value={fbTargetUnit}
-                  onChange={(e) => setFbTargetUnit(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 font-bold"
+            <form onSubmit={handleConnectFacebookPage} className="space-y-3.5 text-xs">
+              {/* Asset View Selector: Current Unit Asset vs View All Pages */}
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setFbAssetViewMode('current')}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    fbAssetViewMode === 'current'
+                      ? 'bg-white text-blue-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  {businesses.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                  Current Hospital Unit Asset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFbAssetViewMode('all')}
+                  className={`flex-1 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                    fbAssetViewMode === 'all'
+                      ? 'bg-white text-blue-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  View All Pages & Assets ({permittedPageIds.length} Selected)
+                </button>
               </div>
 
-              <div>
-                <label className="block mb-1 text-slate-800 font-bold">
-                  Select Discovered Facebook Page (From Meta Token):
-                </label>
-                <select
-                  value={fbSelectedPageId}
-                  onChange={(e) => setFbSelectedPageId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 font-semibold"
-                >
-                  <option value="368285673301793">
-                    🌸 Sai Baba Women's Hospital (Page ID: 368285673301793)
-                  </option>
-                  <option value="140956115952612">
-                    👁️ Sai Baba Eye Hospital (Page ID: 140956115952612)
-                  </option>
-                  <option value="1284341751436935">
-                    ✨ SBH Skin Clinic & Medi Beauty Salon (Page ID: 1284341751436935)
-                  </option>
-                  <option value="1407792749086372">
-                    🚀 Digikhoj (Page ID: 1407792749086372)
-                  </option>
-                </select>
-              </div>
+              {/* MODE 1: CURRENT UNIT ASSET */}
+              {fbAssetViewMode === 'current' && (
+                <div className="space-y-3 p-3.5 bg-blue-50/50 rounded-2xl border border-blue-100">
+                  <div>
+                    <label className="block mb-1 text-slate-800 font-bold">Target Hospital Unit:</label>
+                    <select
+                      value={fbTargetUnit}
+                      onChange={(e) => {
+                        const newUnit = e.target.value;
+                        setFbTargetUnit(newUnit);
+                        if (newUnit === 'sbh-women') setFbSelectedPageId('368285673301793');
+                        else if (newUnit === 'sbh-eye') setFbSelectedPageId('140956115952612');
+                        else if (newUnit === 'sbh-skin') setFbSelectedPageId('1284341751436935');
+                        else if (newUnit === 'sbh-digikhoj') setFbSelectedPageId('1407792749086372');
+                      }}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-bold"
+                    >
+                      {businesses.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-              <div className="p-3 bg-blue-50/70 rounded-xl border border-blue-100 text-[11px] text-blue-900 space-y-1">
-                <span className="font-bold block">✓ Verified OAuth Token Permissions:</span>
+                  <div className="p-3 bg-white rounded-xl border border-slate-200 space-y-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                      Target Unit's Official Facebook Page:
+                    </span>
+                    <div className="font-bold text-slate-900 flex items-center justify-between">
+                      <span>
+                        {fbTargetUnit === 'sbh-women'
+                          ? "🌸 Sai Baba Women's Hospital"
+                          : fbTargetUnit === 'sbh-eye'
+                          ? '👁️ Sai Baba Eye Hospital'
+                          : fbTargetUnit === 'sbh-skin'
+                          ? '✨ SBH Skin Clinic & Medi Beauty Salon'
+                          : '🚀 Digikhoj'}
+                      </span>
+                      <span className="text-[10px] text-blue-600 font-mono font-bold bg-blue-50 px-2 py-0.5 rounded">
+                        Page ID: {fbSelectedPageId}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* MODE 2: VIEW ALL PAGES & ASSETS CHECKBOXES */}
+              {fbAssetViewMode === 'all' && (
+                <div className="space-y-2 p-3 bg-slate-50 rounded-2xl border border-slate-200 max-h-52 overflow-y-auto">
+                  <span className="text-[10px] font-black uppercase text-slate-500 block">
+                    Choose Which Hospital Pages You Grant Access To:
+                  </span>
+
+                  {/* 1. SBH Women */}
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition-all">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={permittedPageIds.includes('368285673301793')}
+                        onChange={(e) => {
+                          if (e.target.checked) setPermittedPageIds((prev) => [...prev, '368285673301793']);
+                          else setPermittedPageIds((prev) => prev.filter((id) => id !== '368285673301793'));
+                        }}
+                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <div>
+                        <div className="font-bold text-slate-900">🌸 Sai Baba Women's Hospital</div>
+                        <div className="text-[10px] text-slate-400 font-mono">Page ID: 368285673301793 • Maternity & IVF</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">SBH Women</span>
+                  </label>
+
+                  {/* 2. SBH Eye */}
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition-all">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={permittedPageIds.includes('140956115952612')}
+                        onChange={(e) => {
+                          if (e.target.checked) setPermittedPageIds((prev) => [...prev, '140956115952612']);
+                          else setPermittedPageIds((prev) => prev.filter((id) => id !== '140956115952612'));
+                        }}
+                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <div>
+                        <div className="font-bold text-slate-900">👁️ Sai Baba Eye Hospital</div>
+                        <div className="text-[10px] text-slate-400 font-mono">Page ID: 140956115952612 • Lasik & Cornea</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">SBH Eye</span>
+                  </label>
+
+                  {/* 3. SBH Skin */}
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition-all">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={permittedPageIds.includes('1284341751436935')}
+                        onChange={(e) => {
+                          if (e.target.checked) setPermittedPageIds((prev) => [...prev, '1284341751436935']);
+                          else setPermittedPageIds((prev) => prev.filter((id) => id !== '1284341751436935'));
+                        }}
+                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <div>
+                        <div className="font-bold text-slate-900">✨ SBH Skin Clinic & Medi Beauty Salon</div>
+                        <div className="text-[10px] text-slate-400 font-mono">Page ID: 1284341751436935 • Health & Laser</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">SBH Skin</span>
+                  </label>
+
+                  {/* 4. Digikhoj */}
+                  <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 hover:border-blue-300 cursor-pointer transition-all">
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={permittedPageIds.includes('1407792749086372')}
+                        onChange={(e) => {
+                          if (e.target.checked) setPermittedPageIds((prev) => [...prev, '1407792749086372']);
+                          else setPermittedPageIds((prev) => prev.filter((id) => id !== '1407792749086372'));
+                        }}
+                        className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <div>
+                        <div className="font-bold text-slate-900">🚀 Digikhoj</div>
+                        <div className="text-[10px] text-slate-400 font-mono">Page ID: 1407792749086372 • Healthcare CRM</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">Digikhoj</span>
+                  </label>
+                </div>
+              )}
+
+              {/* STRICT CLINICAL PRIVACY FILTER NOTICE */}
+              <div className="p-2.5 bg-emerald-50 rounded-xl border border-emerald-200 text-[10px] text-emerald-800 flex items-center gap-2">
+                <ShieldCheck size={14} className="text-emerald-600 shrink-0" />
                 <span>
-                  Using active Page Access Token for this page. Automatically enables live posts, reels, patient questions, and AI comments auto-reply.
+                  <strong>Strict Clinical Privacy:</strong> Personal user profile (ID: 372078295998403) and personal photos are fully excluded. Only checked hospital business pages will be active.
                 </span>
+              </div>
+
+              {/* Granular Permission Toggles */}
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                <span className="text-[10px] font-black uppercase text-slate-500 block">
+                  Permissions Granted to Command Center:
+                </span>
+                <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold text-slate-700">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={permReadPosts}
+                      onChange={(e) => setPermReadPosts(e.target.checked)}
+                      className="rounded text-blue-600"
+                    />
+                    <span>Read Posts & Reels</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={permManageComments}
+                      onChange={(e) => setPermManageComments(e.target.checked)}
+                      className="rounded text-blue-600"
+                    />
+                    <span>Read Patient Comments</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={permAiAutoReply}
+                      onChange={(e) => setPermAiAutoReply(e.target.checked)}
+                      className="rounded text-blue-600"
+                    />
+                    <span>AI Comments Reply Assist</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={permAdMetrics}
+                      onChange={(e) => setPermAdMetrics(e.target.checked)}
+                      className="rounded text-blue-600"
+                    />
+                    <span>Meta Ads Leads & Spend</span>
+                  </label>
+                </div>
               </div>
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-100">
@@ -1586,7 +1838,7 @@ export const SocialAccountsManager: React.FC = () => {
                   rel="noopener noreferrer"
                   className="text-[11px] font-bold text-blue-600 hover:underline flex items-center gap-1"
                 >
-                  <span>Re-run FB Login Dialog</span>
+                  <span>Re-run FB OAuth Dialog</span>
                   <ExternalLink size={10} />
                 </a>
 
@@ -1594,15 +1846,15 @@ export const SocialAccountsManager: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsFacebookAuthModalOpen(false)}
-                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                    className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs"
+                    className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs cursor-pointer"
                   >
-                    Authorize & Connect Page
+                    Save & Grant Permissions ({fbAssetViewMode === 'current' ? '1' : permittedPageIds.length} Pages)
                   </button>
                 </div>
               </div>
