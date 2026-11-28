@@ -1,98 +1,177 @@
 import React, { useState } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/hooks/useAuth';
 import {
   Calendar as CalendarIcon,
-  ChevronLeft,
-  ChevronRight,
   Filter,
-  Megaphone,
-  Share2,
-  Tent,
-  FileText,
   Clock,
+  CheckCircle2,
+  AlertTriangle,
+  Send,
+  UserCheck,
 } from 'lucide-react';
 
-interface CalendarEvent {
+interface CalendarScheduleItem {
   id: string;
   title: string;
-  category: 'social' | 'ad' | 'camp' | 'print' | 'hoarding';
+  channel: 'youtube' | 'instagram' | 'facebook' | 'whatsapp' | 'camp' | 'print' | 'hoarding';
   businessId: string;
+  businessName: string;
   date: string; // YYYY-MM-DD
   time?: string;
-  status: 'SCHEDULED' | 'ACTIVE' | 'COMPLETED';
+  assignedTo: string;
+  assignedRole: string;
+  stage: 'draft' | 'pending_director_approval' | 'approved' | 'completed' | 'escalated';
+  proofRequired: boolean;
+  notes?: string;
 }
 
+const INITIAL_SCHEDULE_ITEMS: CalendarScheduleItem[] = [
+  {
+    id: 'TSK-2026-001',
+    title: 'YouTube Health Talk: Cataract vs Lasik by Chief Surgeon',
+    channel: 'youtube',
+    businessId: 'sbh-eye',
+    businessName: 'Sai Baba Eye Hospital',
+    date: '2026-11-29',
+    time: '11:00 AM',
+    assignedTo: 'Naman Mishra',
+    assignedRole: 'Marketing Lead',
+    stage: 'pending_director_approval',
+    proofRequired: true,
+    notes: 'Script drafted. Director approval needed before thumbnail & render publish.',
+  },
+  {
+    id: 'TSK-2026-002',
+    title: 'Instagram Reel: Safe Maternity & NICU Tour',
+    channel: 'instagram',
+    businessId: 'sbh-women',
+    businessName: "Sai Baba Women's Hospital",
+    date: '2026-11-29',
+    time: '05:30 PM',
+    assignedTo: 'Ananya Roy',
+    assignedRole: 'Social Media Exec',
+    stage: 'approved',
+    proofRequired: true,
+    notes: 'Approved by Director. Video ready for upload.',
+  },
+  {
+    id: 'TSK-2026-003',
+    title: 'Free Rural Eye Screening Camp — Sehore District',
+    channel: 'camp',
+    businessId: 'sbh-eye',
+    businessName: 'Sai Baba Eye Hospital',
+    date: '2026-11-30',
+    time: '09:00 AM - 04:00 PM',
+    assignedTo: 'Vikas Agarwal',
+    assignedRole: 'Ground Coordinator',
+    stage: 'approved',
+    proofRequired: true,
+    notes: '3 Doctors, 2 Optometrists, Bus transport confirmed.',
+  },
+  {
+    id: 'TSK-2026-004',
+    title: 'Meta Ads: Contoura Vision Winter Promotion Launch',
+    channel: 'facebook',
+    businessId: 'sbh-eye',
+    businessName: 'Sai Baba Eye Hospital',
+    date: '2026-11-30',
+    time: '08:00 AM',
+    assignedTo: 'Naman Mishra',
+    assignedRole: 'Media Buyer',
+    stage: 'approved',
+    proofRequired: false,
+    notes: '₹35,000 monthly budget allocation approved.',
+  },
+  {
+    id: 'TSK-2026-005',
+    title: 'WhatsApp Automation: Patient Checkup Follow-up Broadcast',
+    channel: 'whatsapp',
+    businessId: 'sbh-women',
+    businessName: "Sai Baba Women's Hospital",
+    date: '2026-12-01',
+    time: '10:00 AM',
+    assignedTo: 'Pooja Verma',
+    assignedRole: 'CRM Executive',
+    stage: 'draft',
+    proofRequired: false,
+    notes: 'Template approved by Meta. Pending Director final greenlight.',
+  },
+  {
+    id: 'TSK-2026-006',
+    title: 'Dainik Bhaskar Main City Front Quarter Color Print Ad',
+    channel: 'print',
+    businessId: 'sbh-women',
+    businessName: "Sai Baba Women's Hospital",
+    date: '2026-11-28',
+    time: 'Morning Edition',
+    assignedTo: 'Ramesh Sen',
+    assignedRole: 'Print Vendor Coordinator',
+    stage: 'escalated',
+    proofRequired: true,
+    notes: 'OVERDUE: Newspaper clipping proof not submitted yet!',
+  },
+];
+
 export const CalendarModule: React.FC = () => {
-  const { currentBusiness, isAllBusinesses } = useBusiness() as unknown as {
-    currentBusiness: { id: string; name: string };
-    isAllBusinesses: boolean;
+  const { isAllBusinesses, selectedBusinessId } = useBusiness();
+  const { user } = useAuth();
+
+  const [items, setItems] = useState<CalendarScheduleItem[]>(INITIAL_SCHEDULE_ITEMS);
+  const [filterChannel, setFilterChannel] = useState<string>('all');
+  const [filterMyTasks, setFilterMyTasks] = useState<boolean>(false);
+  const [selectedDate, setSelectedDate] = useState<string>('2026-11-29');
+
+  // Month navigation
+  const currentMonthName = 'November / December 2026';
+
+  // Toggle Task Completion
+  const handleToggleComplete = (id: string) => {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === id
+          ? { ...it, stage: it.stage === 'completed' ? 'approved' : 'completed' }
+          : it
+      )
+    );
   };
 
-  const [filterCategory, setFilterCategory] = useState<string>('all');
-  const currentMonth = 'November 2026';
+  // Trigger WhatsApp Reminder to Assigned Person
+  const handleSendReminder = (item: CalendarScheduleItem, type: 'prior' | 'today' | 'director') => {
+    const directLink = `${window.location.origin}/tasks?id=${item.id}`;
+    let message = '';
 
-  const events: CalendarEvent[] = [
-    {
-      id: 'ev-1',
-      title: 'Free Cataract Eye Checkup Camp — Gorakhpur Rural',
-      category: 'camp',
-      businessId: 'sbh-eye',
-      date: '2026-11-29',
-      time: '09:00 AM - 04:00 PM',
-      status: 'SCHEDULED',
-    },
-    {
-      id: 'ev-2',
-      title: 'Instagram Reel: Safe Motherhood & Painless Delivery',
-      category: 'social',
-      businessId: 'sbh-women',
-      date: '2026-11-29',
-      time: '06:30 PM',
-      status: 'SCHEDULED',
-    },
-    {
-      id: 'ev-3',
-      title: 'Dainik Jagran Front Page Quarter Insertion',
-      category: 'print',
-      businessId: 'sbh-women',
-      date: '2026-11-30',
-      time: 'Morning Edition',
-      status: 'SCHEDULED',
-    },
-    {
-      id: 'ev-4',
-      title: 'Civil Lines Prime Unipole Hoarding Renewal Due',
-      category: 'hoarding',
-      businessId: 'sbh-eye',
-      date: '2026-12-01',
-      time: 'Contract Expiry',
-      status: 'SCHEDULED',
-    },
-    {
-      id: 'ev-5',
-      title: 'Meta Ads: Contoura Lasik Winter Promotion Flight Ends',
-      category: 'ad',
-      businessId: 'sbh-eye',
-      date: '2026-12-02',
-      time: 'Auto-Optimized',
-      status: 'ACTIVE',
-    },
-    {
-      id: 'ev-6',
-      title: 'Facebook Post: Winter Skin Care Tips by Dr. Neha Sharma',
-      category: 'social',
-      businessId: 'sbh-skin',
-      date: '2026-12-03',
-      time: '04:00 PM',
-      status: 'SCHEDULED',
-    },
-  ];
+    if (type === 'director') {
+      message = `🔔 DIRECTOR APPROVAL REMINDER:\n\nTask ID: [${item.id}]\nTitle: "${item.title}"\nUnit: ${item.businessName}\nScheduled Date: ${item.date}\nStatus: Director has not approved yet.\n\nReview & Approve here: ${directLink}`;
+    } else if (type === 'prior') {
+      message = `🗓️ TOMORROW'S TASK REMINDER:\n\nNamaste ${item.assignedTo} ji,\nKal aapka yeh task scheduled hai:\nTask ID: [${item.id}]\nTitle: "${item.title}"\nChannel: ${item.channel.toUpperCase()}\nDue: ${item.date} (${item.time || 'All Day'})\n\nOpen details: ${directLink}`;
+    } else {
+      message = `⚡ TODAY'S DUE TASK REMINDER:\n\nNamaste ${item.assignedTo} ji,\nAaj aapka yeh task complete hona hai:\nTask ID: [${item.id}]\nTitle: "${item.title}"\nIf completed, please upload proof and mark done: ${directLink}`;
+    }
 
-  const filteredEvents = events.filter((ev) => {
-    const matchesUnit = isAllBusinesses || ev.businessId === currentBusiness?.id;
-    const matchesCat = filterCategory === 'all' || ev.category === filterCategory;
-    return matchesUnit && matchesCat;
+    // Direct WhatsApp share url
+    const encoded = encodeURIComponent(message);
+    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
+  };
+
+  // Filter items
+  const filteredItems = items.filter((it) => {
+    const matchesBusiness = isAllBusinesses || it.businessId === selectedBusinessId;
+    const matchesChannel = filterChannel === 'all' || it.channel === filterChannel;
+    const matchesMyWork = !filterMyTasks || (user?.fullName && it.assignedTo.toLowerCase().includes(user.fullName.toLowerCase())) || it.assignedTo === 'Naman Mishra';
+    return matchesBusiness && matchesChannel && matchesMyWork;
   });
+
+  // Calendar dates for November/December 2026
+  const calendarDays = [
+    { day: 27, dateStr: '2026-11-27', isCurrent: false },
+    { day: 28, dateStr: '2026-11-28', isCurrent: true },
+    { day: 29, dateStr: '2026-11-29', isCurrent: true },
+    { day: 30, dateStr: '2026-11-30', isCurrent: true },
+    { day: 1, dateStr: '2026-12-01', isCurrent: true },
+    { day: 2, dateStr: '2026-12-02', isCurrent: true },
+    { day: 3, dateStr: '2026-12-03', isCurrent: true },
+  ];
 
   return (
     <div className="space-y-6 pb-12">
@@ -105,47 +184,99 @@ export const CalendarModule: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Publishing & Activations Calendar
+                Publishing & Operations Calendar
               </h1>
               <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0] border border-indigo-200">
-                TIMELINE ENGINE
+                DATE-WISE AUTOMATION
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Unified cross-channel schedule of social posts, ad campaigns, medical camps, print ads, and hoardings.
+              Plan, Approve, Assign, and Track Multi-Channel Posts, Camps, and Campaigns with SLA Timers & WhatsApp Reminders.
             </p>
           </div>
         </div>
 
+        {/* View Switchers */}
         <div className="flex items-center gap-2">
-          <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-xs">
-            <button className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600">
-              <ChevronLeft size={16} />
-            </button>
-            <span className="px-3 text-xs font-black text-slate-900">{currentMonth}</span>
-            <button className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600">
-              <ChevronRight size={16} />
-            </button>
-          </div>
+          <button
+            onClick={() => setFilterMyTasks(!filterMyTasks)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+              filterMyTasks
+                ? 'bg-[#7065f0] text-white border-[#7065f0]'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <UserCheck size={14} />
+            <span>{filterMyTasks ? 'Showing: My Assigned Works' : 'Filter: My Assigned Works'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Filter Tabs */}
+      {/* INTERACTIVE DATE STRIP */}
+      <div className="fluent-card p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-black text-slate-900 flex items-center gap-2">
+            <Clock size={15} className="text-[#7065f0]" />
+            <span>Select Date Schedule ({currentMonthName})</span>
+          </div>
+          <span className="text-[11px] font-bold text-slate-400">
+            Selected: <strong className="text-slate-800">{selectedDate}</strong>
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+          {calendarDays.map((d) => {
+            const dayItems = items.filter((it) => it.date === d.dateStr);
+            const isSelected = selectedDate === d.dateStr;
+            const hasEscalated = dayItems.some((it) => it.stage === 'escalated');
+
+            return (
+              <button
+                key={d.dateStr}
+                onClick={() => setSelectedDate(d.dateStr)}
+                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center justify-between min-h-24 ${
+                  isSelected
+                    ? 'border-[#7065f0] bg-[#eff0fe]/80 ring-2 ring-[#7065f0]/30 shadow-xs'
+                    : 'border-slate-200 hover:border-indigo-200 bg-white'
+                }`}
+              >
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {new Date(d.dateStr).toLocaleDateString('en-IN', { weekday: 'short' })}
+                </div>
+                <div className={`text-xl font-black font-mono ${isSelected ? 'text-[#7065f0]' : 'text-slate-900'}`}>
+                  {d.day}
+                </div>
+                <div className="flex items-center gap-1 mt-1">
+                  {hasEscalated && (
+                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" title="Overdue Escalation" />
+                  )}
+                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                    {dayItems.length} Tasks
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* FILTER CHANNELS */}
       <div className="fluent-card p-3 flex items-center gap-2 overflow-x-auto">
         <Filter size={14} className="text-slate-400 ml-2" />
         {[
-          { id: 'all', label: 'All Activations' },
-          { id: 'social', label: 'Social Posts' },
-          { id: 'ad', label: 'Meta Ads' },
+          { id: 'all', label: 'All Channels' },
+          { id: 'youtube', label: 'YouTube' },
+          { id: 'instagram', label: 'Instagram' },
+          { id: 'facebook', label: 'Facebook / Meta Ads' },
+          { id: 'whatsapp', label: 'WhatsApp' },
           { id: 'camp', label: 'Medical Camps' },
-          { id: 'print', label: 'Newspaper Ads' },
-          { id: 'hoarding', label: 'Hoardings' },
+          { id: 'print', label: 'Newspaper Print' },
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setFilterCategory(tab.id)}
+            onClick={() => setFilterChannel(tab.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              filterCategory === tab.id
+              filterChannel === tab.id
                 ? 'bg-[#eff0fe] text-[#7065f0]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
@@ -155,63 +286,156 @@ export const CalendarModule: React.FC = () => {
         ))}
       </div>
 
-      {/* Upcoming Timeline Feed */}
-      <div className="fluent-card p-6 space-y-4">
-        <h2 className="text-sm font-black text-slate-900 tracking-tight">
-          Upcoming Schedule ({filteredEvents.length} Events Scheduled)
-        </h2>
+      {/* SCHEDULED WORKFLOW ITEMS */}
+      <div className="space-y-4">
+        {filteredItems.length === 0 ? (
+          <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/60">
+            <CheckCircle2 size={32} className="mx-auto text-emerald-500 mb-2" />
+            <h3 className="text-sm font-black text-slate-800">No Tasks Scheduled</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Select another date or filter to view scheduled activations.
+            </p>
+          </div>
+        ) : (
+          filteredItems.map((item) => {
+            const isCompleted = item.stage === 'completed';
+            const isEscalated = item.stage === 'escalated';
+            const isAwaitingDirector = item.stage === 'pending_director_approval';
 
-        <div className="space-y-3">
-          {filteredEvents.map((ev) => (
-            <div
-              key={ev.id}
-              className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-[#7065f0] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs"
-            >
-              <div className="flex items-start gap-3">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                    ev.category === 'social'
-                      ? 'bg-blue-50 text-blue-600'
-                      : ev.category === 'ad'
-                      ? 'bg-indigo-50 text-[#7065f0]'
-                      : ev.category === 'camp'
-                      ? 'bg-emerald-50 text-emerald-600'
-                      : ev.category === 'print'
-                      ? 'bg-amber-50 text-amber-600'
-                      : 'bg-rose-50 text-rose-600'
-                  }`}
-                >
-                  {ev.category === 'social' && <Share2 size={18} />}
-                  {ev.category === 'ad' && <Megaphone size={18} />}
-                  {ev.category === 'camp' && <Tent size={18} />}
-                  {ev.category === 'print' && <FileText size={18} />}
-                  {ev.category === 'hoarding' && <Clock size={18} />}
-                </div>
-
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">{ev.title}</h3>
-                  <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 font-semibold">
-                    <span>Date: {ev.date}</span>
-                    <span>•</span>
-                    <span>{ev.time}</span>
-                    <span>•</span>
-                    <span className="capitalize">{ev.businessId.replace('sbh-', 'SBH ')}</span>
-                  </div>
-                </div>
-              </div>
-
-              <span
-                className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full ${
-                  ev.status === 'ACTIVE'
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-indigo-50 text-[#7065f0] border border-indigo-200'
+            return (
+              <div
+                key={item.id}
+                className={`fluent-card p-5 space-y-4 border transition-all ${
+                  isEscalated
+                    ? 'border-rose-300 bg-rose-50/20'
+                    : isCompleted
+                    ? 'border-emerald-200 bg-emerald-50/10'
+                    : 'border-slate-100 hover:border-indigo-100'
                 }`}
               >
-                {ev.status}
-              </span>
-            </div>
-          ))}
-        </div>
+                {/* Header Row */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => handleToggleComplete(item.id)}
+                      className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all ${
+                        isCompleted
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'border-slate-300 hover:border-[#7065f0]'
+                      }`}
+                      title="Mark as Completed"
+                    >
+                      {isCompleted && <CheckCircle2 size={16} />}
+                    </button>
+
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-[11px] text-[#7065f0] bg-indigo-50 px-2 py-0.5 rounded-md">
+                          {item.id}
+                        </span>
+                        <h3 className={`text-sm font-black tracking-tight ${isCompleted ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                          {item.title}
+                        </h3>
+                      </div>
+                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                        <span className="font-semibold text-slate-700">{item.businessName}</span>
+                        <span>•</span>
+                        <span>Scheduled: {item.date} {item.time && `(${item.time})`}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Stage Badges */}
+                  <div className="flex items-center gap-2">
+                    {isEscalated && (
+                      <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                        <AlertTriangle size={12} />
+                        OVERDUE ESCALATED
+                      </span>
+                    )}
+                    {isAwaitingDirector && (
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                        <Clock size={12} />
+                        AWAITING DIRECTOR APPROVAL
+                      </span>
+                    )}
+                    {isCompleted && (
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                        <CheckCircle2 size={12} />
+                        DONE
+                      </span>
+                    )}
+                    {item.stage === 'approved' && (
+                      <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-black text-[10px] tracking-wider uppercase">
+                        ASSIGNED & APPROVED
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Assigned Details & Notes */}
+                <div className="p-3 bg-slate-50 rounded-xl text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border border-slate-100 font-medium">
+                  <div className="flex items-center gap-2 text-slate-600">
+                    <UserCheck size={14} className="text-[#7065f0]" />
+                    <span>
+                      Assigned To: <strong className="text-slate-900">{item.assignedTo}</strong> ({item.assignedRole})
+                    </span>
+                  </div>
+                  {item.notes && (
+                    <div className="text-[11px] text-slate-500 italic">
+                      "{item.notes}"
+                    </div>
+                  )}
+                </div>
+
+                {/* Workflow Actions & WhatsApp Reminders */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-2">
+                    {/* 1-Day Prior Reminder */}
+                    <button
+                      onClick={() => handleSendReminder(item, 'prior')}
+                      className="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1 transition-all"
+                    >
+                      <Send size={12} />
+                      <span>Send 1-Day Prior Reminder</span>
+                    </button>
+
+                    {/* Today Reminder */}
+                    <button
+                      onClick={() => handleSendReminder(item, 'today')}
+                      className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#7065f0] hover:bg-indigo-100 text-[11px] font-bold flex items-center gap-1 transition-all"
+                    >
+                      <Send size={12} />
+                      <span>Send Due Reminder</span>
+                    </button>
+
+                    {/* Director Approval Reminder */}
+                    {isAwaitingDirector && (
+                      <button
+                        onClick={() => handleSendReminder(item, 'director')}
+                        className="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold flex items-center gap-1 transition-all"
+                      >
+                        <AlertTriangle size={12} />
+                        <span>Remind Director to Approve</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => handleToggleComplete(item.id)}
+                    className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                      isCompleted
+                        ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                    }`}
+                  >
+                    {isCompleted ? 'Mark Incomplete' : 'Mark Task Done'}
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );
