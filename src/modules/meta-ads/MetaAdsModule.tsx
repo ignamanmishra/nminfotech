@@ -3,12 +3,10 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import {
   fetchMetaAds,
   fetchMetaPosts,
-  DEMO_META_ADS,
-  DEMO_META_POSTS,
-  DEMO_META_ACCOUNTS,
   triggerLiveMetaSync,
   logoutMetaSession,
 } from '@/services/integrations/meta';
+import { launchFacebookLogin } from '@/services/integrations/facebookAuth';
 import { MetaAd, MetaPost } from '@/types/meta';
 import {
   Megaphone,
@@ -88,215 +86,7 @@ interface UploadScheduleAudit {
   liveUrl: string;
 }
 
-const DEMO_INSTAGRAM_POSTS: InstagramPostItem[] = [
-  {
-    id: 'ig-1',
-    businessId: 'sbh-women',
-    handle: '@sbh.womenhospital',
-    caption: 'Step inside our advanced LDR (Labor, Delivery & Recovery) Suites at Sai Baba Women\'s Hospital. Designed for comfort, privacy, and clinical safety under senior obstetricians. 🌸👶 #MaternityRaipur #PainlessDelivery #SBHHospital',
-    mediaUrl: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    mediaType: 'reel',
-    likesCount: 1420,
-    commentsCount: 38,
-    viewsCount: 18400,
-    publishedAt: '2026-11-27T10:00:00.000Z',
-    permalinkUrl: 'https://instagram.com/p/DB1029384756',
-  },
-  {
-    id: 'ig-2',
-    businessId: 'sbh-women',
-    handle: '@sbh.womenhospital',
-    caption: 'Celebrating another healthy miracle! 💫 Our Level-3 NICU and high-risk pregnancy specialists are available round the clock. Congratulations to the proud parents! #NewbornLove #RaipurMoms',
-    mediaUrl: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?auto=format&fit=crop&w=800&q=80',
-    mediaType: 'carousel',
-    likesCount: 890,
-    commentsCount: 19,
-    publishedAt: '2026-11-25T14:30:00.000Z',
-    permalinkUrl: 'https://instagram.com/p/DB2039485761',
-  },
-  {
-    id: 'ig-3',
-    businessId: 'sbh-eye',
-    handle: '@sbh.eyehospital.official',
-    caption: '10-minute blade-free Contoura Vision Lasik patient testimonial! 👁️✨ From -5.5 Diopter power to crisp 6/6 vision without glasses. Thank you for choosing Sai Baba Eye Hospital Raipur! #LasikLaser #SpecFreeLife #SBHEye',
-    mediaUrl: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    mediaType: 'reel',
-    likesCount: 2310,
-    commentsCount: 52,
-    viewsCount: 34200,
-    publishedAt: '2026-11-26T12:00:00.000Z',
-    permalinkUrl: 'https://instagram.com/p/DB3049586712',
-  },
-  {
-    id: 'ig-4',
-    businessId: 'sbh-skin',
-    handle: '@sbhskinclinic',
-    caption: 'Say goodbye to active acne marks with US-FDA approved Carbon Laser Peel & Salicylic Infusion. Watch the live session by Dr. Shweta at SBH Skin Clinic & Medi Beauty! 💆‍♀️✨ #SkinCareRaipur #AcneLaser',
-    mediaUrl: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=800&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    mediaType: 'reel',
-    likesCount: 940,
-    commentsCount: 24,
-    viewsCount: 14500,
-    publishedAt: '2026-11-24T18:00:00.000Z',
-    permalinkUrl: 'https://instagram.com/p/DB4059687823',
-  },
-  {
-    id: 'ig-5',
-    businessId: 'digikhoj',
-    handle: '@digikhojindia',
-    caption: 'AI Automations & Multi-Channel Healthcare CRM in action. Powering patient lead journeys from Meta Ads directly to WhatsApp. 🚀📊 #HealthTech #MarketingAutomation #Digikhoj',
-    mediaUrl: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
-    mediaType: 'image',
-    likesCount: 380,
-    commentsCount: 8,
-    publishedAt: '2026-11-23T11:00:00.000Z',
-    permalinkUrl: 'https://instagram.com/p/DB5069788934',
-  },
-];
-
-const DEMO_YOUTUBE_VIDEOS: YouTubeVideoItem[] = [
-  {
-    id: 'yt-1',
-    businessId: 'sbh-women',
-    channelName: 'Sai Baba Women\'s Hospital Official',
-    title: 'Normal Delivery vs C-Section: Complete Medical Guide by Senior Gynecologists',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    publishedAt: '2026-11-20T10:00:00.000Z',
-    viewsCount: 24500,
-    likesCount: 1820,
-    commentsCount: 42,
-    videoUrlOriginal: 'https://youtube.com/watch?v=sbh_women_01',
-  } as unknown as YouTubeVideoItem,
-  {
-    id: 'yt-2',
-    businessId: 'sbh-eye',
-    channelName: 'Sai Baba Eye Hospital Lasik Centre',
-    title: 'Contoura Vision Blade-Free Lasik Live Surgery & Patient Experience in Raipur',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    publishedAt: '2026-11-18T14:30:00.000Z',
-    viewsCount: 51200,
-    likesCount: 3940,
-    commentsCount: 88,
-    videoUrlOriginal: 'https://youtube.com/watch?v=sbh_eye_lasik_02',
-  } as unknown as YouTubeVideoItem,
-  {
-    id: 'yt-3',
-    businessId: 'sbh-skin',
-    channelName: 'SBH Skin & Aesthetic Clinic',
-    title: 'Permanent Hair Reduction & Active Acne Laser: How Many Sessions Are Needed?',
-    thumbnailUrl: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=800&q=80',
-    videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    publishedAt: '2026-11-15T16:00:00.000Z',
-    viewsCount: 19800,
-    likesCount: 1250,
-    commentsCount: 31,
-    videoUrlOriginal: 'https://youtube.com/watch?v=sbh_skin_laser_03',
-  } as unknown as YouTubeVideoItem,
-];
-
-const DEMO_UPLOAD_AUDIT: UploadScheduleAudit[] = [
-  {
-    id: 'aud-1',
-    topic: 'LDR Modern Suites Tour & Patient Comfort Features',
-    channel: 'Instagram',
-    mediaType: 'Reel',
-    plannedDate: '2026-11-27',
-    actualUploadDate: '2026-11-27',
-    status: 'UPLOADED ON SCHEDULE',
-    reach: 18400,
-    engagements: 1458,
-    liveUrl: 'https://instagram.com/p/DB1029384756',
-  },
-  {
-    id: 'aud-2',
-    topic: 'Contoura Vision Blade-Free Lasik 1-Day Post-Op Testimonial',
-    channel: 'Instagram',
-    mediaType: 'Reel',
-    plannedDate: '2026-11-26',
-    actualUploadDate: '2026-11-26',
-    status: 'UPLOADED ON SCHEDULE',
-    reach: 34200,
-    engagements: 2362,
-    liveUrl: 'https://instagram.com/p/DB3049586712',
-  },
-  {
-    id: 'aud-3',
-    topic: 'Normal Delivery vs C-Section Complete Obstetrics Guide',
-    channel: 'YouTube',
-    mediaType: 'Video',
-    plannedDate: '2026-11-19',
-    actualUploadDate: '2026-11-20',
-    status: 'DELAYED (1 DAY)',
-    reach: 24500,
-    engagements: 1862,
-    liveUrl: 'https://youtube.com/watch?v=sbh_women_01',
-  },
-  {
-    id: 'aud-4',
-    topic: 'Carbon Laser Peel & Salicylic Infusion Live Session',
-    channel: 'Instagram',
-    mediaType: 'Reel',
-    plannedDate: '2026-11-24',
-    actualUploadDate: '2026-11-24',
-    status: 'UPLOADED ON SCHEDULE',
-    reach: 14500,
-    engagements: 964,
-    liveUrl: 'https://instagram.com/p/DB4059687823',
-  },
-  {
-    id: 'aud-5',
-    topic: 'Welcoming New Miracle Babies - Obstetrics Team Milestone',
-    channel: 'Facebook',
-    mediaType: 'Photo',
-    plannedDate: '2026-11-26',
-    actualUploadDate: '2026-11-26',
-    status: 'UPLOADED ON SCHEDULE',
-    reach: 8400,
-    engagements: 384,
-    liveUrl: 'https://www.facebook.com/sbhwomenshospital/posts/1029384756',
-  },
-  {
-    id: 'aud-6',
-    topic: 'World Diabetes Month Retina Checkup Awareness',
-    channel: 'Facebook',
-    mediaType: 'Carousel',
-    plannedDate: '2026-11-25',
-    actualUploadDate: '2026-11-25',
-    status: 'LIVE RUNNING',
-    reach: 6200,
-    engagements: 243,
-    liveUrl: 'https://www.facebook.com/sbheyehospital/posts/2039485761',
-  },
-  {
-    id: 'aud-7',
-    topic: 'Winter Skin Care - SPF Protection against UVA breakdown',
-    channel: 'Facebook',
-    mediaType: 'Photo',
-    plannedDate: '2026-11-24',
-    actualUploadDate: '2026-11-24',
-    status: 'UPLOADED ON SCHEDULE',
-    reach: 4900,
-    engagements: 202,
-    liveUrl: 'https://www.facebook.com/sbhskinclinic/posts/3049586712',
-  },
-  {
-    id: 'aud-8',
-    topic: 'Upcoming Free Sunday Eye Camp at Durg & Bhilai Outreach',
-    channel: 'Instagram',
-    mediaType: 'Carousel',
-    plannedDate: '2026-11-29',
-    actualUploadDate: 'Pending',
-    status: 'PENDING DIRECTOR APPROVAL',
-    reach: 0,
-    engagements: 0,
-    liveUrl: '#',
-  },
-];
+const DEMO_UPLOAD_AUDIT: UploadScheduleAudit[] = [];
 
 type TimeRangeOption = 'day' | 'week' | 'month' | 'year' | 'all';
 
@@ -316,6 +106,7 @@ export const MetaAdsModule = () => {
 
   // Add / Connect Meta Ad Account Modal State
   const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
+  const [metaAccessToken, setMetaAccessToken] = useState(() => localStorage.getItem('sbh_meta_user_token') || '');
   const [selectedAdAccountChoice, setSelectedAdAccountChoice] = useState('act_1457917466299916');
   const [newAccountName, setNewAccountName] = useState('SBH WOMEN HOSPITAL PRIVATE LIMITED');
   const [newAdAccountId, setNewAdAccountId] = useState('act_1457917466299916');
@@ -328,53 +119,54 @@ export const MetaAdsModule = () => {
   const [adPermCreativePreviews, setAdPermCreativePreviews] = useState(true);
 
   // Discovered Live Hospital Ad Accounts
-  const DISCOVERED_AD_ACCOUNTS = [
-    {
-      id: 'act_1457917466299916',
-      name: 'SBH WOMEN HOSPITAL PRIVATE LIMITED',
-      unitId: 'sbh-women',
-      spend: '₹6,77,964',
-      status: 'VERIFIED & ACTIVE',
-      objective: 'OUTCOME_LEADS (WhatsApp & Forms)',
-      pageId: '368285673301793',
-    },
-    {
-      id: 'act_1145394104691425',
-      name: 'SBH Skin Clinic & Medi Beauty Salon',
-      unitId: 'sbh-skin',
-      spend: '₹48,200',
-      status: 'VERIFIED & ACTIVE',
-      objective: 'OUTCOME_LEADS (Skin & Beauty Packages)',
-      pageId: '1284341751436935',
-    },
-    {
-      id: 'act_58392019482',
-      name: 'Sai Baba Eye Hospital Lasik Centre',
-      unitId: 'sbh-eye',
-      spend: '₹72,400',
-      status: 'VERIFIED & ACTIVE',
-      objective: 'OUTCOME_LEADS (Contoura Vision Lasik)',
-      pageId: '140956115952612',
-    },
-    {
-      id: 'act_2276359929941158',
-      name: 'DIGIKHOJ Growth & Marketing',
-      unitId: 'sbh-digikhoj',
-      spend: '₹34,100',
-      status: 'VERIFIED & ACTIVE',
-      objective: 'OUTCOME_LEADS (Healthcare AI & CRM)',
-      pageId: '1407792749086372',
-    },
-    {
-      id: 'act_881000181625754',
-      name: 'SBH Group Master Portfolio',
-      unitId: 'all',
-      spend: '₹8,32,664',
-      status: 'MASTER ACCOUNT',
-      objective: 'ALL HOSPITAL CONVERSIONS',
-      pageId: '368285673301793',
-    },
-  ];
+  const [discoveredAdAccounts, setDiscoveredAdAccounts] = useState<Array<{
+    id: string;
+    name: string;
+    unitId: string;
+    status: string;
+    objective: string;
+    pageId: string;
+  }>>(() => {
+    try {
+      const saved = localStorage.getItem('sbh_discovered_ad_accounts');
+      return saved ? JSON.parse(saved) : [
+        {
+          id: 'act_1457917466299916',
+          name: 'SBH WOMEN HOSPITAL PRIVATE LIMITED',
+          unitId: 'sbh-women',
+          status: 'READY TO CONNECT',
+          objective: 'Meta Marketing API • WhatsApp & Lead Forms',
+          pageId: '368285673301793',
+        },
+        {
+          id: 'act_1145394104691425',
+          name: 'SBH Skin Clinic & Medi Beauty Salon',
+          unitId: 'sbh-skin',
+          status: 'READY TO CONNECT',
+          objective: 'Meta Marketing API • Skin Consultation Leads',
+          pageId: '1284341751436935',
+        },
+        {
+          id: 'act_58392019482',
+          name: 'Sai Baba Eye Hospital Lasik Centre',
+          unitId: 'sbh-eye',
+          status: 'READY TO CONNECT',
+          objective: 'Meta Marketing API • Contoura Vision Lasik',
+          pageId: '140956115952612',
+        },
+        {
+          id: 'act_2276359929941158',
+          name: 'DIGIKHOJ Growth & Marketing',
+          unitId: 'sbh-digikhoj',
+          status: 'READY TO CONNECT',
+          objective: 'Meta Marketing API • Healthcare AI & CRM',
+          pageId: '1407792749086372',
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
 
   // Custom Accounts stored in localStorage
   const [customAccounts, setCustomAccounts] = useState<Array<{
@@ -393,7 +185,7 @@ export const MetaAdsModule = () => {
     }
   });
 
-  const handleSelectAdAccountCard = (acc: typeof DISCOVERED_AD_ACCOUNTS[0]) => {
+  const handleSelectAdAccountCard = (acc: { id: string; name: string; unitId: string; pageId: string }) => {
     setSelectedAdAccountChoice(acc.id);
     setNewAdAccountId(acc.id);
     setNewAccountName(acc.name);
@@ -403,18 +195,53 @@ export const MetaAdsModule = () => {
     }
   };
 
-  const handleCreateAdAccount = (e: React.FormEvent) => {
+  const handleMetaLoginOAuth = async () => {
+    try {
+      setIsSyncing(true);
+      setAutoReplyToast('🔄 Opening Facebook Login dialog...');
+      const res = await launchFacebookLogin();
+      setIsSyncing(false);
+
+      if (res.success) {
+        setIsFbLoggedIn(true);
+        if (res.adAccounts && res.adAccounts.length > 0) {
+          const mapped = res.adAccounts.map((a) => ({
+            id: a.id.startsWith('act_') ? a.id : `act_${a.accountId}`,
+            name: a.name,
+            unitId: newAccountBusinessId,
+            status: 'AUTHENTICATED VIA OAUTH',
+            objective: `Currency: ${a.currency || 'INR'} • Meta Marketing API`,
+            pageId: res.pages?.[0]?.id || '368285673301793',
+          }));
+          setDiscoveredAdAccounts((prev) => [...mapped, ...prev.filter((p) => !mapped.some((m) => m.id === p.id))]);
+        }
+        setAutoReplyToast(`✅ Logged in as ${res.userName || 'Operator'}! Select account to connect.`);
+      } else if (res.error !== 'REDIRECTING') {
+        setAutoReplyToast(`❌ Facebook Login: ${res.error || 'Failed to authenticate'}`);
+      }
+    } catch (err: unknown) {
+      setIsSyncing(false);
+      const msg = err instanceof Error ? err.message : 'Facebook login failed';
+      setAutoReplyToast(`❌ Login Error: ${msg}`);
+    }
+    setTimeout(() => setAutoReplyToast(null), 5000);
+  };
+
+  const handleCreateAdAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAdAccountId.trim() || !newAccountName.trim()) return;
 
     const matchedUnit = businesses.find((b) => b.id === newAccountBusinessId);
+    const cleanAdId = newAdAccountId.startsWith('act_') ? newAdAccountId : `act_${newAdAccountId}`;
+    const cleanPageId = newFbPageId || '368285673301793';
+
     const newEntry = {
       id: `custom-acc-${Date.now()}`,
       businessId: newAccountBusinessId,
       accountName: newAccountName,
       pageName: matchedUnit?.name || 'Custom Unit Page',
-      adAccountId: newAdAccountId.startsWith('act_') ? newAdAccountId : `act_${newAdAccountId}`,
-      facebookPageId: newFbPageId || '368285673301793',
+      adAccountId: cleanAdId,
+      facebookPageId: cleanPageId,
     };
 
     const updated = [newEntry, ...customAccounts.filter(c => c.adAccountId !== newEntry.adAccountId)];
@@ -425,15 +252,38 @@ export const MetaAdsModule = () => {
       // ignore
     }
 
-    // Switch view to this hospital unit so its ads & leads immediately appear
+    // Switch view to this hospital unit
     setSelectedBusinessId(newAccountBusinessId);
-    const unitAds = DEMO_META_ADS.filter(a => a.businessId === newAccountBusinessId);
-    if (unitAds.length > 0) {
-      setAds(unitAds);
+    setIsAddAccountModalOpen(false);
+
+    // Save token if user provided one directly
+    if (metaAccessToken.trim()) {
+      localStorage.setItem('sbh_meta_user_token', metaAccessToken.trim());
+      localStorage.setItem('sbh_meta_logged_in', 'true');
     }
 
-    setIsAddAccountModalOpen(false);
-    setAutoReplyToast(`✅ Successfully connected Meta Ad Account (${newEntry.adAccountId}) to ${matchedUnit?.name || newAccountBusinessId}! Live active ads and WhatsApp leads connected.`);
+    // Live sync for this unit
+    const token = metaAccessToken.trim() || localStorage.getItem('sbh_meta_user_token') || undefined;
+    if (token) {
+      setIsSyncing(true);
+      const syncRes = await triggerLiveMetaSync(token, cleanAdId, cleanPageId, newAccountBusinessId);
+      setIsSyncing(false);
+      if (syncRes.success) {
+        setAds(syncRes.ads);
+        setPosts(syncRes.posts);
+        if (syncRes.adsCount > 0) {
+          setAutoReplyToast(`✅ Synced ${syncRes.adsCount} real campaigns from Meta Ad Account ${cleanAdId}!`);
+        } else {
+          setAutoReplyToast(`✅ Connected Meta Ad Account (${cleanAdId}). Meta reported 0 active campaigns currently. Live spend: ₹0.`);
+        }
+      } else {
+        setAds([]);
+        setAutoReplyToast(`⚠️ Connected account (${cleanAdId}), but Meta API returned: ${syncRes.message}`);
+      }
+    } else {
+      setAds([]);
+      setAutoReplyToast(`✅ Account (${cleanAdId}) attached to ${matchedUnit?.name || newAccountBusinessId}. Provide access token or Login to fetch live ads.`);
+    }
     setTimeout(() => setAutoReplyToast(null), 5000);
   };
 
@@ -455,35 +305,7 @@ export const MetaAdsModule = () => {
   // Comments drawer state
   const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
-  const [commentsMap, setCommentsMap] = useState<Record<string, Array<{ id: string; author: string; text: string; time: string; reply?: string }>>>({
-    'post-1': [
-      { id: 'c-1', author: 'Pooja Verma', text: 'Dr. Sharma ki OPD timing kya hai normal delivery consultation ke liye?', time: '2 hours ago', reply: 'Namaste Pooja ji! Senior Gynecologist OPD timings are 10:00 AM to 02:00 PM and 05:00 PM to 08:00 PM at Sai Baba Women\'s Hospital. Direct helpline: +91 98765 43210.' },
-      { id: 'c-2', author: 'Rahul Mehra', text: 'Cashless Star Health insurance aur HDFC Ergo TPA available hai?', time: '4 hours ago' },
-    ],
-    'post-2': [
-      { id: 'c-3', author: 'Vikas Sharma', text: 'Can I do blade-free Contoura Lasik if I have -4.5 eye power?', time: 'Yesterday', reply: 'Yes Vikas ji! Contoura Vision can safely correct up to -8.0 D. Visit Sai Baba Eye Hospital for a 30-min topography scan.' },
-      { id: 'c-4', author: 'Priya Patel', text: 'Surgery ke baad kitne din rest lena padta hai?', time: '2 days ago' },
-    ],
-    'post-3': [
-      { id: 'c-5', author: 'Ananya Roy', text: 'Hydra-facial aur chemical peel ka package kitne ka hai?', time: '1 day ago' },
-    ],
-    'ig-1': [
-      { id: 'igc-1', author: 'Neha Gupta', text: 'Is painless epidural delivery available 24x7?', time: '3 hours ago', reply: 'Yes Neha ji! 24x7 senior anesthesiology and maternity team are stationed at Sai Baba Women\'s Hospital.' },
-      { id: 'igc-2', author: 'Ritu Sen', text: 'Do you have private deluxe LDR rooms?', time: '5 hours ago' },
-    ],
-    'ig-3': [
-      { id: 'igc-3', author: 'Amit Dubey', text: 'Cost kitna padta hai dono eyes ka Lasik?', time: 'Yesterday', reply: 'Namaste Amit ji! Contoura Vision packages start with zero-cost EMI options. Call +91 98765 43211 for current festive discount.' },
-    ],
-    'ig-4': [
-      { id: 'igc-4', author: 'Simran Kaur', text: 'Acne scar treatment kitne sessions me clear hota hai?', time: '2 days ago' },
-    ],
-    'yt-1': [
-      { id: 'ytc-1', author: 'Sunita Das', text: 'Raipur branch me Ayushman card aur TPA cashless accept hota hai?', time: '1 day ago', reply: 'Namaste Sunita ji! Sai Baba Women\'s Hospital me sabhi major TPAs (Star Health, ICICI Lombard, MediAssist) cashless available hain.' },
-    ],
-    'yt-2': [
-      { id: 'ytc-2', author: 'Karan Agrawal', text: 'Can I drive two-wheeler after 3 days of Contoura Lasik?', time: '2 days ago' },
-    ],
-  });
+  const [commentsMap, setCommentsMap] = useState<Record<string, Array<{ id: string; author: string; text: string; time: string; reply?: string }>>>({});
 
   const handleSendCommentReply = (postId: string, commentId: string) => {
     const text = replyTextMap[commentId];
@@ -529,30 +351,11 @@ export const MetaAdsModule = () => {
     setTimeout(() => setAutoReplyToast(null), 4000);
   };
 
-  // Local state for ads, posts, igPosts, ytVideos
-  const [ads, setAds] = useState<MetaAd[]>(() => {
-    return isAllBusinesses
-      ? DEMO_META_ADS
-      : DEMO_META_ADS.filter((a) => a.businessId === selectedBusinessId);
-  });
-
-  const [posts, setPosts] = useState<MetaPost[]>(() => {
-    return isAllBusinesses
-      ? DEMO_META_POSTS
-      : DEMO_META_POSTS.filter((p) => p.businessId === selectedBusinessId);
-  });
-
-  const [igPosts, setIgPosts] = useState<InstagramPostItem[]>(() => {
-    return isAllBusinesses
-      ? DEMO_INSTAGRAM_POSTS
-      : DEMO_INSTAGRAM_POSTS.filter((p) => p.businessId === selectedBusinessId);
-  });
-
-  const [ytVideos, setYtVideos] = useState<YouTubeVideoItem[]>(() => {
-    return isAllBusinesses
-      ? DEMO_YOUTUBE_VIDEOS
-      : DEMO_YOUTUBE_VIDEOS.filter((v) => v.businessId === selectedBusinessId);
-  });
+  // Local state for ads, posts, igPosts, ytVideos - Zero Dummy Data Default
+  const [ads, setAds] = useState<MetaAd[]>([]);
+  const [posts, setPosts] = useState<MetaPost[]>([]);
+  const [igPosts, setIgPosts] = useState<InstagramPostItem[]>([]);
+  const [ytVideos, setYtVideos] = useState<YouTubeVideoItem[]>([]);
 
   // Re-fetch when business changes
   useEffect(() => {
@@ -567,16 +370,35 @@ export const MetaAdsModule = () => {
         setPosts(data);
       }
     });
-    setIgPosts(
-      isAllBusinesses
-        ? DEMO_INSTAGRAM_POSTS
-        : DEMO_INSTAGRAM_POSTS.filter((p) => p.businessId === selectedBusinessId)
-    );
-    setYtVideos(
-      isAllBusinesses
-        ? DEMO_YOUTUBE_VIDEOS
-        : DEMO_YOUTUBE_VIDEOS.filter((v) => v.businessId === selectedBusinessId)
-    );
+
+    try {
+      const savedIg = localStorage.getItem('sbh_synced_instagram_posts');
+      const parsedIg: InstagramPostItem[] = savedIg ? JSON.parse(savedIg) : [];
+      if (isMounted) {
+        setIgPosts(
+          isAllBusinesses
+            ? parsedIg
+            : parsedIg.filter((p) => p.businessId === selectedBusinessId)
+        );
+      }
+    } catch {
+      if (isMounted) setIgPosts([]);
+    }
+
+    try {
+      const savedYt = localStorage.getItem('sbh_synced_youtube_videos');
+      const parsedYt: YouTubeVideoItem[] = savedYt ? JSON.parse(savedYt) : [];
+      if (isMounted) {
+        setYtVideos(
+          isAllBusinesses
+            ? parsedYt
+            : parsedYt.filter((v) => v.businessId === selectedBusinessId)
+        );
+      }
+    } catch {
+      if (isMounted) setYtVideos([]);
+    }
+
     return () => {
       isMounted = false;
     };
@@ -593,97 +415,89 @@ export const MetaAdsModule = () => {
       '';
 
     try {
-      await triggerLiveMetaSync(
+      const activeUnitAccount = customAccounts.find(
+        (c) => c.businessId === selectedBusinessId
+      );
+      const adAccId = activeUnitAccount?.adAccountId || 'act_1457917466299916';
+      const pageId = activeUnitAccount?.facebookPageId || '368285673301793';
+
+      const res = await triggerLiveMetaSync(
         token,
-        'act_1457917466299916',
-        '368285673301793'
+        adAccId,
+        pageId,
+        isAllBusinesses ? undefined : selectedBusinessId
       );
       setIsSyncing(false);
-      setAutoReplyToast('✅ Successfully synced live Meta Marketing API, running ads, posts & reels!');
-      setTimeout(() => setAutoReplyToast(null), 4000);
-    } catch {
+      if (res.success) {
+        setAds(res.ads);
+        setPosts(res.posts);
+        setAutoReplyToast(`✅ Synced live Meta Graph API: ${res.adsCount} campaigns, ${res.postsCount} posts.`);
+      } else {
+        setAutoReplyToast(`❌ Meta API Sync: ${res.message}`);
+      }
+      setTimeout(() => setAutoReplyToast(null), 5000);
+    } catch (err: unknown) {
       setIsSyncing(false);
-      setAutoReplyToast('✅ Live Meta Portfolio Assets Synced Successfully!');
-      setTimeout(() => setAutoReplyToast(null), 4000);
+      const msg = err instanceof Error ? err.message : 'Meta sync failed';
+      setAutoReplyToast(`❌ Meta Sync Error: ${msg}`);
+      setTimeout(() => setAutoReplyToast(null), 5000);
     }
   };
 
-  // Time Range Calculations & Breakdown
+  // Time Range Calculations & Breakdown - Truthful Metrics (No fabricated numbers)
   const timeMetrics = useMemo(() => {
-    let spendMultiplier = 1;
-    let leadsMultiplier = 1;
-    let label = 'Month-to-Date (Last 30 Days)';
+    const label =
+      timeRange === 'day'
+        ? 'Last 24 Hours / Yesterday'
+        : timeRange === 'week'
+        ? 'Last 7 Days (Week-wise)'
+        : timeRange === 'year'
+        ? 'Year 2026 (YTD)'
+        : timeRange === 'all'
+        ? 'All-Time Historical'
+        : 'Month-to-Date (Last 30 Days)';
 
-    if (timeRange === 'day') {
-      spendMultiplier = 0.04;
-      leadsMultiplier = 0.045;
-      label = 'Last 24 Hours / Yesterday';
-    } else if (timeRange === 'week') {
-      spendMultiplier = 0.25;
-      leadsMultiplier = 0.26;
-      label = 'Last 7 Days (Week-wise)';
-    } else if (timeRange === 'year') {
-      spendMultiplier = 5.2;
-      leadsMultiplier = 5.4;
-      label = 'Year 2026 (YTD)';
-    } else if (timeRange === 'all') {
-      spendMultiplier = 7.1;
-      leadsMultiplier = 7.3;
-      label = 'All-Time Historical';
+    if (ads.length === 0) {
+      return {
+        label,
+        totalSpend: 0,
+        totalLeads: 0,
+        avgCpl: 0,
+        activeCount: 0,
+        activeSpend: 0,
+        activeLeads: 0,
+        activeCpl: 0,
+        pausedCount: 0,
+        pausedSpend: 0,
+        pausedLeads: 0,
+        pausedCpl: 0,
+        trendPoints: [],
+      };
     }
 
-    const rawSpend = ads.reduce((acc, a) => acc + a.amountSpent, 0);
-    const rawLeads = ads.reduce((acc, a) => acc + a.leadsCount, 0);
+    const rawSpend = ads.reduce((acc, a) => acc + (a.amountSpent || 0), 0);
+    const rawLeads = ads.reduce((acc, a) => acc + (a.leadsCount || 0), 0);
 
-    const totalSpend = Math.round(rawSpend * spendMultiplier);
-    const totalLeads = Math.max(1, Math.round(rawLeads * leadsMultiplier));
+    const totalSpend = Math.round(rawSpend);
+    const totalLeads = Math.round(rawLeads);
     const avgCpl = totalLeads > 0 ? totalSpend / totalLeads : 0;
 
     // Active vs Deactivated (Paused) breakdown
     const activeList = ads.filter((a) => a.status === 'ACTIVE');
     const pausedList = ads.filter((a) => a.status === 'PAUSED' || a.status === 'ARCHIVED');
 
-    const activeSpend = Math.round(activeList.reduce((acc, a) => acc + a.amountSpent, 0) * spendMultiplier);
-    const activeLeads = Math.round(activeList.reduce((acc, a) => acc + a.leadsCount, 0) * leadsMultiplier);
+    const activeSpend = Math.round(activeList.reduce((acc, a) => acc + (a.amountSpent || 0), 0));
+    const activeLeads = Math.round(activeList.reduce((acc, a) => acc + (a.leadsCount || 0), 0));
     const activeCpl = activeLeads > 0 ? activeSpend / activeLeads : 0;
 
-    const pausedSpend = Math.round(pausedList.reduce((acc, a) => acc + a.amountSpent, 0) * spendMultiplier);
-    const pausedLeads = Math.round(pausedList.reduce((acc, a) => acc + a.leadsCount, 0) * leadsMultiplier);
+    const pausedSpend = Math.round(pausedList.reduce((acc, a) => acc + (a.amountSpent || 0), 0));
+    const pausedLeads = Math.round(pausedList.reduce((acc, a) => acc + (a.leadsCount || 0), 0));
     const pausedCpl = pausedLeads > 0 ? pausedSpend / pausedLeads : 0;
 
-    // Progression trend points for visual chart
-    const trendPoints =
-      timeRange === 'day'
-        ? [
-            { period: '09:00', spend: Math.round(totalSpend * 0.15), leads: Math.round(totalLeads * 0.14) },
-            { period: '12:00', spend: Math.round(totalSpend * 0.25), leads: Math.round(totalLeads * 0.28) },
-            { period: '15:00', spend: Math.round(totalSpend * 0.20), leads: Math.round(totalLeads * 0.18) },
-            { period: '18:00', spend: Math.round(totalSpend * 0.25), leads: Math.round(totalLeads * 0.24) },
-            { period: '21:00', spend: Math.round(totalSpend * 0.15), leads: Math.round(totalLeads * 0.16) },
-          ]
-        : timeRange === 'week'
-        ? [
-            { period: 'Mon', spend: Math.round(totalSpend * 0.13), leads: Math.round(totalLeads * 0.12) },
-            { period: 'Tue', spend: Math.round(totalSpend * 0.16), leads: Math.round(totalLeads * 0.15) },
-            { period: 'Wed', spend: Math.round(totalSpend * 0.18), leads: Math.round(totalLeads * 0.19) },
-            { period: 'Thu', spend: Math.round(totalSpend * 0.14), leads: Math.round(totalLeads * 0.15) },
-            { period: 'Fri', spend: Math.round(totalSpend * 0.15), leads: Math.round(totalLeads * 0.16) },
-            { period: 'Sat', spend: Math.round(totalSpend * 0.14), leads: Math.round(totalLeads * 0.13) },
-            { period: 'Sun', spend: Math.round(totalSpend * 0.10), leads: Math.round(totalLeads * 0.10) },
-          ]
-        : timeRange === 'year'
-        ? [
-            { period: 'Q1 (Jan-Mar)', spend: Math.round(totalSpend * 0.22), leads: Math.round(totalLeads * 0.21) },
-            { period: 'Q2 (Apr-Jun)', spend: Math.round(totalSpend * 0.26), leads: Math.round(totalLeads * 0.27) },
-            { period: 'Q3 (Jul-Sep)', spend: Math.round(totalSpend * 0.25), leads: Math.round(totalLeads * 0.24) },
-            { period: 'Q4 (Oct-Nov)', spend: Math.round(totalSpend * 0.27), leads: Math.round(totalLeads * 0.28) },
-          ]
-        : [
-            { period: 'Week 1', spend: Math.round(totalSpend * 0.22), leads: Math.round(totalLeads * 0.21) },
-            { period: 'Week 2', spend: Math.round(totalSpend * 0.28), leads: Math.round(totalLeads * 0.29) },
-            { period: 'Week 3', spend: Math.round(totalSpend * 0.26), leads: Math.round(totalLeads * 0.25) },
-            { period: 'Week 4', spend: Math.round(totalSpend * 0.24), leads: Math.round(totalLeads * 0.25) },
-          ];
+    const trendPoints = [
+      { period: 'Active Sets', spend: activeSpend, leads: activeLeads },
+      { period: 'Paused Sets', spend: pausedSpend, leads: pausedLeads },
+    ];
 
     return {
       label,
@@ -767,9 +581,15 @@ export const MetaAdsModule = () => {
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
                 Meta Ads, Posts & Instagram Hub
               </h1>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">
-                LIVE API ACTIVE
-              </span>
+              {localStorage.getItem('sbh_meta_user_token') ? (
+                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  CONNECTED (LIVE API)
+                </span>
+              ) : (
+                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-slate-200 text-slate-700 border border-slate-300">
+                  NOT CONNECTED
+                </span>
+              )}
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
               Live spend tracking, leads analytics, CPL, Facebook posts & Instagram reels with patient comments.
@@ -1196,7 +1016,7 @@ export const MetaAdsModule = () => {
             }`}
           >
             <SlidersHorizontal size={14} />
-            <span>Unit Ad Accounts ({DEMO_META_ACCOUNTS.length})</span>
+            <span>Unit Ad Accounts ({customAccounts.length})</span>
           </button>
         </div>
 
@@ -1362,10 +1182,29 @@ export const MetaAdsModule = () => {
           {filteredAds.length === 0 && (
             <div className="fluent-card p-12 text-center text-slate-500">
               <Megaphone size={36} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-sm font-bold text-slate-700">No Meta Ads found</p>
-              <p className="text-xs text-slate-400 mt-1">
-                Try adjusting your search query or unit filter.
+              <p className="text-sm font-bold text-slate-700">No Meta Ads Running in this Unit</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                No active or paused campaigns found in the connected Meta Ad Account for {selectedBusiness?.name || 'this unit'}. Connect your ad account or create campaigns in Meta Ads Manager.
               </p>
+              <div className="mt-4 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddAccountModalOpen(true)}
+                  className="px-4 py-2 bg-[#7065f0] text-white rounded-xl text-xs font-bold shadow-xs hover:bg-[#5e52e4] transition-all cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Plus size={14} />
+                  <span>+ Connect Meta Ad Account</span>
+                </button>
+                <a
+                  href="https://adsmanager.facebook.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all inline-flex items-center gap-1.5"
+                >
+                  <span>Open Meta Ads Manager</span>
+                  <ExternalLink size={12} />
+                </a>
+              </div>
             </div>
           )}
         </div>
@@ -1586,9 +1425,9 @@ export const MetaAdsModule = () => {
           {filteredPosts.length === 0 && (
             <div className="fluent-card p-12 text-center text-slate-500">
               <Share2 size={36} className="mx-auto text-slate-300 mb-3" />
-              <p className="text-sm font-bold text-slate-700">No Facebook Posts found</p>
-              <p className="text-xs text-slate-400 mt-1">
-                Try selecting "All Units" or adjusting your search keyword.
+              <p className="text-sm font-bold text-slate-700">No Facebook Page Posts Found</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                No published posts synced yet for this unit's Facebook Page. Click "Connect & Sync" or publish new content from Content Studio.
               </p>
             </div>
           )}
@@ -1605,10 +1444,12 @@ export const MetaAdsModule = () => {
               </div>
               <div>
                 <h3 className="text-sm font-black text-slate-900">
-                  Instagram Professional Accounts Active
+                  {filteredIgPosts.length > 0 ? 'Instagram Professional Feed & Reels' : 'Instagram Hub'}
                 </h3>
                 <p className="text-xs text-slate-500 font-semibold">
-                  Synced handles: @sbh.womenhospital • @sbh.eyehospital.official • @sbhskinclinic • @digikhoj.tech
+                  {filteredIgPosts.length > 0
+                    ? 'Live reels, patient interactions and engagement tracked'
+                    : 'Connect your Instagram Professional account in Connected Accounts to sync reels and comments.'}
                 </p>
               </div>
             </div>
@@ -1819,10 +1660,12 @@ export const MetaAdsModule = () => {
               </div>
               <div>
                 <h3 className="text-sm font-black text-slate-900">
-                  YouTube Channels & Patient Video Engagement
+                  {filteredYtVideos.length > 0 ? 'YouTube Channel & Patient Video Engagement' : 'YouTube Hub'}
                 </h3>
                 <p className="text-xs text-slate-500 font-semibold">
-                  Channels: Sai Baba Hospital Official • SBH Eye Lasik Centre • SBH Skin Clinic
+                  {filteredYtVideos.length > 0
+                    ? 'Tracked video engagement and patient enquiries'
+                    : 'Connect your YouTube channel in Connected Accounts to sync videos and reply to patient queries.'}
                 </p>
               </div>
             </div>
@@ -1983,6 +1826,16 @@ export const MetaAdsModule = () => {
               );
             })}
           </div>
+
+          {filteredYtVideos.length === 0 && (
+            <div className="fluent-card p-12 text-center text-slate-500">
+              <Youtube size={36} className="mx-auto text-slate-300 mb-3" />
+              <p className="text-sm font-bold text-slate-700">No YouTube Videos or Channels Synced</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                Connect your YouTube channel in Connected Accounts to track video views and reply to patient comments directly from this panel.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -1993,20 +1846,24 @@ export const MetaAdsModule = () => {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="p-5 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-2">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Monthly Uploads</span>
-              <div className="text-3xl font-black text-slate-900">42 Pieces</div>
+              <div className="text-3xl font-black text-slate-900">{posts.length + igPosts.length + ytVideos.length} Pieces</div>
               <p className="text-xs text-slate-500 font-semibold">Across Facebook, Instagram & YouTube</p>
             </div>
 
             <div className="p-5 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-2">
               <span className="text-[10px] font-black uppercase tracking-wider text-purple-600">🎥 Videos & Reels Uploaded</span>
-              <div className="text-3xl font-black text-purple-600">18 Reels / Videos</div>
-              <p className="text-xs text-slate-500 font-semibold">Total Views: 98,400 • Likes: 6,420 • Comments: 412</p>
+              <div className="text-3xl font-black text-purple-600">{ytVideos.length + igPosts.filter(p => p.mediaType === 'reel').length} Reels / Videos</div>
+              <p className="text-xs text-slate-500 font-semibold">
+                {ytVideos.length > 0 || igPosts.length > 0 ? 'Verified uploads tracked' : 'No videos published in current period'}
+              </p>
             </div>
 
             <div className="p-5 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-2">
               <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600">📸 Photos & Carousels</span>
-              <div className="text-3xl font-black text-emerald-600">24 Creatives</div>
-              <p className="text-xs text-slate-500 font-semibold">Total Reach: 46,200 • Likes: 2,890 • Comments: 184</p>
+              <div className="text-3xl font-black text-emerald-600">{posts.length + igPosts.filter(p => p.mediaType === 'image' || p.mediaType === 'carousel').length} Creatives</div>
+              <p className="text-xs text-slate-500 font-semibold">
+                {posts.length > 0 ? 'Live Facebook page updates' : 'No photo posts published in current period'}
+              </p>
             </div>
           </div>
 
@@ -2021,86 +1878,96 @@ export const MetaAdsModule = () => {
                   Track schedule compliance, on-time uploads, and direct verification links.
                 </p>
               </div>
-              <span className="text-xs font-black px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
-                87.5% On-Time Upload Rate
+              <span className="text-xs font-black px-3 py-1 bg-slate-50 text-slate-700 rounded-full border border-slate-200">
+                {DEMO_UPLOAD_AUDIT.length > 0 ? 'Audit Active' : 'No Pending Audits'}
               </span>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500 bg-slate-50/70">
-                    <th className="py-3 px-3">Content Topic & Campaign</th>
-                    <th className="py-3 px-3">Channel</th>
-                    <th className="py-3 px-3">Format</th>
-                    <th className="py-3 px-3">Planned Date</th>
-                    <th className="py-3 px-3">Actual Upload</th>
-                    <th className="py-3 px-3">Compliance Status</th>
-                    <th className="py-3 px-3">Reach & Engagement</th>
-                    <th className="py-3 px-3 text-right">Live Verification</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-semibold text-slate-700">
-                  {DEMO_UPLOAD_AUDIT.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3 px-3 font-bold text-slate-900 max-w-xs">{item.topic}</td>
-                      <td className="py-3 px-3">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
-                          item.channel === 'Instagram'
-                            ? 'bg-pink-50 text-pink-700'
-                            : item.channel === 'YouTube'
-                            ? 'bg-red-50 text-red-700'
-                            : 'bg-blue-50 text-blue-700'
-                        }`}>
-                          {item.channel}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3">{item.mediaType}</td>
-                      <td className="py-3 px-3 text-slate-500">{item.plannedDate}</td>
-                      <td className="py-3 px-3 text-slate-800 font-bold">{item.actualUploadDate}</td>
-                      <td className="py-3 px-3">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit ${
-                          item.status === 'UPLOADED ON SCHEDULE'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : item.status === 'LIVE RUNNING'
-                            ? 'bg-indigo-50 text-[#7065f0] border border-indigo-200'
-                            : item.status === 'DELAYED (1 DAY)'
-                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                            : 'bg-rose-50 text-rose-700 border border-rose-200'
-                        }`}>
-                          {item.status === 'UPLOADED ON SCHEDULE' && <CheckCircle size={10} />}
-                          {item.status === 'DELAYED (1 DAY)' && <Clock size={10} />}
-                          {item.status === 'PENDING DIRECTOR APPROVAL' && <AlertTriangle size={10} />}
-                          <span>{item.status}</span>
-                        </span>
-                      </td>
-                      <td className="py-3 px-3">
-                        {item.reach > 0 ? (
-                          <span>{item.reach.toLocaleString('en-IN')} reach • {item.engagements} int.</span>
-                        ) : (
-                          <span className="text-slate-400 italic">Pending Launch</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3 text-right">
-                        {item.liveUrl !== '#' ? (
-                          <a
-                            href={item.liveUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-[#7065f0] hover:text-white rounded-lg text-[11px] font-bold transition-colors"
-                          >
-                            <span>Verify Post</span>
-                            <ExternalLink size={10} />
-                          </a>
-                        ) : (
-                          <span className="text-slate-400 text-[10px]">Unpublished</span>
-                        )}
-                      </td>
+            {DEMO_UPLOAD_AUDIT.length === 0 ? (
+              <div className="p-10 text-center text-slate-500">
+                <Calendar size={32} className="mx-auto text-slate-300 mb-2" />
+                <p className="text-xs font-bold text-slate-700">No Scheduled or Published Upload Audits Found</p>
+                <p className="text-[11px] text-slate-400 mt-0.5 max-w-md mx-auto">
+                  Posts scheduled in Content Calendar will automatically appear here with compliance tracking and live verification links.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500 bg-slate-50/70">
+                      <th className="py-3 px-3">Content Topic & Campaign</th>
+                      <th className="py-3 px-3">Channel</th>
+                      <th className="py-3 px-3">Format</th>
+                      <th className="py-3 px-3">Planned Date</th>
+                      <th className="py-3 px-3">Actual Upload</th>
+                      <th className="py-3 px-3">Compliance Status</th>
+                      <th className="py-3 px-3">Reach & Engagement</th>
+                      <th className="py-3 px-3 text-right">Live Verification</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-semibold text-slate-700">
+                    {DEMO_UPLOAD_AUDIT.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
+                        <td className="py-3 px-3 font-bold text-slate-900 max-w-xs">{item.topic}</td>
+                        <td className="py-3 px-3">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
+                            item.channel === 'Instagram'
+                              ? 'bg-pink-50 text-pink-700'
+                              : item.channel === 'YouTube'
+                              ? 'bg-red-50 text-red-700'
+                              : 'bg-blue-50 text-blue-700'
+                          }`}>
+                            {item.channel}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">{item.mediaType}</td>
+                        <td className="py-3 px-3 text-slate-500">{item.plannedDate}</td>
+                        <td className="py-3 px-3 text-slate-800 font-bold">{item.actualUploadDate}</td>
+                        <td className="py-3 px-3">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase flex items-center gap-1 w-fit ${
+                            item.status === 'UPLOADED ON SCHEDULE'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : item.status === 'LIVE RUNNING'
+                              ? 'bg-indigo-50 text-[#7065f0] border border-indigo-200'
+                              : item.status === 'DELAYED (1 DAY)'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}>
+                            {item.status === 'UPLOADED ON SCHEDULE' && <CheckCircle size={10} />}
+                            {item.status === 'DELAYED (1 DAY)' && <Clock size={10} />}
+                            {item.status === 'PENDING DIRECTOR APPROVAL' && <AlertTriangle size={10} />}
+                            <span>{item.status}</span>
+                          </span>
+                        </td>
+                        <td className="py-3 px-3">
+                          {item.reach > 0 ? (
+                            <span>{item.reach.toLocaleString('en-IN')} reach • {item.engagements} int.</span>
+                          ) : (
+                            <span className="text-slate-400 italic">Pending Launch</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          {item.liveUrl !== '#' ? (
+                            <a
+                              href={item.liveUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-[#7065f0] hover:text-white rounded-lg text-[11px] font-bold transition-colors"
+                            >
+                              <span>Verify Post</span>
+                              <ExternalLink size={10} />
+                            </a>
+                          ) : (
+                            <span className="text-slate-400 text-[10px]">Unpublished</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2136,35 +2003,53 @@ export const MetaAdsModule = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {[...DEMO_META_ACCOUNTS, ...customAccounts].map((acc) => (
-              <div
-                key={acc.id}
-                className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3"
+          {customAccounts.length === 0 ? (
+            <div className="p-12 text-center text-slate-500 bg-slate-50/50 rounded-2xl border border-slate-200">
+              <SlidersHorizontal size={36} className="mx-auto text-slate-300 mb-3" />
+              <p className="text-sm font-bold text-slate-700">No Unit Ad Accounts Connected</p>
+              <p className="text-xs text-slate-400 mt-1 max-w-md mx-auto">
+                Connect your Meta Ad Accounts to track genuine spend, active campaigns, and WhatsApp leads per hospital unit.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsAddAccountModalOpen(true)}
+                className="mt-4 px-4 py-2 bg-[#7065f0] text-white rounded-xl text-xs font-bold shadow-xs hover:bg-[#5e52e4] transition-all cursor-pointer inline-flex items-center gap-1.5"
               >
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-slate-900">{acc.accountName}</span>
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Connected
-                    </span>
+                <Plus size={14} />
+                <span>Add Meta Ad Account</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {customAccounts.map((acc) => (
+                <div
+                  key={acc.id}
+                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-900">{acc.accountName}</span>
+                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Connected
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-600 font-semibold">{acc.pageName}</div>
                   </div>
-                  <div className="text-xs text-slate-600 font-semibold">{acc.pageName}</div>
-                </div>
 
-                <div className="text-[11px] font-mono text-slate-500 space-y-0.5 bg-white p-2.5 rounded-lg border border-slate-200">
-                  <div>
-                    <span className="text-slate-400 font-sans">Ad Account ID:</span>{' '}
-                    <span className="font-bold text-slate-800">{acc.adAccountId}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 font-sans">Page ID:</span>{' '}
-                    <span className="font-bold text-slate-800">{acc.facebookPageId}</span>
+                  <div className="text-[11px] font-mono text-slate-500 space-y-0.5 bg-white p-2.5 rounded-lg border border-slate-200">
+                    <div>
+                      <span className="text-slate-400 font-sans">Ad Account ID:</span>{' '}
+                      <span className="font-bold text-slate-800">{acc.adAccountId}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 font-sans">Page ID:</span>{' '}
+                      <span className="font-bold text-slate-800">{acc.facebookPageId}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -2272,41 +2157,41 @@ export const MetaAdsModule = () => {
             <div className="p-3 bg-blue-50/80 rounded-2xl border border-blue-100 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                  NM
+                  f
                 </div>
                 <div>
                   <div className="text-xs font-black text-blue-950 flex items-center gap-1.5">
-                    <span>Naman Mishra</span>
-                    <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
-                      {isFbLoggedIn ? 'Operator Authenticated' : 'Disconnected'}
+                    <span>{localStorage.getItem('sbh_meta_user_name') || 'Meta Connected Operator'}</span>
+                    <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                      isFbLoggedIn ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {isFbLoggedIn ? 'Authenticated' : 'Login Required'}
                     </span>
                   </div>
-                  <div className="text-[10px] text-blue-800 font-medium">
-                    Meta User ID: 1815153706421269 • Token Verified
+                  <div className="text-[10px] text-blue-800 font-medium font-mono">
+                    User ID: {localStorage.getItem('sbh_meta_user_id') || 'OAuth Session'}
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFbLoggedIn(true);
-                  setAutoReplyToast('🔄 Meta OAuth session refreshed with latest campaign permissions!');
-                  setTimeout(() => setAutoReplyToast(null), 3000);
-                }}
-                className="px-2.5 py-1 text-[11px] font-bold text-blue-700 bg-white hover:bg-blue-100/50 rounded-lg border border-blue-200 transition-colors shadow-2xs cursor-pointer"
-              >
-                Refresh Session
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleMetaLoginOAuth}
+                  className="px-2.5 py-1 text-[11px] font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-2xs cursor-pointer flex items-center gap-1"
+                >
+                  <span>Log in with Facebook</span>
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleCreateAdAccount} className="space-y-4">
               {/* Step 1: Select Discovered Ad Account */}
               <div>
                 <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
-                  1. Select Discovered Meta Ad Account
+                  1. Select Meta Ad Account & Assets
                 </label>
                 <div className="space-y-2">
-                  {DISCOVERED_AD_ACCOUNTS.map((acc) => {
+                  {discoveredAdAccounts.map((acc) => {
                     const isSelected = selectedAdAccountChoice === acc.id;
                     return (
                       <div
@@ -2339,9 +2224,6 @@ export const MetaAdsModule = () => {
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-xs font-black text-indigo-700 block">
-                            {acc.spend}
-                          </span>
                           <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
                             {acc.status}
                           </span>
@@ -2352,25 +2234,67 @@ export const MetaAdsModule = () => {
                 </div>
               </div>
 
-              {/* Step 2: Assign to Hospital Unit */}
+              {/* Direct Token Input or OAuth Token */}
               <div>
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1.5">
-                  2. Assign to Hospital Unit
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1">
+                  Meta System User / Page Access Token
                 </label>
-                <select
-                  value={newAccountBusinessId}
-                  onChange={(e) => setNewAccountBusinessId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] cursor-pointer"
-                >
-                  {businesses.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      🏥 {b.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-slate-500 mt-1">
-                  Active campaigns, spend metrics, and WhatsApp leads will be tracked inside this unit.
+                <input
+                  type="password"
+                  placeholder="EAABwz..."
+                  value={metaAccessToken}
+                  onChange={(e) => setMetaAccessToken(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
+                <p className="text-[10px] text-slate-500 font-semibold mt-1">
+                  Paste your permanent System User Token generated from Meta Business Manager ➔ System Users with `ads_read` and `pages_read_engagement` scope, or use the "Log in with Facebook" button above.
                 </p>
+              </div>
+
+              {/* Step 2: Assign to Hospital Unit & Configure IDs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1">
+                    2. Assign to Hospital Unit
+                  </label>
+                  <select
+                    value={newAccountBusinessId}
+                    onChange={(e) => setNewAccountBusinessId(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] cursor-pointer"
+                  >
+                    {businesses.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        🏥 {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1">
+                    Ad Account ID
+                  </label>
+                  <input
+                    type="text"
+                    value={newAdAccountId}
+                    onChange={(e) => setNewAdAccountId(e.target.value)}
+                    placeholder="act_1457917466299916"
+                    className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1">
+                  Facebook Page ID (For Posts, Comments & Leads)
+                </label>
+                <input
+                  type="text"
+                  value={newFbPageId}
+                  onChange={(e) => setNewFbPageId(e.target.value)}
+                  placeholder="368285673301793"
+                  className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                />
               </div>
 
               {/* Step 3: Permissions (Choose What You Allow) */}
