@@ -510,6 +510,49 @@ export function getActiveDeskOrgMeta(isSuperAdmin?: boolean): ActiveDeskOrgMeta 
   }
 }
 
+export interface OrgGmbState {
+  gmbLocations: any[];
+  googleAccessToken: string | null;
+  gmbAutoPilot: boolean;
+}
+
+/**
+ * Reads a company's GMB profiles & Google OAuth token strictly from Supabase `organizations.settings`.
+ */
+export async function getOrgGmbStateFromSupabase(orgId: string): Promise<OrgGmbState> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
+  if (!isUuid) {
+    return { gmbLocations: [], googleAccessToken: null, gmbAutoPilot: true };
+  }
+  try {
+    const { data } = await supabase
+      .from('organizations')
+      .select('settings')
+      .eq('id', orgId)
+      .maybeSingle();
+    const s = (data?.settings && typeof data.settings === 'object' ? data.settings : {}) as Record<string, any>;
+    return {
+      gmbLocations: Array.isArray(s.gmbLocations) ? s.gmbLocations : [],
+      googleAccessToken: typeof s.googleAccessToken === 'string' ? s.googleAccessToken : null,
+      gmbAutoPilot: s.gmbAutoPilot === undefined ? true : Boolean(s.gmbAutoPilot),
+    };
+  } catch {
+    return { gmbLocations: [], googleAccessToken: null, gmbAutoPilot: true };
+  }
+}
+
+/**
+ * Persists a company's GMB profiles & Google OAuth token strictly to Supabase `organizations.settings`.
+ */
+export async function saveOrgGmbStateToSupabase(
+  orgId: string,
+  patch: { gmbLocations?: any[]; googleAccessToken?: string | null; gmbAutoPilot?: boolean }
+): Promise<void> {
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
+  if (!isUuid) return;
+  await syncOrgSettingsToSupabase(orgId, patch);
+}
+
 /**
  * Computes live SaaS metrics for Naman Mishra's Super Admin Overview
  */

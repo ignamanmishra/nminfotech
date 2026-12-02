@@ -17,6 +17,21 @@ export interface DiscoveredFacebookPage {
   };
 }
 
+export interface DiscoveredMetaAdAccount {
+  id: string;
+  accountId: string;
+  name: string;
+  currency: string;
+  accountStatus: number;
+  businessName?: string;
+}
+
+export interface MetaAdAccountsResult {
+  success: boolean;
+  adAccounts: DiscoveredMetaAdAccount[];
+  error?: string;
+}
+
 export interface FacebookOAuthSessionResult {
   success: boolean;
   user?: {
@@ -167,6 +182,80 @@ export async function fetchFacebookUserAndPages(
       success: false,
       pages: [],
       error: msg,
+    };
+  }
+}
+
+/**
+ * Fetches all Meta Ad Accounts accessible to the authenticated user (/me/adaccounts + /me/businesses fallback)
+ */
+export async function fetchMetaAdAccounts(accessToken: string): Promise<MetaAdAccountsResult> {
+  try {
+    const map = new Map<string, DiscoveredMetaAdAccount>();
+
+    const addAccount = (a: any, fallbackBizName?: string) => {
+      if (!a?.id && !a?.account_id) return;
+      const cleanId = String(a.id || '').startsWith('act_')
+        ? String(a.id)
+        : `act_${a.account_id || a.id}`;
+      const rawAccountId = String(a.account_id || cleanId.replace(/^act_/, ''));
+      if (!map.has(cleanId)) {
+        map.set(cleanId, {
+          id: cleanId,
+          accountId: rawAccountId,
+          name: a.name || `Ad Account ${rawAccountId}`,
+          currency: a.currency || 'INR',
+          accountStatus: Number(a.account_status ?? 1),
+          businessName: a.business_name || fallbackBizName,
+        });
+      }
+    };
+
+    const adsRes = await fetch(
+      `https://graph.facebook.com/v21.0/me/adaccounts?fields=id,name,account_id,currency,account_status,business_name&limit=100&access_token=${encodeURIComponent(
+        accessToken
+      )}`
+    );
+    const adsJson = await adsRes.json();
+    if (adsJson?.error) {
+      return {
+        success: false,
+        adAccounts: [],
+        error: adsJson.error.message || 'Meta Graph API rejected /me/adaccounts',
+      };
+    }
+
+    for (const a of adsJson?.data || []) {
+      addAccount(a);
+    }
+
+    // Optional fallback: check Business Portfolios if user has business_management access
+    try {
+      const bizRes = await fetch(
+        `https://graph.facebook.com/v21.0/me/businesses?fields=id,name,owned_ad_accounts{id,name,account_id,currency,account_status},client_ad_accounts{id,name,account_id,currency,account_status}&limit=50&access_token=${encodeURIComponent(
+          accessToken
+        )}`
+      );
+      const bizJson = await bizRes.json();
+      if (Array.isArray(bizJson?.data)) {
+        for (const biz of bizJson.data) {
+          for (const a of biz.owned_ad_accounts?.data || []) addAccount(a, biz.name);
+          for (const a of biz.client_ad_accounts?.data || []) addAccount(a, biz.name);
+        }
+      }
+    } catch {
+      // Ignore if business_management scope is not granted
+    }
+
+    return {
+      success: true,
+      adAccounts: Array.from(map.values()),
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      adAccounts: [],
+      error: err instanceof Error ? err.message : 'Failed to fetch Meta Ad Accounts',
     };
   }
 }

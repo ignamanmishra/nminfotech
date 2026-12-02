@@ -138,28 +138,54 @@ export async function fetchGmbReviews(
   error?: string;
 }> {
   try {
-    const res = await fetch(
-      `https://mybusiness.googleapis.com/v4/${fullLocationName}/reviews?pageSize=50&orderBy=updateTime%20desc`,
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    const data = await res.json();
-    if (!res.ok) {
-      return { reviews: [], error: data?.error?.message || `HTTP ${res.status}` };
-    }
-    const items = (data.reviews || []).map((r: any) => ({
-      reviewId: r.reviewId || r.name,
-      name: r.name,
-      reviewerName: r.reviewer?.displayName || 'Google User',
-      starRating: STAR_RATING_MAP[r.starRating] || 5,
-      comment: r.comment || '(No written comment)',
-      createTime: r.updateTime || r.createTime || new Date().toISOString(),
-      replyComment: r.reviewReply?.comment,
-      replyUpdateTime: r.reviewReply?.updateTime,
-    }));
+    const allItems: RealGmbReview[] = [];
+    let pageToken: string | undefined = undefined;
+    let averageRating: number | undefined;
+    let totalReviewCount: number | undefined;
+    let pageCount = 0;
+
+    do {
+      const url = new URL(`https://mybusiness.googleapis.com/v4/${fullLocationName}/reviews`);
+      url.searchParams.set('pageSize', '50');
+      url.searchParams.set('orderBy', 'updateTime desc');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+
+      const res = await fetch(url.toString(), {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (allItems.length > 0) break;
+        return { reviews: [], error: data?.error?.message || `HTTP ${res.status}` };
+      }
+
+      if (averageRating === undefined && data.averageRating !== undefined) {
+        averageRating = data.averageRating;
+      }
+      if (totalReviewCount === undefined && data.totalReviewCount !== undefined) {
+        totalReviewCount = data.totalReviewCount;
+      }
+
+      const items: RealGmbReview[] = (data.reviews || []).map((r: any) => ({
+        reviewId: r.reviewId || r.name,
+        name: r.name,
+        reviewerName: r.reviewer?.displayName || 'Google User',
+        starRating: STAR_RATING_MAP[r.starRating] || 5,
+        comment: r.comment || '(No written comment)',
+        createTime: r.createTime || r.updateTime || new Date().toISOString(),
+        replyComment: r.reviewReply?.comment,
+        replyUpdateTime: r.reviewReply?.updateTime,
+      }));
+      allItems.push(...items);
+
+      pageToken = data.nextPageToken;
+      pageCount++;
+    } while (pageToken && pageCount < 20);
+
     return {
-      reviews: items,
-      averageRating: data.averageRating,
-      totalReviewCount: data.totalReviewCount,
+      reviews: allItems,
+      averageRating,
+      totalReviewCount: totalReviewCount ?? allItems.length,
     };
   } catch (err: any) {
     return { reviews: [], error: err?.message || 'Network error fetching GMB reviews' };
@@ -268,24 +294,26 @@ export async function launchGoogleLogin(
           }
 
           try {
-            // Fetch YouTube Channels and Google Business Profile Locations in parallel
-            const [ytResponse, gmbProfiles] = await Promise.all([
+            // Fetch YouTube Channels (owned + managedByMe) and Google Business Profile Locations in parallel
+            const [ytResponse, ytManagedResponse, gmbProfiles] = await Promise.all([
               fetch(
                 'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true',
+                { headers: { Authorization: `Bearer ${token}` } }
+              ).catch(() => null),
+              fetch(
+                'https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&managedByMe=true',
                 { headers: { Authorization: `Bearer ${token}` } }
               ).catch(() => null),
               fetchGmbLocations(token),
             ]);
 
-            let youtubeChannels: YouTubeDiscoveredChannel[] = [];
+            const channelMap = new Map<string, YouTubeDiscoveredChannel>();
             let youtubeError: string | undefined;
 
-            if (ytResponse) {
-              const ytData = await ytResponse.json().catch(() => ({}));
-              if (!ytResponse.ok) {
-                youtubeError = ytData?.error?.message || `YouTube API HTTP ${ytResponse.status}`;
-              } else {
-                youtubeChannels = (ytData.items || []).map((item: any) => ({
+            const parseYtItems = (items: any[]) => {
+              for (const item of items) {
+                if (!item?.id || channelMap.has(item.id)) continue;
+                channelMap.set(item.id, {
                   id: item.id,
                   title: item.snippet?.title || 'YouTube Channel',
                   customUrl: item.snippet?.customUrl || '',
@@ -293,9 +321,25 @@ export async function launchGoogleLogin(
                   subscriberCount: item.statistics?.subscriberCount || '0',
                   videoCount: item.statistics?.videoCount || '0',
                   viewCount: item.statistics?.viewCount || '0',
-                }));
+                });
+              }
+            };
+
+            if (ytResponse) {
+              const ytData = await ytResponse.json().catch(() => ({}));
+              if (!ytResponse.ok) {
+                youtubeError = ytData?.error?.message || `YouTube API HTTP ${ytResponse.status}`;
+              } else {
+                parseYtItems(ytData.items || []);
               }
             }
+
+            if (ytManagedResponse && ytManagedResponse.ok) {
+              const ytManagedData = await ytManagedResponse.json().catch(() => ({}));
+              parseYtItems(ytManagedData.items || []);
+            }
+
+            const youtubeChannels = Array.from(channelMap.values());
 
             resolve({
               success: true,
@@ -315,12 +359,78 @@ export async function launchGoogleLogin(
         },
       });
 
-      tokenClient.requestAccessToken();
+      (tokenClient as any).requestAccessToken({ prompt: 'select_account' });
     } catch (err: any) {
       resolve({
         success: false,
         error: err?.message || 'Error triggering Google login popup.',
       });
+    }
+  });
+}
+
+/**
+ * Verifies a company's Gmail sender email via Google OAuth (`gmail.send` + `userinfo.email`)
+ * so automated escalation & inactivity alerts can be sent directly from their verified email.
+ */
+export async function requestGmailSenderVerification(
+  clientId?: string,
+  organizationId?: string
+): Promise<{ success: boolean; email?: string; accessToken?: string; error?: string }> {
+  const googleClientId =
+    clientId ||
+    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+    localStorage.getItem('sbh_google_client_id') ||
+    '';
+
+  if (!googleClientId || googleClientId.includes('your_google_client_id')) {
+    return { success: false, error: 'Google OAuth Client ID is not configured.' };
+  }
+
+  await loadGoogleSdk();
+
+  return new Promise((resolve) => {
+    if (!window.google?.accounts?.oauth2) {
+      resolve({ success: false, error: 'Google Sign-in SDK not available.' });
+      return;
+    }
+
+    try {
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: 'https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email',
+        callback: async (tokenResponse) => {
+          if (tokenResponse.error || !tokenResponse.access_token) {
+            resolve({
+              success: false,
+              error: tokenResponse.error || 'Gmail authorization was cancelled.',
+            });
+            return;
+          }
+
+          const token = tokenResponse.access_token;
+          try {
+            const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            const info = await infoRes.json().catch(() => ({}));
+            const email = info?.email || '';
+            if (organizationId && email) {
+              localStorage.setItem(`nm_gmail_sender_token_${organizationId}`, token);
+              localStorage.setItem(`nm_gmail_sender_email_${organizationId}`, email);
+            }
+            resolve({ success: true, email, accessToken: token });
+          } catch (err: any) {
+            resolve({
+              success: false,
+              error: err?.message || 'Failed to read verified Google email.',
+            });
+          }
+        },
+      });
+      (tokenClient as any).requestAccessToken({ prompt: 'select_account' });
+    } catch (err: any) {
+      resolve({ success: false, error: err?.message || 'Gmail verification popup failed.' });
     }
   });
 }

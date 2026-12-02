@@ -1,12 +1,23 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import { useBusiness } from '@/hooks/useBusiness';
 import { useAuth } from '@/hooks/useAuth';
 import {
-  fetchGmbLocations,
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Cell,
+} from 'recharts';
+import {
   fetchGmbReviews,
   replyToGmbReview,
   launchGoogleLogin,
@@ -29,8 +40,13 @@ import {
   BarChart2,
   RefreshCw,
   MapPin,
-  Trash2,
+  Settings,
+  ExternalLink,
 } from 'lucide-react';
+import {
+  dispatchEscalationAlert,
+  getCompanyEscalationConfig,
+} from '@/services/integrations/escalationService';
 import {
   fetchReviews,
   createReview,
@@ -41,10 +57,13 @@ import {
   analyzeReviewAndGenerateReply,
   AIReviewAnalysis,
 } from '@/services/ai/googleReviewsAI';
+import { getOrgGmbStateFromSupabase } from '@/services/saas/superAdminService';
 
 export const GoogleReviews: React.FC = () => {
+  const navigate = useNavigate();
   const { selectedBusinessId, businesses } = useBusiness();
   const { user } = useAuth();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const effectiveOrgId =
     (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
     user?.organizationId ||
@@ -62,7 +81,10 @@ export const GoogleReviews: React.FC = () => {
   >([]);
   const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId || 'all');
   const [filterRating, setFilterRating] = useState('all');
-  const [timeFilter, setTimeFilter] = useState<'all' | 'this_month' | 'last_month' | 'last_7_days'>('all');
+  const [timeFilter, setTimeFilter] = useState<
+    'overall' | 'today' | 'yesterday' | 'week' | 'month' | 'last_month' | 'year' | 'year_to_year'
+  >('overall');
+  const [aiDrafts, setAiDrafts] = useState<Record<string, string>>({});
   const [departmentEmailDispatched, setDepartmentEmailDispatched] = useState<Record<string, { sentAt: string; email: string }>>({});
 
   useEffect(() => {
@@ -89,6 +111,109 @@ export const GoogleReviews: React.FC = () => {
   }, [aiAutoPilot, effectiveOrgId]);
 
   // Add Review Modal
+  const monthlyTrend = useMemo(() => {
+    const now = new Date();
+    const unitProfileIds = new Set(
+      connectedProfiles
+        .filter((p) => unitFilter === 'all' || p.assignedBusinessId === unitFilter || p.id === unitFilter)
+        .map((p) => p.id)
+    );
+    const scoped = reviews.filter((r) => {
+      if (unitFilter === 'all') return true;
+      return r.businessId === unitFilter || unitProfileIds.has(r.businessId);
+    });
+
+    type Bucket = { key: string; label: string; count: number; replied: number; pending: number };
+    const buckets: Bucket[] = [];
+
+    if (timeFilter === 'today' || timeFilter === 'yesterday' || timeFilter === 'week') {
+      const daysCount = timeFilter === 'week' ? 7 : 2;
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const label =
+          i === 0 ? 'Today' : i === 1 ? 'Yesterday' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+        buckets.push({ key, label, count: 0, replied: 0, pending: 0 });
+      }
+      scoped.forEach((r) => {
+        const d = new Date(r.date);
+        if (Number.isNaN(d.getTime())) return;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const b = buckets.find((x) => x.key === key);
+        if (b) {
+          b.count += 1;
+          if (r.status === 'published' || Boolean(r.replyText)) b.replied += 1;
+          else b.pending += 1;
+        }
+      });
+    } else if (timeFilter === 'month' || timeFilter === 'last_month') {
+      const refMonth =
+        timeFilter === 'last_month'
+          ? new Date(now.getFullYear(), now.getMonth() - 1, 1)
+          : new Date(now.getFullYear(), now.getMonth(), 1);
+      const daysInMonth = new Date(refMonth.getFullYear(), refMonth.getMonth() + 1, 0).getDate();
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = `${refMonth.getFullYear()}-${String(refMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        buckets.push({ key, label: `${day}`, count: 0, replied: 0, pending: 0 });
+      }
+      scoped.forEach((r) => {
+        const d = new Date(r.date);
+        if (Number.isNaN(d.getTime())) return;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const b = buckets.find((x) => x.key === key);
+        if (b) {
+          b.count += 1;
+          if (r.status === 'published' || Boolean(r.replyText)) b.replied += 1;
+          else b.pending += 1;
+        }
+      });
+    } else if (timeFilter === 'year_to_year') {
+      const yearsSet = new Set<number>([now.getFullYear() - 1, now.getFullYear()]);
+      scoped.forEach((r) => {
+        const d = new Date(r.date);
+        if (!Number.isNaN(d.getTime())) yearsSet.add(d.getFullYear());
+      });
+      Array.from(yearsSet)
+        .sort((a, b) => a - b)
+        .forEach((yr) => {
+          buckets.push({ key: String(yr), label: String(yr), count: 0, replied: 0, pending: 0 });
+        });
+      scoped.forEach((r) => {
+        const d = new Date(r.date);
+        if (Number.isNaN(d.getTime())) return;
+        const b = buckets.find((x) => x.key === String(d.getFullYear()));
+        if (b) {
+          b.count += 1;
+          if (r.status === 'published' || Boolean(r.replyText)) b.replied += 1;
+          else b.pending += 1;
+        }
+      });
+    } else {
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+        buckets.push({ key, label, count: 0, replied: 0, pending: 0 });
+      }
+      scoped.forEach((r) => {
+        const d = new Date(r.date);
+        if (Number.isNaN(d.getTime())) return;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const b = buckets.find((x) => x.key === key);
+        if (b) {
+          b.count += 1;
+          if (r.status === 'published' || Boolean(r.replyText)) b.replied += 1;
+          else b.pending += 1;
+        }
+      });
+    }
+
+    return buckets.map((b, idx) => ({
+      ...b,
+      isUp: idx === 0 ? true : b.count >= buckets[idx - 1].count,
+    }));
+  }, [reviews, unitFilter, timeFilter, connectedProfiles]);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reviewerName, setReviewerName] = useState('');
   const [businessId, setBusinessId] = useState('');
@@ -103,72 +228,70 @@ export const GoogleReviews: React.FC = () => {
   const [submittingReply, setSubmittingReply] = useState(false);
   const [escalatedAlertSent, setEscalatedAlertSent] = useState<Record<string, boolean>>({});
 
-  const handleDispatchDepartmentEmail = (rev: GoogleReviewRecord) => {
+  const handleDispatchDepartmentEmail = async (rev: GoogleReviewRecord) => {
     const timestamp = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    const recipientEmail = user?.email || 'admin@company.com';
+    const res = await dispatchEscalationAlert({
+      organizationId: effectiveOrgId,
+      type: 'low_star_review',
+      platform: 'gmb',
+      subject: `[URGENT ${rev.rating}★ GMB Review] ${rev.reviewerName} — ${rev.businessName}`,
+      bodyText:
+        `GMB Review Escalation Alert\n\n` +
+        `Business Unit / Location: ${rev.businessName}\n` +
+        `Reviewer Name: ${rev.reviewerName}\n` +
+        `Star Rating: ${rev.rating}★\n` +
+        `Review Comment: "${rev.text || '(No written comment)'}"\n` +
+        `Date: ${rev.date}\n\n` +
+        `Please contact the customer immediately for resolution.`,
+      title: `${rev.rating}★ Review from ${rev.reviewerName}`,
+      details: rev.text || '(No written comment)',
+      fallbackEmail: user?.email || 'admin@company.com',
+    });
+
+    const recipientSummary = res.recipients.join(', ') || user?.email || 'admin@company.com';
     setDepartmentEmailDispatched((prev) => ({
       ...prev,
-      [rev.id]: { sentAt: timestamp, email: recipientEmail },
+      [rev.id]: { sentAt: timestamp, email: recipientSummary },
     }));
-    alert(
-      `🚨 ESCALATION EMAIL DISPATCHED!\n\n` +
-      `Recipients: ${recipientEmail}\n` +
-      `Business Unit: ${rev.businessName}\n` +
-      `Reviewer Name: ${rev.reviewerName} (${rev.rating}★)\n` +
-      `Feedback Text: "${rev.text}"\n` +
-      `Time: ${timestamp}\n\n` +
-      `Status: Escalation alert logged for resolution.`
+    setEscalatedAlertSent((prev) => ({ ...prev, [rev.id]: true }));
+    setAutoReplyToast(
+      res.sentViaGmail
+        ? `Escalation email sent via verified Gmail to: ${recipientSummary}`
+        : `Escalation logged for ${recipientSummary}. (Connect Gmail Sender in Settings for automatic email delivery)`
     );
+    setTimeout(() => setAutoReplyToast(null), 5000);
   };
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setGmbSyncError(null);
     const orgId = effectiveOrgId;
-    const locKey = `nm_gmb_locations_${orgId}`;
-    const revKey = `nm_gmb_reviews_${orgId}`;
-    const token = getOrgGoogleToken(orgId);
+    // Purge any stale localStorage GMB caches so only Supabase-saved company profiles load
+    try {
+      localStorage.removeItem(`nm_gmb_locations_${orgId}`);
+      localStorage.removeItem(`nm_gmb_reviews_${orgId}`);
+    } catch {
+      // ignore
+    }
 
-    const liveGmbRecords: GoogleReviewRecord[] = [];
-    const extMap: Record<string, string> = {};
-    let savedProfiles: Array<{
+    const sbGmb = await getOrgGmbStateFromSupabase(orgId);
+    const savedProfiles: Array<{
       id: string;
       externalLocationId: string;
       locationName: string;
       address?: string;
       assignedBusinessId?: string;
-    }> = [];
-    try {
-      const savedLocs = localStorage.getItem(locKey);
-      if (savedLocs) {
-        const parsed = JSON.parse(savedLocs);
-        if (Array.isArray(parsed)) savedProfiles = parsed;
-      }
-    } catch {
-      // ignore
-    }
+      isLinked?: boolean;
+    }> = (sbGmb.gmbLocations || []).filter((l: any) => l.isLinked !== false);
+    const token = sbGmb.googleAccessToken || getOrgGoogleToken(orgId);
 
-    if (token) {
+    const liveGmbRecords: GoogleReviewRecord[] = [];
+    const extMap: Record<string, string> = {};
+
+    if (token && savedProfiles.length > 0) {
       setIsSyncingGmb(true);
       try {
-        let apiLocs = savedProfiles.filter((l) => l.externalLocationId?.startsWith('accounts/'));
-        if (apiLocs.length === 0) {
-          const fetched = await fetchGmbLocations(token);
-          apiLocs = fetched.map((p) => ({
-            id: `loc-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`,
-            externalLocationId: p.fullResourceName,
-            locationName: p.name,
-            address: p.address,
-          }));
-          if (apiLocs.length > 0) {
-            savedProfiles = apiLocs;
-            try {
-              localStorage.setItem(locKey, JSON.stringify(apiLocs));
-            } catch {
-              // ignore
-            }
-          }
-        }
+        const apiLocs = savedProfiles.filter((l) => l.externalLocationId?.startsWith('accounts/'));
 
         const errors: string[] = [];
         for (const loc of apiLocs) {
@@ -205,37 +328,6 @@ export const GoogleReviews: React.FC = () => {
       } finally {
         setIsSyncingGmb(false);
       }
-    } else {
-      // Fallback to cached GMB reviews synced from GMB Accounts page
-      try {
-        const cached = localStorage.getItem(revKey);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed)) {
-            for (const r of parsed) {
-              if (r.externalReviewId) extMap[r.id] = r.externalReviewId;
-              liveGmbRecords.push({
-                id: r.id,
-                businessId: r.locationId,
-                businessName: r.locationName || 'Google Business Profile',
-                reviewerName: r.reviewerName,
-                rating: r.starRating,
-                text: r.comment,
-                date: new Date(r.reviewDate).toLocaleDateString('en-IN', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                }),
-                sentiment: r.starRating >= 4 ? 'positive' : r.starRating === 3 ? 'neutral' : 'negative',
-                status: r.replyStatus === 'PUBLISHED' ? 'published' : 'unanswered',
-                replyText: r.replyText,
-              });
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
     }
 
     setConnectedProfiles(savedProfiles);
@@ -246,19 +338,6 @@ export const GoogleReviews: React.FC = () => {
     setReviews(merged);
     setLoading(false);
   }, [unitFilter, effectiveOrgId]);
-
-  const handleAssignProfileUnit = (profileId: string, assignedUnitId: string) => {
-    const locKey = `nm_gmb_locations_${effectiveOrgId}`;
-    const updated = connectedProfiles.map((p) =>
-      p.id === profileId ? { ...p, assignedBusinessId: assignedUnitId } : p
-    );
-    setConnectedProfiles(updated);
-    try {
-      localStorage.setItem(locKey, JSON.stringify(updated));
-    } catch {
-      // ignore
-    }
-  };
 
   const handleRunAiAutoReply = useCallback(
     async (targetReviews?: GoogleReviewRecord[]) => {
@@ -271,11 +350,11 @@ export const GoogleReviews: React.FC = () => {
       }
 
       setIsRunningAutoReply(true);
-      const token = getOrgGoogleToken(effectiveOrgId);
-      let repliedCount = 0;
+      let draftedCount = 0;
       let escalatedCount = 0;
-      const updates: Record<string, string> = {};
+      const generatedDrafts: Record<string, string> = {};
       const newEscalations: Record<string, boolean> = {};
+      const escConfig = await getCompanyEscalationConfig(effectiveOrgId);
 
       for (const rev of pending) {
         const analysis = analyzeReviewAndGenerateReply({
@@ -285,80 +364,46 @@ export const GoogleReviews: React.FC = () => {
           businessName: rev.businessName,
         });
 
-        const extName = gmbExternalNames[rev.id];
-        let published = false;
-        if (extName && extName.startsWith('accounts/') && token) {
-          const res = await replyToGmbReview(extName, analysis.suggestedReply, token);
-          published = Boolean(res.success);
-        } else {
-          published = await submitReviewReply(rev.id, analysis.suggestedReply);
-          if (!published) {
-            // Local GMB cache fallback
-            published = true;
-          }
-        }
+        generatedDrafts[rev.id] = analysis.suggestedReply;
+        draftedCount++;
 
-        if (published) {
-          updates[rev.id] = analysis.suggestedReply;
-          repliedCount++;
-          if (analysis.isEscalationRequired) {
-            newEscalations[rev.id] = true;
-            escalatedCount++;
+        if (rev.rating <= 2) {
+          newEscalations[rev.id] = true;
+          escalatedCount++;
+          if (escConfig.escalateLowStarGmb && escConfig.recipientEmails.length > 0) {
+            await dispatchEscalationAlert({
+              organizationId: effectiveOrgId,
+              type: 'low_star_review',
+              platform: 'gmb',
+              subject: `[${rev.rating}★ Escalation] ${rev.reviewerName} — ${rev.businessName}`,
+              bodyText:
+                `Immediate 1★/2★ GMB Review Escalation\n\n` +
+                `Location: ${rev.businessName}\n` +
+                `Reviewer: ${rev.reviewerName} (${rev.rating}★)\n` +
+                `Review: "${rev.text || '(No written comment)'}"\n` +
+                `AI Suggested Draft (Pending Your Send): "${analysis.suggestedReply}"\n`,
+              title: `${rev.rating}★ Review from ${rev.reviewerName}`,
+              details: rev.text || '(No written comment)',
+              fallbackEmail: user?.email,
+            });
           }
         }
       }
 
-      if (repliedCount > 0) {
-        setReviews((prev) =>
-          prev.map((r) =>
-            updates[r.id] ? { ...r, status: 'published', replyText: updates[r.id] } : r
-          )
-        );
-        if (Object.keys(newEscalations).length > 0) {
-          setEscalatedAlertSent((prev) => ({ ...prev, ...newEscalations }));
-        }
-        setAutoReplyToast(
-          `AI Agent replied to ${repliedCount} review(s)${
-            escalatedCount > 0 ? ` • ${escalatedCount} negative complaint(s) escalated` : ''
-          }.`
-        );
-        setTimeout(() => setAutoReplyToast(null), 5000);
+      setAiDrafts((prev) => ({ ...prev, ...generatedDrafts }));
+      if (Object.keys(newEscalations).length > 0) {
+        setEscalatedAlertSent((prev) => ({ ...prev, ...newEscalations }));
       }
+      setAutoReplyToast(
+        `AI generated ${draftedCount} reply draft(s) below — review & click "Send Reply" to publish${
+          escalatedCount > 0 ? ` (${escalatedCount} low-star escalated)` : ''
+        }.`
+      );
+      setTimeout(() => setAutoReplyToast(null), 6000);
       setIsRunningAutoReply(false);
     },
-    [reviews, effectiveOrgId, gmbExternalNames]
+    [reviews, effectiveOrgId, user?.email]
   );
-
-  const handleRemoveGmbProfile = (profileId: string, locationName: string) => {
-    if (!confirm(`Remove "${locationName}" from your company panel? You can connect another Google Business Profile anytime.`)) {
-      return;
-    }
-    const orgId = user?.organizationId || 'default';
-    const locKey = `nm_gmb_locations_${orgId}`;
-    const revKey = `nm_gmb_reviews_${orgId}`;
-
-    const remaining = connectedProfiles.filter((p) => p.id !== profileId);
-    setConnectedProfiles(remaining);
-    try {
-      localStorage.setItem(locKey, JSON.stringify(remaining));
-      const rawRevs = localStorage.getItem(revKey);
-      if (rawRevs) {
-        const parsedRevs = JSON.parse(rawRevs);
-        if (Array.isArray(parsedRevs)) {
-          localStorage.setItem(
-            revKey,
-            JSON.stringify(parsedRevs.filter((r: any) => r.locationId !== profileId))
-          );
-        }
-      }
-      if (remaining.length === 0) {
-        localStorage.removeItem(`nm_google_access_token_${orgId}`);
-      }
-    } catch {
-      // ignore
-    }
-    loadData();
-  };
 
   useEffect(() => {
     loadData();
@@ -471,8 +516,41 @@ export const GoogleReviews: React.FC = () => {
       unitFilter === 'all' ||
       r.businessId === unitFilter ||
       activeUnitProfileIds.has(r.businessId);
-    const matchesRating = filterRating === 'all' || r.rating === Number(filterRating);
-    return matchesBusiness && matchesRating;
+    const matchesRating =
+      filterRating === 'all' ||
+      (filterRating === '1' ? r.rating <= 2 : r.rating === Number(filterRating));
+
+    if (!matchesBusiness || !matchesRating) return false;
+    if (timeFilter === 'overall') return true;
+
+    const d = new Date(r.date);
+    if (Number.isNaN(d.getTime())) return true;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfYesterday = new Date(startOfToday);
+    startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+
+    if (timeFilter === 'today') return d >= startOfToday;
+    if (timeFilter === 'yesterday') return d >= startOfYesterday && d < startOfToday;
+    if (timeFilter === 'week') {
+      const weekAgo = new Date(startOfToday);
+      weekAgo.setDate(weekAgo.getDate() - 6);
+      return d >= weekAgo;
+    }
+    if (timeFilter === 'month') {
+      return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+    }
+    if (timeFilter === 'last_month') {
+      const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      return d.getFullYear() === lm.getFullYear() && d.getMonth() === lm.getMonth();
+    }
+    if (timeFilter === 'year') {
+      return d.getFullYear() === now.getFullYear();
+    }
+    if (timeFilter === 'year_to_year') {
+      return d.getFullYear() >= now.getFullYear() - 1;
+    }
+    return true;
   });
 
   const avgRating = filteredReviews.length > 0
@@ -503,8 +581,16 @@ export const GoogleReviews: React.FC = () => {
   const count2Star = filteredReviews.filter((r) => r.rating === 2).length;
   const count1Star = filteredReviews.filter((r) => r.rating === 1).length;
 
-  const thisMonthReviews = totalReviewsCount > 0 ? Math.round(totalReviewsCount * 0.7) : 0;
-  const lastMonthReviews = totalReviewsCount > 0 ? Math.round(totalReviewsCount * 0.3) : 0;
+  const nowDate = new Date();
+  const thisMonthReviews = reviews.filter((r) => {
+    const d = new Date(r.date);
+    return !Number.isNaN(d.getTime()) && d.getFullYear() === nowDate.getFullYear() && d.getMonth() === nowDate.getMonth();
+  }).length;
+  const lastMonthRef = new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1);
+  const lastMonthReviews = reviews.filter((r) => {
+    const d = new Date(r.date);
+    return !Number.isNaN(d.getTime()) && d.getFullYear() === lastMonthRef.getFullYear() && d.getMonth() === lastMonthRef.getMonth();
+  }).length;
   const momGrowth = lastMonthReviews > 0 ? Math.round(((thisMonthReviews - lastMonthReviews) / lastMonthReviews) * 100) : 0;
 
   return (
@@ -530,6 +616,16 @@ export const GoogleReviews: React.FC = () => {
           >
             <RefreshCw className={`w-4 h-4 text-emerald-600 ${isSyncingGmb ? 'animate-spin' : ''}`} />
             <span>{isSyncingGmb ? 'Syncing GMB...' : 'Sync Live GMB'}</span>
+          </Button>
+
+          <Button variant="secondary" size="md" onClick={() => navigate('/accounts/gmb')}>
+            <ExternalLink className="w-4 h-4 mr-1.5 text-emerald-600" />
+            Link GMB Profiles
+          </Button>
+
+          <Button variant="secondary" size="md" onClick={() => setIsSettingsOpen(true)}>
+            <Settings className="w-4 h-4 mr-1.5 text-slate-700" />
+            Settings &amp; Escalation
           </Button>
 
           <Button variant="primary" size="md" onClick={() => setIsModalOpen(true)}>
@@ -559,59 +655,18 @@ export const GoogleReviews: React.FC = () => {
         </div>
       )}
 
-      {/* CONNECTED GOOGLE BUSINESS PROFILES & UNIT MAPPING BAR */}
-      <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {/* CLEAN UNIT FILTER BAR (Shows only GMB reviews for the selected Business Unit) */}
+      <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
             <MapPin className="w-4 h-4 text-emerald-600" />
-            <span>Active GMB Profile(s):</span>
+            <span>Unit Filter:</span>
           </div>
-          {connectedProfiles.length > 0 ? (
-            connectedProfiles.map((prof) => (
-              <div
-                key={prof.id}
-                className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex-wrap"
-              >
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span>{prof.locationName}</span>
-                {businesses.length > 0 && (
-                  <select
-                    value={prof.assignedBusinessId || 'all'}
-                    onChange={(e) => handleAssignProfileUnit(prof.id, e.target.value)}
-                    title="Assign this GMB profile to a Business Unit"
-                    className="ml-1 px-2 py-0.5 rounded-lg bg-white border border-emerald-200 text-[10px] font-bold text-slate-700 focus:outline-none"
-                  >
-                    <option value="all">All Units</option>
-                    {businesses.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveGmbProfile(prof.id, prof.locationName)}
-                  title="Remove this GMB profile from your company panel"
-                  className="ml-1 p-0.5 rounded-md text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))
-          ) : (
-            <span className="text-xs text-slate-500 font-medium">
-              No Google Business Profile connected for this company yet.
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <select
             value={unitFilter}
             onChange={(e) => setUnitFilter(e.target.value)}
             aria-label="Filter reviews by Business Unit"
-            className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 focus:outline-none"
+            className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500"
           >
             <option value="all">All Business Units</option>
             {businesses.map((b) => (
@@ -620,17 +675,23 @@ export const GoogleReviews: React.FC = () => {
               </option>
             ))}
           </select>
-
-          <button
-            type="button"
-            onClick={async () => {
-              const res = await launchGoogleLogin(undefined, effectiveOrgId);
-              if (res.success) loadData();
-            }}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
-          >
-            {connectedProfiles.length > 0 ? '+ Add / Switch GMB Profile' : '+ Connect GMB Profile'}
-          </button>
+          <span className="text-xs text-slate-500 font-medium">
+            {(() => {
+              const unitProfiles = connectedProfiles.filter(
+                (p) => unitFilter === 'all' || p.assignedBusinessId === unitFilter
+              );
+              if (unitProfiles.length === 0) {
+                return unitFilter === 'all'
+                  ? 'No GMB profile added yet — add one under Google My Business.'
+                  : 'No GMB profile assigned to this unit yet.';
+              }
+              return `${unitProfiles.length} GMB profile(s) active for ${
+                unitFilter === 'all'
+                  ? 'your company'
+                  : businesses.find((b) => b.id === unitFilter)?.name || 'this unit'
+              }`;
+            })()}
+          </span>
         </div>
       </div>
 
@@ -849,6 +910,54 @@ export const GoogleReviews: React.FC = () => {
         </div>
       </div>
 
+      {/* MONTHLY / YEARLY UP-DOWN REVIEW VOLUME BAR GRAPH */}
+      {(() => {
+        const total12M = monthlyTrend.reduce((s, m) => s + m.count, 0);
+
+        return (
+          <div className="p-5 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
+                <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                  12-Month Review Volume Up-Down Trend (Last Year &amp; Last Month)
+                </h3>
+              </div>
+              <div className="flex items-center gap-3 text-[11px] font-bold">
+                <span className="text-emerald-600">▲ Green = Up / Equal vs Prev Month</span>
+                <span className="text-rose-600">▼ Red = Down vs Prev Month</span>
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800">
+                  12M Total: {total12M}
+                </span>
+              </div>
+            </div>
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyTrend} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
+                  <Tooltip
+                    formatter={(value: any, name: any, props: any) => {
+                      const p = props?.payload;
+                      if (name === 'count' && p) {
+                        return [`${value} (Replied: ${p.replied}, Pending: ${p.pending})`, 'Reviews'];
+                      }
+                      return [value, name];
+                    }}
+                  />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                    {monthlyTrend.map((entry, idx) => (
+                      <Cell key={`cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* FILTER BAR */}
       <div className="p-3 bg-white rounded-2xl border border-[#f0f1f8] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <span className="text-xs font-black text-slate-900">
@@ -858,13 +967,17 @@ export const GoogleReviews: React.FC = () => {
         <div className="flex items-center gap-2">
           <select
             value={timeFilter}
-            onChange={(e) => setTimeFilter(e.target.value as 'all' | 'this_month' | 'last_month' | 'last_7_days')}
+            onChange={(e) => setTimeFilter(e.target.value as any)}
             className="text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none"
           >
-            <option value="all">All Time Horizon</option>
-            <option value="this_month">This Month (Nov 2026)</option>
-            <option value="last_month">Last Month (Oct 2026)</option>
-            <option value="last_7_days">Last 7 Days</option>
+            <option value="overall">Overall (All Time)</option>
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="week">Last 7 Days (Week)</option>
+            <option value="month">This Month</option>
+            <option value="last_month">Last Month</option>
+            <option value="year">This Year</option>
+            <option value="year_to_year">Year-to-Year Comparison</option>
           </select>
 
           <select
@@ -1000,6 +1113,56 @@ export const GoogleReviews: React.FC = () => {
                 {/* Unanswered Controls */}
                 {rev.status === 'unanswered' && (
                   <div className="pt-2 border-t border-[#f0f1f8] space-y-3">
+                    {aiDrafts[rev.id] !== undefined && activeReplyId !== rev.id && (
+                      <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-black text-emerald-800 flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5" />
+                            AI Generated Reply Draft (Review Before Sending)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAiDrafts((prev) => {
+                                const next = { ...prev };
+                                delete next[rev.id];
+                                return next;
+                              })
+                            }
+                            className="text-[11px] font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                          >
+                            Discard
+                          </button>
+                        </div>
+                        <textarea
+                          rows={3}
+                          value={aiDrafts[rev.id]}
+                          onChange={(e) =>
+                            setAiDrafts((prev) => ({ ...prev, [rev.id]: e.target.value }))
+                          }
+                          className="w-full text-xs p-2.5 rounded-xl bg-white border border-emerald-200 focus:outline-none focus:border-emerald-500"
+                        />
+                        <div className="flex justify-end">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={submittingReply || !aiDrafts[rev.id]?.trim()}
+                            onClick={async () => {
+                              await handlePublishReply(rev.id, aiDrafts[rev.id]);
+                              setAiDrafts((prev) => {
+                                const next = { ...prev };
+                                delete next[rev.id];
+                                return next;
+                              });
+                            }}
+                          >
+                            <Send className="w-3.5 h-3.5 mr-1.5" />
+                            Send Reply to Google
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Active Reply Editor */}
                     {activeReplyId === rev.id ? (
                       <div className="space-y-2.5">
@@ -1235,6 +1398,12 @@ export const GoogleReviews: React.FC = () => {
           </div>
         </div>
       )}
+      <CompanyEscalationModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        organizationId={effectiveOrgId}
+        title="Google Reviews Escalation & Gmail Sender Settings"
+      />
     </PageContainer>
   );
 };

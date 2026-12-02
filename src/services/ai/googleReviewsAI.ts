@@ -82,7 +82,22 @@ export function generateHumanLikeReviewReply(params: {
     return `Namaste ${firstName} ji, ${shortLoc} me aapko hui samasya se hum behad nirash hain. Aapki problem ko turant solve karne aur aapko behtar seva dene ke liye kripya apna contact number share karein taaki humari team aapse sampark kar sake. Thank you!`;
   }
 
-  // 2. Negative / Low Rating (1-3 stars) — genuine, non-defensive, human empathy + callback number request
+  // 2. Negative / Low Rating (1-3 stars) — check for Star-Text Mismatch (e.g. 1★ + "Good") first
+  const positiveShortWords = /\b(good|nice|great|best|ok|okay|fine|super|awesome|excellent|happy|satisfied)\b/i;
+  const negativeWords = /\b(bad|worst|poor|pathetic|rude|fraud|loot|delay|wait|dirty|problem|issue|not good|unhappy|slow|horrible|terrible|waste)\b/i;
+  const isStarTextMismatch =
+    rating <= 2 &&
+    !isNoComment &&
+    positiveShortWords.test(lower) &&
+    !negativeWords.test(lower);
+
+  if (isStarTextMismatch) {
+    return pick([
+      `Hi ${firstName}, thank you for your kind feedback ("${cleanComment}")! We noticed a ${rating}-star rating was selected for ${shortLoc} — if anything didn't go as expected or if the rating was tapped by mistake, please share your contact number so our team can connect and help right away.`,
+      `Dear ${firstName}, we appreciate you writing "${cleanComment}" for ${shortLoc}, though we noticed the ${rating}-star rating. If there was any inconvenience during your visit, please share your phone number so our management team can reach out and make it right.`,
+    ]);
+  }
+
   if (rating <= 3) {
     let specificConcern = 'your recent visit';
     if (/(wait|delay|late|time|slow|queue)/i.test(lower)) specificConcern = 'the wait time during your visit';
@@ -206,6 +221,14 @@ export function analyzeReviewAndGenerateReply(params: {
   }
 
   // Determine Escalation Logic (Ratings 1-3 or critical trigger keywords)
+  const positiveOnlyPattern = /\b(good|nice|great|best|ok|okay|fine|super|awesome|excellent)\b/i;
+  const negativePattern = /\b(bad|worst|poor|pathetic|rude|fraud|loot|delay|wait|dirty|problem|issue|not good|unhappy|slow|horrible|terrible|waste|negligence)\b/i;
+  const isStarTextMismatch =
+    rating <= 2 &&
+    Boolean(text.trim()) &&
+    positiveOnlyPattern.test(lowerText) &&
+    !negativePattern.test(lowerText);
+
   const isNegative = rating <= 3 || lowerText.includes('worst') || lowerText.includes('loot') || lowerText.includes('fraud') || lowerText.includes('pathetic') || lowerText.includes('negligence');
 
   const suggestedReply = generateHumanLikeReviewReply({
@@ -227,7 +250,9 @@ export function analyzeReviewAndGenerateReply(params: {
       category,
       suggestedReply,
       isEscalationRequired: true,
-      escalationReason: `Low Rating (${rating}★) with complaint detected: ${detectedIssue}. Flagged for Management Escalation & customer callback.`,
+      escalationReason: isStarTextMismatch
+        ? `Star-Text Mismatch (${rating}★ rating with "${text.trim()}"): Possible accidental 1★/2★ or unspoken issue. Flagged for callback & verification.`
+        : `Low Rating (${rating}★) with complaint detected: ${detectedIssue}. Flagged for Management Escalation & customer callback.`,
       urgencyLevel: isCritical ? 'CRITICAL' : rating === 2 ? 'HIGH' : 'MEDIUM',
     };
   }

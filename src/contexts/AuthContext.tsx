@@ -43,7 +43,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const keysToRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k?.startsWith('nm_company_users_')) keysToRemove.push(k);
+        if (
+          k?.startsWith('nm_company_users_') ||
+          k?.startsWith('nm_gmb_locations_') ||
+          k?.startsWith('nm_gmb_reviews_') ||
+          k?.startsWith('nm_google_access_token_')
+        ) {
+          keysToRemove.push(k);
+        }
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
     } catch {
@@ -73,7 +80,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .from('profiles')
             .select('*')
             .eq('id', session.user.id)
-            .single();
+            .maybeSingle();
 
           const isFounderEmail = (session.user.email || '').trim().toLowerCase() === 'naman@namanmishra.in';
           if (dbProfile) {
@@ -122,7 +129,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           .from('profiles')
           .select('*')
           .eq('id', session.user.id)
-          .single();
+          .maybeSingle();
 
         if (dbProfile) {
           setUser({
@@ -190,7 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .from('profiles')
             .select('*')
             .eq('id', data.user.id)
-            .single();
+            .maybeSingle();
 
           const resolvedUser: UserProfile = {
             id: data.user.id,

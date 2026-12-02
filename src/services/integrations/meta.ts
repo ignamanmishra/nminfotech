@@ -196,18 +196,11 @@ export function logoutMetaSession() {
   }
 }
 
-export async function fetchMetaAds(businessId?: string): Promise<MetaAd[]> {
-  // If in-memory live ads exist, serve them immediately
-  if (cachedLiveAds && cachedLiveAds.length > 0) {
-    if (businessId && businessId !== 'all') {
-      const filtered = cachedLiveAds.filter((a) => a.businessId === businessId);
-      return filtered.length > 0 ? filtered : cachedLiveAds;
-    }
-    return cachedLiveAds;
-  }
-
-  // Trigger live graph API fetch automatically
-  const token = localStorage.getItem('sbh_meta_user_token') || '';
+export async function fetchMetaAds(businessId?: string, organizationId?: string): Promise<MetaAd[]> {
+  const token =
+    (organizationId ? localStorage.getItem(`nm_meta_token_${organizationId}`) : null) ||
+    localStorage.getItem('sbh_meta_user_token') ||
+    '';
 
   if (token) {
     const liveRes = await fetchLiveMetaGraphData(token);
@@ -220,8 +213,20 @@ export async function fetchMetaAds(businessId?: string): Promise<MetaAd[]> {
     }
   }
 
+  // Strictly isolate Supabase meta_ads by organizationId (UUID); never leak seeded SBH ads to other companies
+  const isUuid = Boolean(
+    organizationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId)
+  );
+  if (!isUuid) {
+    return [];
+  }
+
   try {
-    let query = supabase.from('meta_ads').select('*').order('created_at', { ascending: false });
+    let query = supabase
+      .from('meta_ads')
+      .select('*, businesses!inner(organization_id)')
+      .eq('businesses.organization_id', organizationId)
+      .order('created_at', { ascending: false });
 
     if (businessId && businessId !== 'all') {
       query = query.eq('business_id', businessId);
@@ -260,18 +265,11 @@ export async function fetchMetaAds(businessId?: string): Promise<MetaAd[]> {
   }
 }
 
-export async function fetchMetaPosts(businessId?: string): Promise<MetaPost[]> {
-  // If in-memory live posts exist, serve them immediately
-  if (cachedLivePosts && cachedLivePosts.length > 0) {
-    if (businessId && businessId !== 'all') {
-      const filtered = cachedLivePosts.filter((p) => p.businessId === businessId);
-      return filtered.length > 0 ? filtered : cachedLivePosts;
-    }
-    return cachedLivePosts;
-  }
-
-  // Trigger live graph API fetch automatically
-  const token = localStorage.getItem('sbh_meta_user_token') || '';
+export async function fetchMetaPosts(businessId?: string, organizationId?: string): Promise<MetaPost[]> {
+  const token =
+    (organizationId ? localStorage.getItem(`nm_meta_token_${organizationId}`) : null) ||
+    localStorage.getItem('sbh_meta_user_token') ||
+    '';
 
   if (token) {
     const liveRes = await fetchLiveMetaGraphData(token);
@@ -284,8 +282,19 @@ export async function fetchMetaPosts(businessId?: string): Promise<MetaPost[]> {
     }
   }
 
+  const isUuid = Boolean(
+    organizationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId)
+  );
+  if (!isUuid) {
+    return [];
+  }
+
   try {
-    let query = supabase.from('meta_posts').select('*').order('published_at', { ascending: false });
+    let query = supabase
+      .from('meta_posts')
+      .select('*, businesses!inner(organization_id)')
+      .eq('businesses.organization_id', organizationId)
+      .order('published_at', { ascending: false });
 
     if (businessId && businessId !== 'all') {
       query = query.eq('business_id', businessId);

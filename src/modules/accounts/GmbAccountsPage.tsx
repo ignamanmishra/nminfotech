@@ -1,11 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import { useAuth } from '@/hooks/useAuth';
-import { launchGoogleLogin, fetchGmbReviews, replyToGmbReview, getOrgGoogleToken } from '@/services/integrations/googleAuth';
-import { generateHumanLikeReviewReply } from '@/services/ai/googleReviewsAI';
+import { useBusiness } from '@/contexts/BusinessContext';
+import { launchGoogleLogin, fetchGmbReviews, getOrgGoogleToken } from '@/services/integrations/googleAuth';
+import { getOrgGmbStateFromSupabase, saveOrgGmbStateToSupabase } from '@/services/saas/superAdminService';
 import {
   GmbLocation,
   GmbReview,
@@ -14,22 +17,24 @@ import {
 import {
   CheckCircle2,
   Plus,
-  RefreshCw,
   Star,
   Sparkles,
   QrCode,
   Download,
   Share2,
-  MessageSquare,
   MapPin,
   Building,
   ShieldCheck,
   Trash2,
   X,
+  Settings,
+  ExternalLink,
 } from 'lucide-react';
 
 export const GmbAccountsPage: React.FC = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const { businesses } = useBusiness();
   const [isConnecting, setIsConnecting] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
@@ -38,65 +43,39 @@ export const GmbAccountsPage: React.FC = () => {
     user?.organizationId ||
     'default';
 
-  // Storage keys strictly isolated per effective organization
+  // Storage keys strictly isolated per effective organization (Supabase-backed)
   const locStorageKey = `nm_gmb_locations_${effectiveOrgId}`;
   const revStorageKey = `nm_gmb_reviews_${effectiveOrgId}`;
 
-  // Locations state (Strictly isolated per organizationId — zero hardcoded company data)
-  const [locations, setLocations] = useState<GmbLocation[]>(() => {
-    try {
-      const saved = localStorage.getItem(locStorageKey);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return [];
-  });
+  // Locations state (Loaded strictly from Supabase organizations.settings — zero localStorage cross-company leaks)
+  const [locations, setLocations] = useState<GmbLocation[]>([]);
+  const [reviews, setReviews] = useState<GmbReview[]>([]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(locStorageKey);
-      setLocations(saved ? JSON.parse(saved) : []);
-    } catch {
-      setLocations([]);
-    }
-  }, [locStorageKey]);
+    let cancelled = false;
+    (async () => {
+      try {
+        localStorage.removeItem(locStorageKey);
+        localStorage.removeItem(revStorageKey);
+      } catch {
+        // ignore
+      }
+      const sbState = await getOrgGmbStateFromSupabase(effectiveOrgId);
+      if (!cancelled) {
+        setLocations(sbState.gmbLocations as GmbLocation[]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveOrgId, locStorageKey, revStorageKey]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(locStorageKey, JSON.stringify(locations));
-    } catch {
-      // ignore
-    }
-  }, [locations, locStorageKey]);
-
-  // Reviews state (Strictly isolated per organizationId — zero hardcoded company data)
-  const [reviews, setReviews] = useState<GmbReview[]>(() => {
-    try {
-      const saved = localStorage.getItem(revStorageKey);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(revStorageKey);
-      setReviews(saved ? JSON.parse(saved) : []);
-    } catch {
-      setReviews([]);
-    }
-  }, [revStorageKey]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(revStorageKey, JSON.stringify(reviews));
-    } catch {
-      // ignore
-    }
-  }, [reviews, revStorageKey]);
+  const persistGmbToSupabase = (nextLocs: GmbLocation[], nextToken?: string | null) => {
+    saveOrgGmbStateToSupabase(effectiveOrgId, {
+      gmbLocations: nextLocs,
+      ...(nextToken !== undefined ? { googleAccessToken: nextToken } : {}),
+    });
+  };
 
   // Selected Location for Settings Editing
   const [selectedLocId, setSelectedLocId] = useState<string>(locations[0]?.id || '');
@@ -132,20 +111,28 @@ export const GmbAccountsPage: React.FC = () => {
   const [newLocPhone, setNewLocPhone] = useState('');
 
   const [isGoogleOAuthHelpOpen, setIsGoogleOAuthHelpOpen] = useState(false);
-  const [isSyncingReviews, setIsSyncingReviews] = useState(false);
-  const [reviewSyncError, setReviewSyncError] = useState<string | null>(null);
-  const [reviewLocationFilter, setReviewLocationFilter] = useState<string>('all');
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [googleClientIdInput, setGoogleClientIdInput] = useState(() => {
     return import.meta.env.VITE_GOOGLE_CLIENT_ID || localStorage.getItem('sbh_google_client_id') || '';
   });
 
+  // 2-Step GMB Selection & Setup Modal State (before saving or syncing reviews)
+  const [isDiscoveryModalOpen, setIsDiscoveryModalOpen] = useState(false);
+  const [discoveryStep, setDiscoveryStep] = useState<1 | 2>(1);
+  const [discoveredGmbProfiles, setDiscoveredGmbProfiles] = useState<GmbLocation[]>([]);
+  const [selectedDiscoveryIds, setSelectedDiscoveryIds] = useState<string[]>([]);
+  const [discoveryUnitMap, setDiscoveryUnitMap] = useState<Record<string, string>>({});
+  const [pendingGoogleToken, setPendingGoogleToken] = useState<string | null>(null);
+  const [setupAutoReplyPositive, setSetupAutoReplyPositive] = useState(true);
+  const [setupAutoReplyNegative, setSetupAutoReplyNegative] = useState(false);
+  const [setupTone, setSetupTone] = useState<'Professional' | 'Friendly' | 'Formal'>('Professional');
+  const [setupLength, setSetupLength] = useState<'Short' | 'Medium' | 'Long'>('Medium');
+
   const syncReviewsForLocations = async (locsToSync: GmbLocation[], token: string) => {
-    setIsSyncingReviews(true);
-    setReviewSyncError(null);
     try {
-      const apiLocs = locsToSync.filter((l) => l.externalLocationId.startsWith('accounts/'));
+      const apiLocs = locsToSync.filter((l) => l.isLinked && l.externalLocationId.startsWith('accounts/'));
       if (apiLocs.length === 0) {
-        setReviewSyncError('Connected locations do not have Google API resource IDs. Please click "Connect GMB Listing" to re-import them.');
+        setReviews([]);
         return;
       }
 
@@ -181,7 +168,7 @@ export const GmbAccountsPage: React.FC = () => {
       );
 
       if (errors.length > 0) {
-        setReviewSyncError(errors[0]);
+        setSuccessToast(`Google Reviews API Notice: ${errors[0]}`);
       }
 
       if (syncedReviews.length > 0) {
@@ -193,8 +180,8 @@ export const GmbAccountsPage: React.FC = () => {
         setSuccessToast(`Checked ${apiLocs.length} GMB page(s): 0 reviews found on Google.`);
         setTimeout(() => setSuccessToast(null), 4000);
       }
-    } finally {
-      setIsSyncingReviews(false);
+    } catch {
+      // ignore
     }
   };
 
@@ -252,19 +239,14 @@ export const GmbAccountsPage: React.FC = () => {
           },
         }));
 
-        setLocations((prev) => {
-          const existingIds = new Set(prev.map((l) => l.externalLocationId));
-          const fresh = importedLocs.filter((l) => !existingIds.has(l.externalLocationId));
-          return [...fresh, ...prev];
-        });
-        setSelectedLocId(importedLocs[0].id);
+        // Open 2-Step Selection & Setup Modal BEFORE saving or fetching reviews
+        setDiscoveredGmbProfiles(importedLocs);
+        setSelectedDiscoveryIds([]);
+        setDiscoveryUnitMap({});
+        setPendingGoogleToken(res.accessToken || null);
+        setDiscoveryStep(1);
         setIsGoogleOAuthHelpOpen(false);
-        setSuccessToast(`Connected ${importedLocs.length} Google Business Profile(s)!`);
-        setTimeout(() => setSuccessToast(null), 4000);
-
-        if (res.accessToken) {
-          await syncReviewsForLocations(importedLocs, res.accessToken);
-        }
+        setIsDiscoveryModalOpen(true);
       } else if (!res.success) {
         setIsGoogleOAuthHelpOpen(true);
       } else {
@@ -333,85 +315,28 @@ export const GmbAccountsPage: React.FC = () => {
   };
 
   const handleToggleLinked = (id: string) => {
-    setLocations((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, isLinked: !l.isLinked } : l))
-    );
+    setLocations((prev) => {
+      const next = prev.map((l) => (l.id === id ? { ...l, isLinked: !l.isLinked } : l));
+      persistGmbToSupabase(next);
+      return next;
+    });
   };
 
   const handleRemoveLocationFromPanel = (loc: GmbLocation) => {
     if (!confirm(`Remove "${loc.locationName}" from your panel? (Your Google Business Profile on Google Maps will NOT be affected.)`)) {
       return;
     }
-    setLocations((prev) => prev.filter((l) => l.id !== loc.id));
+    setLocations((prev) => {
+      const next = prev.filter((l) => l.id !== loc.id);
+      persistGmbToSupabase(next, next.length === 0 ? null : undefined);
+      return next;
+    });
     setReviews((prev) => prev.filter((r) => r.locationId !== loc.id));
     if (selectedLocId === loc.id) {
       setSelectedLocId('');
     }
     setSuccessToast(`Removed "${loc.locationName}" from your panel.`);
     setTimeout(() => setSuccessToast(null), 3000);
-  };
-
-  const [draftReplyReviewId, setDraftReplyReviewId] = useState<string | null>(null);
-  const [draftReplyText, setDraftReplyText] = useState<string>('');
-  const [draftVariationSeed, setDraftVariationSeed] = useState<number>(0);
-  const [isPublishingReply, setIsPublishingReply] = useState<boolean>(false);
-
-  const handleOpenAiReplyDraft = (reviewId: string, nextSeed = 0) => {
-    const rev = reviews.find((r) => r.id === reviewId);
-    if (!rev) return;
-
-    const generated = generateHumanLikeReviewReply({
-      reviewId: rev.id,
-      reviewerName: rev.reviewerName,
-      rating: rev.starRating,
-      comment: rev.comment,
-      locationName: rev.locationName,
-      tone: settingsForm.tone,
-      length: settingsForm.length,
-      variationSeed: nextSeed,
-    });
-
-    setDraftReplyReviewId(reviewId);
-    setDraftReplyText(generated);
-    setDraftVariationSeed(nextSeed);
-  };
-
-  const handlePublishDraftReply = async (reviewId: string) => {
-    const rev = reviews.find((r) => r.id === reviewId);
-    if (!rev || !draftReplyText.trim()) return;
-
-    setIsPublishingReply(true);
-    try {
-      const token = getOrgGoogleToken(user?.organizationId);
-      if (token && rev.externalReviewId?.startsWith('accounts/')) {
-        const result = await replyToGmbReview(rev.externalReviewId, draftReplyText.trim(), token);
-        if (!result.success) {
-          setSuccessToast(`Google API Error: ${result.error || 'Please reconnect Google OAuth'}`);
-          setTimeout(() => setSuccessToast(null), 5000);
-          return;
-        }
-      }
-
-      setReviews((prev) =>
-        prev.map((r) =>
-          r.id === reviewId
-            ? {
-                ...r,
-                replyStatus: 'PUBLISHED',
-                replyText: draftReplyText.trim(),
-                repliedAt: new Date().toISOString(),
-              }
-            : r
-        )
-      );
-
-      setDraftReplyReviewId(null);
-      setDraftReplyText('');
-      setSuccessToast(`Reply published for ${rev.reviewerName}!`);
-      setTimeout(() => setSuccessToast(null), 3000);
-    } finally {
-      setIsPublishingReply(false);
-    }
   };
 
   return (
@@ -456,6 +381,7 @@ export const GmbAccountsPage: React.FC = () => {
                 if (!confirm('Disconnect all Google Business Profiles & clear cached GMB reviews for this workspace?')) return;
                 setLocations([]);
                 setReviews([]);
+                persistGmbToSupabase([], null);
                 try {
                   localStorage.removeItem(locStorageKey);
                   localStorage.removeItem(revStorageKey);
@@ -472,6 +398,22 @@ export const GmbAccountsPage: React.FC = () => {
               <span>Disconnect All GMB</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => navigate('/reviews')}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Reviews Dashboard</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsSettingsModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+          >
+            <Settings className="w-3.5 h-3.5" />
+            <span>Settings & Escalation</span>
+          </button>
           <Button
             onClick={() => handleLaunchGoogleLogin()}
             isLoading={isConnecting}
@@ -588,14 +530,17 @@ export const GmbAccountsPage: React.FC = () => {
 
                   <div className="flex items-center gap-2 self-end md:self-center shrink-0">
                     <button
-                      onClick={() => setSelectedLocId(loc.id)}
+                      onClick={() => {
+                        setSelectedLocId(loc.id);
+                        setIsSettingsModalOpen(true);
+                      }}
                       className={`text-xs px-3.5 py-2 rounded-xl font-bold border transition-all cursor-pointer ${
                         isSelected
                           ? 'bg-gradient-to-r from-emerald-600 to-orange-500 text-white border-transparent shadow-sm'
                           : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40'
                       }`}
                     >
-                      {isSelected ? 'Selected for Auto-Reply' : 'Configure Auto-Reply'}
+                      {isSelected ? 'Settings & Auto-Reply' : 'Configure Auto-Reply'}
                     </button>
                     <button
                       type="button"
@@ -613,8 +558,15 @@ export const GmbAccountsPage: React.FC = () => {
         )}
       </div>
 
-      {activeLoc && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+      {/* Settings, QR Flyer, Auto-Reply & Company Escalation Modal */}
+      <CompanyEscalationModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        organizationId={effectiveOrgId}
+        title="GMB Settings, QR Flyer, Auto-Reply & Escalation"
+      >
+        {activeLoc && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Section 2: AI Review Gating Portal & QR Standee Flyer */}
           <div className="lg:col-span-1 space-y-6">
             <Card className="p-5 border border-slate-200 shadow-sm">
@@ -851,216 +803,26 @@ export const GmbAccountsPage: React.FC = () => {
             </Card>
           </div>
         </div>
-      )}
-
-      {/* Section 4: Live Reviews Stream with AI Auto-Reply */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="font-bold text-slate-900 text-base">Live Google Reviews & AI Auto-Replies</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Latest comments & star ratings synchronized across all connected GMB pages</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={reviewLocationFilter}
-              onChange={(e) => setReviewLocationFilter(e.target.value)}
-              className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700"
-            >
-              <option value="all">All GMB Pages ({locations.length})</option>
-              {locations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.locationName}
-                </option>
-              ))}
-            </select>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={isSyncingReviews}
-              onClick={() => {
-                const token = getOrgGoogleToken(user?.organizationId);
-                if (!token) {
-                  handleLaunchGoogleLogin();
-                } else {
-                  syncReviewsForLocations(locations, token);
-                }
-              }}
-              className="text-xs flex items-center gap-1.5"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingReviews ? 'animate-spin' : ''}`} />
-              {isSyncingReviews ? 'Syncing...' : 'Sync Live Reviews'}
-            </Button>
-          </div>
-        </div>
-
-        {reviewSyncError && (
-          <div className="mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col gap-1">
-            <span className="font-bold">Google Reviews API Notice:</span>
-            <span className="font-mono text-[11px] break-all">{reviewSyncError}</span>
-            <span className="text-[11px] text-amber-700">
-              If it says "API has not been used" or "disabled", enable <b>Google My Business API</b> in your Google Cloud Console project, or click <b>Connect GMB Listing</b> to refresh your token.
-            </span>
-          </div>
         )}
+      </CompanyEscalationModal>
 
-        {(() => {
-          const filteredReviews = (
-            reviewLocationFilter === 'all'
-              ? reviews
-              : reviews.filter((r) => r.locationId === reviewLocationFilter)
-          )
-            .slice()
-            .sort((a, b) => new Date(b.reviewDate).getTime() - new Date(a.reviewDate).getTime());
-
-          const totalCount = filteredReviews.length;
-          const avgRating =
-            totalCount > 0
-              ? (filteredReviews.reduce((sum, r) => sum + r.starRating, 0) / totalCount).toFixed(1)
-              : '0.0';
-          const starCounts = [5, 4, 3, 2, 1].map((star) => ({
-            star,
-            count: filteredReviews.filter((r) => r.starRating === star).length,
-          }));
-
-          return (
-            <>
-              {totalCount > 0 && (
-                <div className="mb-5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="text-2xl font-black text-slate-900 flex items-center gap-1">
-                      {avgRating} <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      <span className="font-bold text-slate-800">{totalCount}</span> Reviews
-                      <div className="text-[10px] text-slate-400">Sorted by latest comment</div>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {starCounts.map(({ star, count }) => (
-                      <span
-                        key={star}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 flex items-center gap-1"
-                      >
-                        {star}★ <span className="text-slate-400">({count})</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {filteredReviews.length === 0 ? (
-                <div className="text-center py-10 border border-dashed border-slate-100 rounded-xl">
-                  <MessageSquare className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                  <p className="text-xs font-medium text-slate-600">No Google reviews synced yet</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Click "Sync Live Reviews" above to pull the latest comments and star ratings from Google.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filteredReviews.map((rev) => (
-              <div key={rev.id} className="border border-slate-100 rounded-xl p-4 bg-slate-50/30">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center">
-                      {rev.reviewerName.charAt(0)}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-slate-900">{rev.reviewerName}</span>
-                        <div className="flex items-center text-amber-500">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <Star
-                              key={i}
-                              className={`w-3 h-3 ${i < rev.starRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                      <span className="text-[10px] text-slate-400">
-                        {rev.locationName} • {new Date(rev.reviewDate).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
-                      </span>
-                    </div>
-                  </div>
-
-                  <Badge
-                    variant={rev.replyStatus === 'PUBLISHED' ? 'success' : 'warning'}
-                    className="text-[10px]"
-                  >
-                    {rev.replyStatus}
-                  </Badge>
-                </div>
-
-                <p className="text-xs text-slate-700 leading-relaxed mb-3">"{rev.comment}"</p>
-
-                {rev.replyText ? (
-                  <div className="bg-white border border-emerald-100 rounded-lg p-3 text-xs">
-                    <span className="text-[10px] font-bold text-emerald-800 flex items-center gap-1 mb-1">
-                      <Sparkles className="w-3 h-3" /> Published Business Response:
-                    </span>
-                    <p className="text-slate-600 text-[11px] leading-relaxed">{rev.replyText}</p>
-                  </div>
-                ) : draftReplyReviewId === rev.id ? (
-                  <div className="bg-white border border-emerald-200 rounded-xl p-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5" /> Human-Like AI Draft (Editable)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenAiReplyDraft(rev.id, draftVariationSeed + 1)}
-                        className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" /> Regenerate
-                      </button>
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={draftReplyText}
-                      onChange={(e) => setDraftReplyText(e.target.value)}
-                      className="w-full text-xs border border-slate-200 rounded-lg p-2.5 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    />
-                    <div className="flex items-center justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          setDraftReplyReviewId(null);
-                          setDraftReplyText('');
-                        }}
-                        className="text-xs"
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={isPublishingReply || !draftReplyText.trim()}
-                        onClick={() => handlePublishDraftReply(rev.id)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs flex items-center gap-1"
-                      >
-                        <CheckCircle2 className="w-3 h-3" />
-                        {isPublishingReply ? 'Publishing...' : 'Publish to Google'}
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-end">
-                    <Button
-                      size="sm"
-                      onClick={() => handleOpenAiReplyDraft(rev.id, 0)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs flex items-center gap-1"
-                    >
-                      <Sparkles className="w-3 h-3" /> Generate AI Reply
-                    </Button>
-                  </div>
-                )}
-              </div>
-                  ))}
-                </div>
-              )}
-            </>
-          );
-        })()}
+      {/* Clean Handoff Card to Google Reviews Dashboard */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="font-bold text-slate-900 text-base">
+            All Reviews, Graphs &amp; AI Replies Live in Google Reviews Dashboard
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Yahan sirf GMB profiles link aur manage karein. Jo profiles aapne select kiye hain ({locations.filter((l) => l.isLinked).length}), unke saare reviews, date filters aur AI reply drafts <b>Google Reviews</b> page par dikhenge.
+          </p>
+        </div>
+        <Button
+          onClick={() => navigate('/reviews')}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 flex items-center gap-1.5"
+        >
+          <ExternalLink className="w-3.5 h-3.5" />
+          <span>Open Google Reviews</span>
+        </Button>
       </div>
 
       {/* Modal: Connect GMB Location */}
@@ -1202,6 +964,213 @@ export const GmbAccountsPage: React.FC = () => {
                 </Button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* 2-STEP GMB SELECTION & SETUP MODAL (Only selected & confirmed profiles are saved/synced) */}
+      {isDiscoveryModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {discoveryStep === 1
+                    ? 'Step 1: Select Google Business Profiles to Add'
+                    : 'Step 2: Configure Auto-Reply & Confirm'}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {discoveryStep === 1
+                    ? 'Choose only the profiles you want to manage and assign them to a Business Unit.'
+                    : `Configure AI Auto-Reply settings for ${selectedDiscoveryIds.length} selected profile(s) before saving.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDiscoveryModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {discoveryStep === 1 ? (
+              <div className="p-5 space-y-4">
+                <div className="h-[320px] overflow-y-auto pr-1 space-y-2.5">
+                  {discoveredGmbProfiles.map((prof) => {
+                    const isChecked = selectedDiscoveryIds.includes(prof.id);
+                    return (
+                      <div
+                        key={prof.id}
+                        className={`p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          isChecked
+                            ? 'border-emerald-400 bg-emerald-50/40'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <label className="flex items-start gap-3 cursor-pointer flex-1">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedDiscoveryIds((prev) => [...prev, prof.id]);
+                              } else {
+                                setSelectedDiscoveryIds((prev) => prev.filter((id) => id !== prof.id));
+                              }
+                            }}
+                            className="mt-1 w-4 h-4 accent-emerald-600 rounded"
+                          />
+                          <div>
+                            <div className="text-sm font-bold text-slate-900">{prof.locationName}</div>
+                            <div className="text-[11px] text-slate-500">{prof.address}</div>
+                          </div>
+                        </label>
+
+                        {businesses.length > 0 && (
+                          <select
+                            value={discoveryUnitMap[prof.id] || businesses[0]?.id || 'all'}
+                            onChange={(e) =>
+                              setDiscoveryUnitMap((prev) => ({ ...prev, [prof.id]: e.target.value }))
+                            }
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 shrink-0"
+                          >
+                            <option value="all">All Units</option>
+                            {businesses.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <span className="text-xs font-semibold text-slate-500">
+                    {selectedDiscoveryIds.length} profile(s) selected
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setIsDiscoveryModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={selectedDiscoveryIds.length === 0}
+                      onClick={() => setDiscoveryStep(2)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      Next: Setup Auto-Reply →
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="p-3 rounded-xl border border-slate-200 flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">Auto-Reply Positive (4-5★)</div>
+                      <div className="text-[11px] text-slate-500">Send personalized human-like replies</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={setupAutoReplyPositive}
+                      onChange={(e) => setSetupAutoReplyPositive(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                  </label>
+
+                  <label className="p-3 rounded-xl border border-slate-200 flex items-center justify-between cursor-pointer">
+                    <div>
+                      <div className="text-xs font-bold text-slate-900">Auto-Reply Negative (1-3★)</div>
+                      <div className="text-[11px] text-slate-500">Ask for callback number &amp; escalate</div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={setupAutoReplyNegative}
+                      onChange={(e) => setSetupAutoReplyNegative(e.target.checked)}
+                      className="w-4 h-4 accent-emerald-600"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">AI Reply Tone</label>
+                    <select
+                      value={setupTone}
+                      onChange={(e) => setSetupTone(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                    >
+                      <option value="Professional">Professional</option>
+                      <option value="Friendly">Friendly</option>
+                      <option value="Formal">Formal</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Reply Length</label>
+                    <select
+                      value={setupLength}
+                      onChange={(e) => setSetupLength(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
+                    >
+                      <option value="Short">Short</option>
+                      <option value="Medium">Medium</option>
+                      <option value="Long">Long</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <Button variant="outline" size="sm" onClick={() => setDiscoveryStep(1)}>
+                    ← Back
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      const chosen = discoveredGmbProfiles
+                        .filter((p) => selectedDiscoveryIds.includes(p.id))
+                        .map((p) => ({
+                          ...p,
+                          assignedBusinessId:
+                            discoveryUnitMap[p.id] || businesses[0]?.id || 'all',
+                          isLinked: true,
+                          settings: {
+                            ...p.settings,
+                            autoReplyPositive: setupAutoReplyPositive,
+                            autoReplyNegative: setupAutoReplyNegative,
+                            tone: setupTone,
+                            length: setupLength,
+                          },
+                        }));
+
+                      const existingIds = new Set(chosen.map((c) => c.externalLocationId));
+                      const merged = [
+                        ...chosen,
+                        ...locations.filter((l) => !existingIds.has(l.externalLocationId)),
+                      ];
+                      setLocations(merged);
+                      persistGmbToSupabase(merged, pendingGoogleToken || undefined);
+                      if (chosen[0]) setSelectedLocId(chosen[0].id);
+                      setIsDiscoveryModalOpen(false);
+                      setSuccessToast(
+                        `Saved ${chosen.length} selected Google Business Profile(s)!`
+                      );
+                      setTimeout(() => setSuccessToast(null), 4000);
+
+                      if (pendingGoogleToken && chosen.length > 0) {
+                        await syncReviewsForLocations(merged, pendingGoogleToken);
+                      }
+                    }}
+                    className="bg-gradient-to-r from-emerald-600 to-orange-500 text-white text-xs font-bold"
+                  >
+                    Confirm &amp; Save Selected ({selectedDiscoveryIds.length})
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
