@@ -201,10 +201,10 @@ export async function registerNewCompany(data: {
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-            const r = (Math.random() * 16) | 0;
-            const v = c === 'x' ? r : (r & 0x3) | 0x8;
-            return v.toString(16);
-          });
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
     const slug = `${data.companyName.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now().toString(36).slice(-4)}`;
     const selectedPlan = DEFAULT_SAAS_PLANS.find((p) => p.id === data.planId) || DEFAULT_SAAS_PLANS[1];
     const mrr = data.billingCycle === 'YEARLY' ? Math.round(selectedPlan.priceAnnual / 12) : selectedPlan.priceMonthly;
@@ -334,7 +334,7 @@ export async function registerNewCompany(data: {
       billingCycle: newOrg.billingCycle,
       renewalDate: newOrg.subscriptionExpiresAt || expiryDate.toISOString(),
       isApproved: newOrg.status === 'ACTIVE',
-    }).catch(() => {});
+    }).catch(() => { });
 
     return { success: true, organization: newOrg };
   } catch (err: unknown) {
@@ -454,7 +454,7 @@ export async function approveOrganization(orgId: string): Promise<boolean> {
           billingCycle: org.billingCycle,
           renewalDate: org.subscriptionExpiresAt || new Date().toISOString(),
           isApproved: true,
-        }).catch(() => {});
+        }).catch(() => { });
       }
     } catch {
       // ignore

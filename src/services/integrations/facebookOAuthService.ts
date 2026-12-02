@@ -33,13 +33,9 @@ export const META_APP_ID = import.meta.env.VITE_META_APP_ID || '1734699647553879
 
 export const META_PERMISSIONS = [
   'public_profile',
-  'email',
   'pages_show_list',
   'pages_read_engagement',
-  'pages_manage_posts',
-  'pages_manage_metadata',
   'instagram_basic',
-  'instagram_manage_comments',
   'ads_read',
 ].join(',');
 

@@ -18,39 +18,6 @@ export interface AIReviewAnalysis {
   urgencyLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 }
 
-// Dynamic response variations so no two patient responses sound identical
-const POSITIVE_REPLY_TEMPLATES_EN = [
-  (name: string, hospital: string) =>
-    `Dear ${name}, thank you for your kind words and trust in ${hospital}. Our doctors and nursing team are dedicated to providing compassionate care. Wishing you and your family abundant health!`,
-  (name: string, hospital: string) =>
-    `Thank you so much, ${name}, for sharing your positive experience with us at ${hospital}. It is an honor to serve our community with excellence. Stay healthy and well!`,
-  (name: string, hospital: string) =>
-    `Warm regards, ${name}! We are truly delighted to know that you received attentive care at ${hospital}. Your encouraging feedback motivates our medical staff everyday.`,
-  (name: string, hospital: string) =>
-    `Heartfelt thanks, ${name}, for choosing ${hospital}. Knowing you had a smooth and comforting treatment gives our entire care team great pride. Best wishes for your recovery!`,
-];
-
-const POSITIVE_REPLY_TEMPLATES_HI = [
-  (name: string, hospital: string) =>
-    `नमस्ते ${name} जी, ${hospital} पर अपना विश्वास जताने और स्नेहपूर्ण प्रतिक्रिया के लिए आपका हार्दिक आभार। आपके उत्तम स्वास्थ्य की कामना करते हैं।`,
-  (name: string, hospital: string) =>
-    `धन्यवाद ${name} जी! हमें अत्यंत प्रसन्नता है कि ${hospital} में आपको संतोषजनक उपचार और देखभाल मिली। हमारे डॉक्टर्स और नर्सिंग टीम की ओर से आपको ढेरों शुभकामनाएं।`,
-  (name: string, hospital: string) =>
-    `सादर प्रणाम ${name} जी, आपके सकारात्मक शब्दों के लिए बहुत-बहुत धन्यवाद। ${hospital} सदैव मरीजों को सर्वोत्तम व संवेदनशील चिकित्सा सेवाएं देने के लिए प्रतिबद्ध है।`,
-];
-
-const ESCALATION_DRAFT_TEMPLATES_EN = [
-  (name: string, hospital: string, issue: string) =>
-    `Dear ${name}, we sincerely regret your experience regarding ${issue} at ${hospital}. Patient comfort and transparent care are our highest priorities. Our Medical Director and Quality Assurance Team have been immediately alerted to investigate this matter. Our Patient Care Desk will contact you directly to resolve this.`,
-  (name: string, hospital: string, issue: string) =>
-    `Dear ${name}, thank you for bringing this concern to our attention. We apologize for the inconvenience faced with ${issue} at ${hospital}. We treat all patient feedback with utmost seriousness. Our Hospital Administrator has initiated an urgent review of your visit, and we will reach out to you shortly.`,
-];
-
-const ESCALATION_DRAFT_TEMPLATES_HI = [
-  (name: string, hospital: string, issue: string) =>
-    `प्रिय ${name} जी, ${hospital} में आपको ${issue} के संबंध में हुई असुविधा के लिए हम हृदय से क्षमाप्रार्थी हैं। आपकी यह शिकायत हमारे अस्पताल प्रबंधन एवं डायरेक्टर महोदय के समक्ष तुरंत प्रस्तुत कर दी गई है। हमारा पेशेंट केयर विभाग आपसे सीधे संपर्क कर इसका समाधान करेगा।`,
-];
-
 /**
  * Universal, context-aware, human-like Google Review reply generator.
  * Reads the reviewer's first name, star rating, location name, and actual comment topics
@@ -102,17 +69,20 @@ export function generateHumanLikeReviewReply(params: {
         `धन्यवाद ${firstName} जी! ${shortLoc} पर भरोसा जताने के लिए आभार। हमारी पूरी टीम हमेशा आपकी सेवा में तत्पर है।`,
       ]);
     }
-    return `नमस्ते ${firstName} जी, ${shortLoc} में हुई असुविधा के लिए हम क्षमा चाहते हैं। कृपया हमें अपनी बात साझा करने का मौका दें ताकि हम इसे तुरंत सुधार सकें।`;
+    return `नमस्ते ${firstName} जी, ${shortLoc} में आपको हुई समस्या से हम बेहद निराश और क्षमाप्रार्थी हैं। आपकी समस्या का समाधान करने और आपको और बेहतर सेवा देने के लिए कृपया अपना संपर्क नंबर साझा करें, ताकि हमारी टीम आपसे तुरंत बात कर सके। धन्यवाद!`;
   }
 
-  if (hasHinglish && rating >= 4) {
-    return pick([
-      `Shukriya ${firstName} ji! Aapko ${shortLoc} ki service pasand aayi, ye sun kar bahut accha laga. Phir zaroor aaiye!`,
-      `Thank you so much ${firstName} ji! Aapke ${rating}-star feedback se hamari poori team ko bahut motivation milta hai.`,
-    ]);
+  if (hasHinglish) {
+    if (rating >= 4) {
+      return pick([
+        `Shukriya ${firstName} ji! Aapko ${shortLoc} ki service pasand aayi, ye sun kar bahut accha laga. Phir zaroor aaiye!`,
+        `Thank you so much ${firstName} ji! Aapke ${rating}-star feedback se hamari poori team ko bahut motivation milta hai.`,
+      ]);
+    }
+    return `Namaste ${firstName} ji, ${shortLoc} me aapko hui samasya se hum behad nirash hain. Aapki problem ko turant solve karne aur aapko behtar seva dene ke liye kripya apna contact number share karein taaki humari team aapse sampark kar sake. Thank you!`;
   }
 
-  // 2. Negative / Low Rating (1-3 stars) — genuine, non-defensive, human empathy
+  // 2. Negative / Low Rating (1-3 stars) — genuine, non-defensive, human empathy + callback number request
   if (rating <= 3) {
     let specificConcern = 'your recent visit';
     if (/(wait|delay|late|time|slow|queue)/i.test(lower)) specificConcern = 'the wait time during your visit';
@@ -121,9 +91,9 @@ export function generateHumanLikeReviewReply(params: {
     else if (/(clean|hygiene|dirty|washroom)/i.test(lower)) specificConcern = 'the cleanliness standards you experienced';
 
     return pick([
-      `Hi ${firstName}, I'm really sorry to hear about ${specificConcern} at ${shortLoc}. That's not the experience we want anyone to have. Please reach out to us directly so our manager can look into this and make things right for you.`,
-      `Thank you for being honest with us, ${firstName}. We apologize for falling short regarding ${specificConcern}. Your feedback has been shared with our team lead at ${shortLoc} so we can fix this immediately.`,
-      `Hi ${firstName}, thank you for sharing this feedback. We're genuinely sorry about ${specificConcern} and would appreciate a chance to speak with you directly and resolve this.`,
+      `Hi ${firstName}, we are truly sorry to hear about ${specificConcern} at ${shortLoc}. Please share your contact number so our management team can reach out right away, resolve your concern, and serve you much better. Thank you!`,
+      `Dear ${firstName}, we sincerely regret the inconvenience regarding ${specificConcern} at ${shortLoc}. Resolving this for you is our priority — kindly share your phone number so our team can connect with you directly and make things right. Thank you!`,
+      `Hi ${firstName}, thank you for bringing ${specificConcern} to our attention. We apologize for falling short at ${shortLoc}. Please share your contact details so we can assist you immediately and improve your experience. Thank you!`,
     ]);
   }
 
@@ -238,11 +208,18 @@ export function analyzeReviewAndGenerateReply(params: {
   // Determine Escalation Logic (Ratings 1-3 or critical trigger keywords)
   const isNegative = rating <= 3 || lowerText.includes('worst') || lowerText.includes('loot') || lowerText.includes('fraud') || lowerText.includes('pathetic') || lowerText.includes('negligence');
 
+  const suggestedReply = generateHumanLikeReviewReply({
+    reviewId: `${reviewerName}-${rating}-${text.slice(0, 16)}`,
+    reviewerName,
+    rating,
+    comment: text,
+    locationName: businessName,
+    tone: isNegative ? 'Empathetic' : 'Friendly',
+    length: 'Medium',
+  });
+
   if (isNegative) {
     const isCritical = rating === 1 || lowerText.includes('negligence') || lowerText.includes('loot') || lowerText.includes('fraud');
-    const templates = (language === 'hi' || language === 'hinglish') ? ESCALATION_DRAFT_TEMPLATES_HI : ESCALATION_DRAFT_TEMPLATES_EN;
-    const selectedTemplate = templates[Math.floor(Math.random() * templates.length)];
-    const suggestedReply = selectedTemplate(reviewerName, businessName, detectedIssue);
 
     return {
       sentiment: isCritical ? 'critical' : 'negative',
@@ -250,15 +227,10 @@ export function analyzeReviewAndGenerateReply(params: {
       category,
       suggestedReply,
       isEscalationRequired: true,
-      escalationReason: `Low Rating (${rating}★) with grievance detected: ${detectedIssue}. Flagged for Director Approval and patient callback.`,
+      escalationReason: `Low Rating (${rating}★) with complaint detected: ${detectedIssue}. Flagged for Management Escalation & customer callback.`,
       urgencyLevel: isCritical ? 'CRITICAL' : rating === 2 ? 'HIGH' : 'MEDIUM',
     };
   }
-
-  // Positive Reviews (4-5 Stars) -> Auto-generated personalized appreciation
-  const templates = (language === 'hi' || language === 'hinglish') ? POSITIVE_REPLY_TEMPLATES_HI : POSITIVE_REPLY_TEMPLATES_EN;
-  const selectedTemplate = templates[Math.floor(Math.random() * templates.length)];
-  const suggestedReply = selectedTemplate(reviewerName, businessName);
 
   return {
     sentiment: 'positive',
