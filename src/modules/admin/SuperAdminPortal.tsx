@@ -1,0 +1,1210 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Building2,
+  Users,
+  DollarSign,
+  Search,
+  Plus,
+  CheckCircle2,
+  ExternalLink,
+  Sliders,
+  Tag,
+  KeyRound,
+  Trash2,
+  Clock,
+  ChevronRight,
+  X,
+  Calendar,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import {
+  getAllOrganizations,
+  getSuperAdminDashboardStats,
+  registerNewCompany,
+  deleteOrganization,
+  updateOrganizationStatus,
+  updateOrganizationCustomPlan,
+  expireOrganizationSubscription,
+  approveOrganization,
+  resetCompanyAdminPassword,
+  setSuperAdminPassword,
+  isSuperAdminPasswordSet,
+  RegisteredOrganization,
+  SuperAdminDashboardStats,
+} from '@/services/saas/superAdminService';
+import { DEFAULT_SAAS_PLANS } from '@/services/saas/plansService';
+import { sendRenewalReminderEmail } from '@/services/saas/emailAutomationService';
+
+export const SuperAdminPortal: React.FC = () => {
+  const navigate = useNavigate();
+
+  const [stats, setStats] = useState<SuperAdminDashboardStats>({
+    totalOrganizations: 0,
+    activeSubscriptions: 0,
+    totalMrr: 0,
+    totalWorkspaces: 0,
+    totalUsers: 0,
+    systemStatus: 'ALL_SYSTEMS_OPERATIONAL',
+  });
+
+  const [organizations, setOrganizations] = useState<RegisteredOrganization[]>([]);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Inspection Drawer State
+  const [selectedOrgForInspection, setSelectedOrgForInspection] = useState<RegisteredOrganization | null>(null);
+
+  // Modals State
+  const [isNewCompanyModalOpen, setIsNewCompanyModalOpen] = useState(false);
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [editingPlanOrg, setEditingPlanOrg] = useState<RegisteredOrganization | null>(null);
+  const [customPlanName, setCustomPlanName] = useState('');
+  const [customMrr, setCustomMrr] = useState(999);
+  const [customBillingCycle, setCustomBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
+  const [customExpiryDate, setCustomExpiryDate] = useState('');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // New Company Form State
+  const [newCompanyName, setNewCompanyName] = useState('');
+  const [newIndustry, setNewIndustry] = useState('Healthcare & Hospital Chain');
+  const [newOwnerName, setNewOwnerName] = useState('');
+  const [newOwnerEmail, setNewOwnerEmail] = useState('');
+  const [newOwnerPhone, setNewOwnerPhone] = useState('');
+  const [newPassword, setNewPassword] = useState('Admin@1234');
+  const [newPlanId, setNewPlanId] = useState('plan-pro');
+  const [newBillingCycle, setNewBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY');
+  const [newIsTrial, setNewIsTrial] = useState(false);
+
+  // Master Password Form State
+  const [masterPassword, setMasterPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const [statsData, orgsData] = await Promise.all([
+        getSuperAdminDashboardStats(),
+        getAllOrganizations(),
+      ]);
+      setStats(statsData);
+      setOrganizations(orgsData);
+    } catch (err) {
+      console.warn('Super Admin load error:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleCreateCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCompanyName.trim() || !newOwnerEmail.trim()) return;
+
+    const res = await registerNewCompany({
+      companyName: newCompanyName,
+      industry: newIndustry,
+      ownerName: newOwnerName || newCompanyName,
+      ownerEmail: newOwnerEmail,
+      ownerPhone: newOwnerPhone,
+      password: newPassword,
+      planId: newPlanId,
+      billingCycle: newBillingCycle,
+      status: 'ACTIVE',
+      isTrial: newIsTrial,
+    });
+
+    if (res.success && res.organization) {
+      setToastMessage(`✅ Client Company "${newCompanyName}" successfully onboarded with ${res.organization.planName}!`);
+      setIsNewCompanyModalOpen(false);
+      setNewCompanyName('');
+      setNewOwnerEmail('');
+      setNewOwnerName('');
+      setNewOwnerPhone('');
+      loadData();
+    } else {
+      alert(res.error || 'Failed to create company');
+    }
+    setTimeout(() => setToastMessage(null), 5000);
+  };
+
+  const handleDeleteCompany = async (org: RegisteredOrganization) => {
+    if (!confirm(`⚠️ PERMANENT DELETION WARNING:\n\nAre you sure you want to permanently delete "${org.name}"?\nAll associated workspaces, operator accounts, and settings will be wiped.`)) {
+      return;
+    }
+
+    const ok = await deleteOrganization(org.id);
+    if (ok) {
+      setToastMessage(`🗑️ Company "${org.name}" has been permanently removed.`);
+      if (selectedOrgForInspection?.id === org.id) {
+        setSelectedOrgForInspection(null);
+      }
+      loadData();
+      setTimeout(() => setToastMessage(null), 4000);
+    } else {
+      alert('Failed to delete organization.');
+    }
+  };
+
+  const handleToggleStatus = async (org: RegisteredOrganization) => {
+    const nextStatus = org.status === 'ACTIVE' || org.status === 'TRIALING' ? 'SUSPENDED' : 'ACTIVE';
+    if (confirm(`Change status of "${org.name}" to ${nextStatus}?`)) {
+      await updateOrganizationStatus(org.id, nextStatus);
+      setToastMessage(`Status updated for "${org.name}" to ${nextStatus}.`);
+      loadData();
+      if (selectedOrgForInspection?.id === org.id) {
+        setSelectedOrgForInspection((prev) => prev ? { ...prev, status: nextStatus } : null);
+      }
+      setTimeout(() => setToastMessage(null), 4000);
+    }
+  };
+
+  const handleExpireSubscription = async (org: RegisteredOrganization) => {
+    if (!confirm(`Expire subscription for "${org.name}" immediately? Customer will not be able to access premium tools until renewed.`)) {
+      return;
+    }
+    await expireOrganizationSubscription(org.id);
+    setToastMessage(`Subscription for "${org.name}" marked as EXPIRED/SUSPENDED.`);
+    loadData();
+    if (selectedOrgForInspection?.id === org.id) {
+      setSelectedOrgForInspection((prev) => prev ? { ...prev, status: 'SUSPENDED' } : null);
+    }
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const handleApproveOrg = async (org: RegisteredOrganization) => {
+    await approveOrganization(org.id);
+    setToastMessage(`✅ Account approved & activated for "${org.name}"! Client can now log in.`);
+    loadData();
+    if (selectedOrgForInspection?.id === org.id) {
+      setSelectedOrgForInspection((prev) => prev ? { ...prev, status: 'ACTIVE' } : null);
+    }
+    setTimeout(() => setToastMessage(null), 5000);
+  };
+
+  const handleSaveMasterPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (masterPassword.length < 6) {
+      setPasswordError('Password must be at least 6 characters long.');
+      return;
+    }
+    if (masterPassword !== confirmPassword) {
+      setPasswordError('Passwords do not match.');
+      return;
+    }
+    setSuperAdminPassword(masterPassword);
+    setIsPasswordModalOpen(false);
+    setToastMessage('✅ Super Admin master password successfully configured!');
+    setMasterPassword('');
+    setConfirmPassword('');
+    setPasswordError('');
+    setTimeout(() => setToastMessage(null), 5000);
+  };
+
+  const handleSaveCustomPlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPlanOrg) return;
+
+    await updateOrganizationCustomPlan(editingPlanOrg.id, {
+      planName: customPlanName || editingPlanOrg.planName,
+      mrr: Number(customMrr) || 0,
+      billingCycle: customBillingCycle,
+      status: editingPlanOrg.status,
+      subscriptionExpiresAt: customExpiryDate || editingPlanOrg.subscriptionExpiresAt,
+    });
+
+    setToastMessage(`✅ Plan & Pricing updated for "${editingPlanOrg.name}" (₹${customMrr}/mo)!`);
+    setEditingPlanOrg(null);
+    loadData();
+    if (selectedOrgForInspection?.id === editingPlanOrg.id) {
+      setSelectedOrgForInspection((prev) =>
+        prev
+          ? {
+              ...prev,
+              planName: customPlanName || prev.planName,
+              mrr: Number(customMrr) || 0,
+              billingCycle: customBillingCycle,
+              subscriptionExpiresAt: customExpiryDate || prev.subscriptionExpiresAt,
+            }
+          : null
+      );
+    }
+    setTimeout(() => setToastMessage(null), 4000);
+  };
+
+  const filteredOrgs = organizations.filter((org) => {
+    const matchesSearch =
+      org.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      org.ownerEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      org.industry.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'ALL' || org.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const pendingApprovals = organizations.filter((o) => o.status === 'PENDING_APPROVAL');
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50/50 via-white to-orange-50/60 text-slate-900 font-sans p-4 md:p-8 space-y-6 relative overflow-hidden">
+      {/* Background Fluid Aura Gradients (White Canvas + Green Fluid & Orange Fluid) */}
+      <div className="absolute -top-24 left-1/4 w-[28rem] h-[28rem] bg-emerald-300/25 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="absolute top-1/3 -right-16 w-[28rem] h-[28rem] bg-orange-300/25 rounded-full blur-3xl pointer-events-none -z-10" />
+
+      {/* Top Fluid Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-6 bg-white/95 border border-emerald-200/80 rounded-3xl shadow-sm backdrop-blur-xl relative">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-orange-500 text-white flex items-center justify-center font-black text-2xl shadow-md shadow-emerald-500/20">
+            NM
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
+                NM Infotech Automation Cloud
+              </h1>
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-100 to-orange-100 text-emerald-800 border border-emerald-200">
+                SUPER ADMIN CONTROL
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-1 font-medium">
+              SaaS Central Hub • Operating as <strong className="text-emerald-700">Naman Mishra (Founder)</strong> • Multi-Client Commercial Licensing.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setIsPasswordModalOpen(true)}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <KeyRound size={14} className="text-orange-500" />
+            <span>{isSuperAdminPasswordSet() ? 'Change Master Password' : 'Setup Master Password'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsNewCompanyModalOpen(true)}
+            className="px-4 py-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus size={14} />
+            <span>+ Add Client Company</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200 shadow-xs"
+          >
+            <ExternalLink size={13} className="text-emerald-600" />
+            <span>Dashboard</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <ExternalLink size={13} />
+            <span>Public Site</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Success Toast */}
+      {toastMessage && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-xs text-emerald-800 font-bold animate-in fade-in shadow-sm">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+          <button onClick={() => setToastMessage(null)} className="text-emerald-700 font-black cursor-pointer">✕</button>
+        </div>
+      )}
+
+      {/* PENDING APPROVALS ALERT BANNER */}
+      {pendingApprovals.length > 0 && (
+        <div className="p-5 bg-gradient-to-r from-orange-50 via-amber-50 to-white border border-orange-200 rounded-3xl shadow-sm space-y-3 animate-in fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black text-sm border border-orange-200">
+                ⏳
+              </span>
+              <div>
+                <h3 className="text-sm font-black text-slate-900">
+                  {pendingApprovals.length} Customer Registration{pendingApprovals.length > 1 ? 's' : ''} Awaiting Founder Approval
+                </h3>
+                <p className="text-[11px] text-orange-700">
+                  New clients who registered on the portal cannot log in until approved by Founder Naman Mishra.
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setStatusFilter('PENDING_APPROVAL')}
+              className="text-xs font-bold text-orange-600 hover:text-orange-700 underline underline-offset-4 self-start sm:self-auto cursor-pointer"
+            >
+              Filter Pending ({pendingApprovals.length})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+            {pendingApprovals.map((pOrg) => (
+              <div key={pOrg.id} className="p-3.5 bg-white border border-orange-200 rounded-2xl flex items-center justify-between gap-3 shadow-xs">
+                <div className="overflow-hidden">
+                  <div className="font-bold text-xs text-slate-900 truncate">{pOrg.name}</div>
+                  <div className="text-[10px] text-slate-500 font-mono truncate">{pOrg.ownerEmail}</div>
+                  <div className="text-[10px] text-orange-600 font-semibold">{pOrg.planName} • ₹{pOrg.mrr}/mo</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleApproveOrg(pOrg)}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <CheckCircle2 size={13} />
+                  <span>Approve</span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* VIBRANT FLUID METRIC CARDS (Matching Dashboard Colourful Matrix Boxes) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Total Monthly Recurring Revenue (MRR) - Fluid Green Gradient */}
+        <div className="p-5 bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-500 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-emerald-500/20 fluent-card-hover">
+          <div className="flex items-center justify-between text-emerald-50 text-xs font-bold uppercase tracking-wider">
+            <span>Monthly Revenue (MRR)</span>
+            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
+              <DollarSign size={18} />
+            </div>
+          </div>
+          <div className="text-3xl font-black text-white font-mono">
+            ₹{stats.totalMrr.toLocaleString('en-IN')}
+          </div>
+          <div className="text-[11px] text-emerald-50/90 font-medium flex items-center justify-between">
+            <span>{stats.activeSubscriptions} active billing plans</span>
+            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white font-bold text-[10px]">100% Live</span>
+          </div>
+        </div>
+
+        {/* Client Companies - Fluid Orange Gradient */}
+        <div className="p-5 bg-gradient-to-br from-orange-500 via-amber-500 to-orange-400 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-orange-500/20 fluent-card-hover">
+          <div className="flex items-center justify-between text-orange-50 text-xs font-bold uppercase tracking-wider">
+            <span>Client Companies</span>
+            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
+              <Building2 size={18} />
+            </div>
+          </div>
+          <div className="text-3xl font-black text-white font-mono">
+            {stats.totalOrganizations}
+          </div>
+          <div className="text-[11px] text-orange-50/90 font-medium">
+            Multi-Tenant isolated customer accounts
+          </div>
+        </div>
+
+        {/* Workspaces - Fluid Teal/Cyan Gradient */}
+        <div className="p-5 bg-gradient-to-br from-teal-500 via-cyan-500 to-sky-500 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-teal-500/20 fluent-card-hover">
+          <div className="flex items-center justify-between text-teal-50 text-xs font-bold uppercase tracking-wider">
+            <span>Active Workspaces</span>
+            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
+              <Sliders size={18} />
+            </div>
+          </div>
+          <div className="text-3xl font-black text-white font-mono">
+            {stats.totalWorkspaces}
+          </div>
+          <div className="text-[11px] text-teal-50/90 font-medium">
+            Brands, clinics & business units
+          </div>
+        </div>
+
+        {/* Managed Users - Fluid Indigo/Purple Gradient */}
+        <div className="p-5 bg-gradient-to-br from-indigo-500 via-purple-500 to-violet-500 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-indigo-500/20 fluent-card-hover">
+          <div className="flex items-center justify-between text-indigo-50 text-xs font-bold uppercase tracking-wider">
+            <span>Sub-Users Managed</span>
+            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
+              <Users size={18} />
+            </div>
+          </div>
+          <div className="text-3xl font-black text-white font-mono">
+            {stats.totalUsers}
+          </div>
+          <div className="text-[11px] text-indigo-50/90 font-medium">
+            Company operators & specialists
+          </div>
+        </div>
+      </div>
+
+      {/* CLIENT COMPANIES MANAGEMENT TABLE */}
+      <div className="p-6 bg-white border border-slate-200 rounded-3xl space-y-4 shadow-sm">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+              <span>Client Organizations & Subscriptions</span>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono font-bold border border-emerald-200">
+                {filteredOrgs.length}
+              </span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Click any company row to inspect users, units, trial status, and subscription expiration.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search companies by name or email..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-hidden focus:border-emerald-500 w-64"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              {['ALL', 'PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED'].map((filter) => (
+                <button
+                  key={filter}
+                  onClick={() => setStatusFilter(filter)}
+                  className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                    statusFilter === filter
+                      ? 'bg-gradient-to-r from-emerald-600 to-orange-500 text-white font-black shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {filter === 'PENDING_APPROVAL'
+                    ? `PENDING (${pendingApprovals.length})`
+                    : filter}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-[10px] font-black uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-2">
+              <tr>
+                <th className="py-3 px-3">Company & Industry</th>
+                <th className="py-3 px-3">Admin / Contact</th>
+                <th className="py-3 px-3">Plan & Tier</th>
+                <th className="py-3 px-3">MRR & Cycle</th>
+                <th className="py-3 px-3">Expiry / Trial</th>
+                <th className="py-3 px-3">Units & Users</th>
+                <th className="py-3 px-3">Status</th>
+                <th className="py-3 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 font-medium">
+              {isLoading ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-8 text-slate-500">
+                    Loading organizations...
+                  </td>
+                </tr>
+              ) : filteredOrgs.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="text-center py-10 text-slate-500">
+                    No client companies found matching this filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredOrgs.map((org) => {
+                  const isTrial = org.status === 'TRIALING' || org.isTrial;
+                  const expiryText = org.subscriptionExpiresAt
+                    ? new Date(org.subscriptionExpiresAt).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : '1 Month Auto-Renew';
+
+                  return (
+                    <tr
+                      key={org.id}
+                      onClick={() => setSelectedOrgForInspection(org)}
+                      className="hover:bg-emerald-50/40 transition-colors cursor-pointer group"
+                    >
+                      <td className="py-3.5 px-3">
+                        <div className="font-black text-slate-900 text-sm group-hover:text-emerald-700 transition-colors flex items-center gap-1.5">
+                          {org.name}
+                          <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-opacity text-emerald-600" />
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">{org.industry}</div>
+                      </td>
+
+                      <td className="py-3.5 px-3">
+                        <div className="font-bold text-slate-800">{org.ownerName}</div>
+                        <div className="text-[11px] text-emerald-700 font-mono">{org.ownerEmail}</div>
+                        {org.ownerPhone && <div className="text-[10px] text-slate-500">{org.ownerPhone}</div>}
+                      </td>
+
+                      <td className="py-3.5 px-3">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <Tag size={11} />
+                          <span>{org.planName}</span>
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-3">
+                        <div className="font-black text-emerald-700 font-mono">₹{org.mrr.toLocaleString('en-IN')} /mo</div>
+                        <div className="text-[10px] text-slate-500 font-mono uppercase">{org.billingCycle}</div>
+                      </td>
+
+                      <td className="py-3.5 px-3">
+                        {isTrial ? (
+                          <div className="text-orange-600 text-xs font-bold flex items-center gap-1">
+                            <Clock size={12} />
+                            <span>14-Day Trial</span>
+                          </div>
+                        ) : (
+                          <div className="text-slate-700 text-xs font-medium flex items-center gap-1">
+                            <Calendar size={12} className="text-slate-400" />
+                            <span>{expiryText}</span>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-3">
+                        <div className="text-slate-800 font-bold">{org.workspacesCount} Units</div>
+                        <div className="text-[11px] text-slate-500">{org.usersCount} Team Members</div>
+                      </td>
+
+                      <td className="py-3.5 px-3">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                            org.status === 'ACTIVE'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : org.status === 'TRIALING'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : org.status === 'PENDING_APPROVAL'
+                              ? 'bg-orange-50 text-orange-700 border border-orange-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              org.status === 'ACTIVE'
+                                ? 'bg-emerald-500'
+                                : org.status === 'TRIALING'
+                                ? 'bg-amber-500'
+                                : org.status === 'PENDING_APPROVAL'
+                                ? 'bg-orange-500'
+                                : 'bg-rose-500'
+                            }`}
+                          />
+                          <span>{org.status === 'PENDING_APPROVAL' ? 'PENDING' : org.status}</span>
+                        </span>
+                      </td>
+
+                      <td className="py-3.5 px-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {org.status === 'PENDING_APPROVAL' ? (
+                            <button
+                              type="button"
+                              onClick={() => handleApproveOrg(org)}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                              title="Approve Customer Registration"
+                            >
+                              <CheckCircle2 size={12} />
+                              <span>Approve</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(org)}
+                              className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
+                                org.status === 'ACTIVE' || org.status === 'TRIALING'
+                                  ? 'text-rose-600 hover:bg-rose-50 border border-rose-200'
+                                  : 'text-emerald-700 hover:bg-emerald-50 border border-emerald-200'
+                              }`}
+                              title={org.status === 'ACTIVE' ? 'Suspend Company Access' : 'Activate Company Access'}
+                            >
+                              {org.status === 'ACTIVE' || org.status === 'TRIALING' ? 'Suspend' : 'Activate'}
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPlanOrg(org);
+                              setCustomPlanName(org.planName);
+                              setCustomMrr(org.mrr);
+                              setCustomBillingCycle(org.billingCycle);
+                              setCustomExpiryDate(org.subscriptionExpiresAt?.slice(0, 10) || '');
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-bold text-orange-600 hover:bg-orange-50 border border-orange-200 rounded-lg transition-colors cursor-pointer"
+                            title="Set Custom Pricing or Plan"
+                          >
+                            Plan
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCompany(org)}
+                            className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors cursor-pointer"
+                            title="Delete Company Permanently"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* INSPECTION DRAWER: Full Company Details, Users, Units & Expiry */}
+      {selectedOrgForInspection && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-end animate-in fade-in">
+          <div className="w-full max-w-xl h-full bg-white border-l border-emerald-200 p-6 overflow-y-auto space-y-6 shadow-2xl animate-in slide-in-from-right duration-200">
+            {/* Header */}
+            <div className="flex items-start justify-between pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center font-black text-xl shadow-md">
+                  {selectedOrgForInspection.name.charAt(0)}
+                </div>
+                <div>
+                  <h3 className="text-lg font-black text-slate-900">{selectedOrgForInspection.name}</h3>
+                  <p className="text-xs text-slate-500">{selectedOrgForInspection.industry}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setSelectedOrgForInspection(null)}
+                className="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Quick Status Pill & Expiry */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-orange-50 border border-emerald-200 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Subscription Status</span>
+                <span className="text-sm font-black text-emerald-700 flex items-center gap-1.5 mt-0.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  {selectedOrgForInspection.status}
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Plan Expiration</span>
+                <span className="text-xs font-mono font-bold text-orange-600">
+                  {selectedOrgForInspection.subscriptionExpiresAt
+                    ? new Date(selectedOrgForInspection.subscriptionExpiresAt).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })
+                    : 'Auto-Renewing Monthly'}
+                </span>
+              </div>
+            </div>
+
+            {/* Plan & Pricing Overview */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+                <Tag size={13} className="text-emerald-600" /> Plan & Billing Terms
+              </h4>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                  <span className="text-slate-500 block text-[10px]">Tier</span>
+                  <span className="font-bold text-slate-900 text-sm">{selectedOrgForInspection.planName}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                  <span className="text-slate-500 block text-[10px]">MRR Rate</span>
+                  <span className="font-mono font-bold text-emerald-700 text-sm">
+                    ₹{selectedOrgForInspection.mrr.toLocaleString('en-IN')} /mo
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                  <span className="text-slate-500 block text-[10px]">Billing Cycle</span>
+                  <span className="font-bold text-slate-800 capitalize">{selectedOrgForInspection.billingCycle}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                  <span className="text-slate-500 block text-[10px]">Company ID</span>
+                  <span className="font-mono text-[10px] text-slate-500 truncate block">{selectedOrgForInspection.id}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Admin Contact Details */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+                <Users size={13} className="text-orange-500" /> Account Owner & Administrator
+              </h4>
+              <div className="space-y-1.5 pt-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Contact Name:</span>
+                  <span className="font-bold text-slate-900">{selectedOrgForInspection.ownerName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Login Email:</span>
+                  <span className="font-mono text-emerald-700">{selectedOrgForInspection.ownerEmail}</span>
+                </div>
+                {selectedOrgForInspection.ownerPhone && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Phone:</span>
+                    <span className="text-slate-700">{selectedOrgForInspection.ownerPhone}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Member Since:</span>
+                  <span className="text-slate-600">
+                    {new Date(selectedOrgForInspection.createdAt).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Actions Panel */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider">
+                Founder Governance Controls
+              </h4>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPlanOrg(selectedOrgForInspection);
+                    setCustomPlanName(selectedOrgForInspection.planName);
+                    setCustomMrr(selectedOrgForInspection.mrr);
+                    setCustomBillingCycle(selectedOrgForInspection.billingCycle);
+                    setCustomExpiryDate(selectedOrgForInspection.subscriptionExpiresAt?.slice(0, 10) || '');
+                  }}
+                  className="p-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-xs font-bold transition-all text-center cursor-pointer"
+                >
+                  Edit Plan & Price
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleExpireSubscription(selectedOrgForInspection)}
+                  className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all text-center cursor-pointer"
+                >
+                  Expire Subscription
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleToggleStatus(selectedOrgForInspection)}
+                  className="p-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition-all text-center cursor-pointer"
+                >
+                  {selectedOrgForInspection.status === 'ACTIVE' ? 'Suspend Access' : 'Activate Access'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCompany(selectedOrgForInspection)}
+                  className="p-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1"
+                >
+                  <Trash2 size={13} />
+                  <span>Delete Company</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const newPass = prompt(`Enter new login password for "${selectedOrgForInspection.ownerEmail}" (min 6 chars):`);
+                    if (!newPass) return;
+                    const res = await resetCompanyAdminPassword(selectedOrgForInspection.id, newPass);
+                    if (res.success) {
+                      setToastMessage(`🔑 Password updated for "${selectedOrgForInspection.ownerEmail}"!`);
+                    } else {
+                      alert(res.error || 'Failed to update password');
+                    }
+                    setTimeout(() => setToastMessage(null), 4000);
+                  }}
+                  className="col-span-2 p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <KeyRound size={13} className="text-orange-500" />
+                  <span>Set / Reset Client Login Password</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const expiry = selectedOrgForInspection.subscriptionExpiresAt || new Date(Date.now() + 5 * 86400000).toISOString();
+                  const daysLeft = Math.ceil((new Date(expiry).getTime() - Date.now()) / 86400000);
+                  const log = await sendRenewalReminderEmail({
+                    to: selectedOrgForInspection.ownerEmail,
+                    companyName: selectedOrgForInspection.name,
+                    ownerName: selectedOrgForInspection.ownerName,
+                    planName: selectedOrgForInspection.planName,
+                    mrr: selectedOrgForInspection.mrr,
+                    renewalDate: expiry,
+                    daysRemaining: daysLeft,
+                  });
+                  setToastMessage(
+                    log.status === 'SENT_VIA_EDGE'
+                      ? `📧 Renewal Reminder sent from info@namanmishra.in to ${selectedOrgForInspection.ownerEmail}!`
+                      : `📧 Renewal Reminder queued from info@namanmishra.in for ${selectedOrgForInspection.ownerEmail} (Deploy send-saas-email Edge Function for live SMTP/Resend delivery).`
+                  );
+                  setTimeout(() => setToastMessage(null), 5000);
+                }}
+                className="w-full py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-bold text-xs transition-all text-center cursor-pointer"
+              >
+                Send Renewal Reminder Email (info@namanmishra.in)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const amountStr = prompt(`Enter WhatsApp Credits to add for "${selectedOrgForInspection.name}":`, '5000');
+                  const addCredits = Number(amountStr);
+                  if (!addCredits || addCredits <= 0) return;
+                  const key = `nm_whatsapp_wallet_credits_${selectedOrgForInspection.id}`;
+                  const current = Number(localStorage.getItem(key) || '0');
+                  localStorage.setItem(key, String(current + addCredits));
+                  setToastMessage(`✅ Added ${addCredits.toLocaleString('en-IN')} WhatsApp Credits to "${selectedOrgForInspection.name}" (New Balance: ${(current + addCredits).toLocaleString('en-IN')})!`);
+                  setTimeout(() => setToastMessage(null), 4000);
+                }}
+                className="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition-all text-center cursor-pointer"
+              >
+                + Add / Recharge WhatsApp Credits
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.setItem('sbh_selected_business_id', 'all');
+                  localStorage.setItem('nm_active_desk_org_id', selectedOrgForInspection.id);
+                  localStorage.setItem(
+                    'nm_active_desk_org_meta',
+                    JSON.stringify({
+                      id: selectedOrgForInspection.id,
+                      name: selectedOrgForInspection.name,
+                      ownerName: selectedOrgForInspection.ownerName,
+                      ownerEmail: selectedOrgForInspection.ownerEmail,
+                    })
+                  );
+                  window.dispatchEvent(new Event('nm-desk-org-changed'));
+                  navigate('/dashboard');
+                }}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-black text-xs transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer mt-2"
+              >
+                <ExternalLink size={14} />
+                <span>Open Command Desk as this Client</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 1: ADD CLIENT COMPANY DIRECTLY */}
+      {isNewCompanyModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-emerald-200 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 animate-in fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                  <Plus size={18} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Add Client Company</h3>
+                  <p className="text-xs text-slate-500">Instantly provision isolated company workspace</p>
+                </div>
+              </div>
+              <button onClick={() => setIsNewCompanyModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateCompany} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Company Name</label>
+                  <input
+                    type="text"
+                    value={newCompanyName}
+                    onChange={(e) => setNewCompanyName(e.target.value)}
+                    placeholder="e.g. Apex Hospital Group"
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Industry</label>
+                  <select
+                    value={newIndustry}
+                    onChange={(e) => setNewIndustry(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                  >
+                    <option value="Healthcare & Hospital Chain">Healthcare & Hospital Chain</option>
+                    <option value="Pathology & Diagnostic Centre">Pathology & Diagnostic Centre</option>
+                    <option value="Dental Clinic & Cosmetic">Dental Clinic & Cosmetic</option>
+                    <option value="Digital Marketing Agency">Digital Marketing Agency</option>
+                    <option value="Retail & Enterprise Brand">Retail & Enterprise Brand</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Owner / Administrator Name</label>
+                  <input
+                    type="text"
+                    value={newOwnerName}
+                    onChange={(e) => setNewOwnerName(e.target.value)}
+                    placeholder="Dr. Rajesh Kumar"
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Owner Email</label>
+                  <input
+                    type="email"
+                    value={newOwnerEmail}
+                    onChange={(e) => setNewOwnerEmail(e.target.value)}
+                    placeholder="rajesh@hospital.com"
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Phone Number</label>
+                  <input
+                    type="text"
+                    value={newOwnerPhone}
+                    onChange={(e) => setNewOwnerPhone(e.target.value)}
+                    placeholder="+91 98765 00000"
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Initial Password</label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Subscription Plan</label>
+                  <select
+                    value={newPlanId}
+                    onChange={(e) => setNewPlanId(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                  >
+                    {DEFAULT_SAAS_PLANS.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} (₹{p.priceMonthly}/mo)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Billing Cycle</label>
+                  <select
+                    value={newBillingCycle}
+                    onChange={(e) => setNewBillingCycle(e.target.value as 'MONTHLY' | 'YEARLY')}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                  >
+                    <option value="MONTHLY">Monthly Billing</option>
+                    <option value="YEARLY">Annual (Yearly) Billing</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                <div>
+                  <span className="font-bold text-slate-900 block">Provision as 14-Day Free Trial</span>
+                  <span className="text-[10px] text-slate-500">Account will start in TRIALING status</span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={newIsTrial}
+                  onChange={(e) => setNewIsTrial(e.target.checked)}
+                  className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsNewCompanyModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-black shadow-md shadow-emerald-600/20"
+                >
+                  Provision Company Account
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 2: EDIT PLAN, MRR & EXPIRATION DATE */}
+      {editingPlanOrg && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-orange-200 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Tag size={18} className="text-orange-500" />
+                <h3 className="font-bold text-slate-900 text-sm">Edit Plan & Pricing: {editingPlanOrg.name}</h3>
+              </div>
+              <button onClick={() => setEditingPlanOrg(null)} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCustomPlan} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Custom Plan Name</label>
+                <input
+                  type="text"
+                  value={customPlanName}
+                  onChange={(e) => setCustomPlanName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-orange-500"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Monthly Fee (₹ MRR)</label>
+                  <input
+                    type="number"
+                    value={customMrr}
+                    onChange={(e) => setCustomMrr(Number(e.target.value))}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-emerald-700 font-mono font-bold focus:border-orange-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Billing Cycle</label>
+                  <select
+                    value={customBillingCycle}
+                    onChange={(e) => setCustomBillingCycle(e.target.value as 'MONTHLY' | 'YEARLY')}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-orange-500"
+                  >
+                    <option value="MONTHLY">Monthly</option>
+                    <option value="YEARLY">Yearly</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Plan Expiration / Renewal Date</label>
+                <input
+                  type="date"
+                  value={customExpiryDate}
+                  onChange={(e) => setCustomExpiryDate(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-orange-500"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingPlanOrg(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-emerald-600 hover:from-orange-400 hover:to-emerald-500 text-white font-bold"
+                >
+                  Save Plan & Expiry
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: SETUP MASTER PASSWORD */}
+      {isPasswordModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-emerald-200 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 animate-in fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <KeyRound size={18} className="text-emerald-600" />
+                <h3 className="font-bold text-slate-900 text-sm">Super Admin Master Password</h3>
+              </div>
+              <button onClick={() => setIsPasswordModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+
+            {passwordError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-bold">
+                {passwordError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveMasterPassword} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">New Password (Min 6 chars)</label>
+                <input
+                  type="password"
+                  value={masterPassword}
+                  onChange={(e) => setMasterPassword(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Confirm Password</label>
+                <input
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-emerald-500"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-bold"
+                >
+                  Update Master Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

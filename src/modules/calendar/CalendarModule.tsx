@@ -29,140 +29,26 @@ interface CalendarScheduleItem {
   notes?: string;
 }
 
-const INITIAL_SCHEDULE_ITEMS: CalendarScheduleItem[] = [
-  {
-    id: 'TSK-2026-001',
-    title: 'YouTube Health Talk: Cataract vs Lasik by Chief Surgeon',
-    channel: 'youtube',
-    businessId: 'sbh-eye',
-    businessName: 'Sai Baba Eye Hospital',
-    date: '2026-11-29',
-    time: '11:00 AM',
-    assignedTo: 'Naman Mishra',
-    assignedRole: 'Marketing Lead',
-    stage: 'pending_director_approval',
-    proofRequired: true,
-    notes: 'Script drafted. Director approval needed before thumbnail & render publish.',
-  },
-  {
-    id: 'TSK-2026-002',
-    title: 'Instagram Reel: Safe Maternity & NICU Tour',
-    channel: 'instagram',
-    businessId: 'sbh-women',
-    businessName: "Sai Baba Women's Hospital",
-    date: '2026-11-29',
-    time: '05:30 PM',
-    assignedTo: 'Ananya Roy',
-    assignedRole: 'Social Media Exec',
-    stage: 'approved',
-    proofRequired: true,
-    notes: 'Approved by Director. Video ready for upload.',
-  },
-  {
-    id: 'TSK-2026-003',
-    title: 'Free Rural Eye Screening Camp — Sehore District',
-    channel: 'camp',
-    businessId: 'sbh-eye',
-    businessName: 'Sai Baba Eye Hospital',
-    date: '2026-11-30',
-    time: '09:00 AM - 04:00 PM',
-    assignedTo: 'Vikas Agarwal',
-    assignedRole: 'Ground Coordinator',
-    stage: 'approved',
-    proofRequired: true,
-    notes: '3 Doctors, 2 Optometrists, Bus transport confirmed.',
-  },
-  {
-    id: 'TSK-2026-004',
-    title: 'Meta Ads: Contoura Vision Winter Promotion Launch',
-    channel: 'facebook',
-    businessId: 'sbh-eye',
-    businessName: 'Sai Baba Eye Hospital',
-    date: '2026-11-30',
-    time: '08:00 AM',
-    assignedTo: 'Naman Mishra',
-    assignedRole: 'Media Buyer',
-    stage: 'approved',
-    proofRequired: false,
-    notes: '₹35,000 monthly budget allocation approved.',
-  },
-  {
-    id: 'TSK-2026-005',
-    title: 'WhatsApp Automation: Patient Checkup Follow-up Broadcast',
-    channel: 'whatsapp',
-    businessId: 'sbh-women',
-    businessName: "Sai Baba Women's Hospital",
-    date: '2026-12-01',
-    time: '10:00 AM',
-    assignedTo: 'Pooja Verma',
-    assignedRole: 'CRM Executive',
-    stage: 'draft',
-    proofRequired: false,
-    notes: 'Template approved by Meta. Pending Director final greenlight.',
-  },
-  {
-    id: 'TSK-2026-006',
-    title: 'Google My Business (GMB): Sai Baba Women\'s Hospital Maternity Care & LDR Suites Update',
-    channel: 'google_business',
-    businessId: 'sbh-women',
-    businessName: "Sai Baba Women's Hospital",
-    date: '2026-11-28',
-    time: '10:00 AM',
-    assignedTo: 'Pooja Verma',
-    assignedRole: 'Social Media Lead',
-    stage: 'completed',
-    proofRequired: false,
-    notes: 'GMB Post live on Google Maps with Call Now button.',
-  },
-  {
-    id: 'TSK-2026-007',
-    title: 'Google My Business (GMB): Winter Laser Skin Rejuvenation Special',
-    channel: 'google_business',
-    businessId: 'sbh-skin',
-    businessName: 'SBH Skin Clinic & Medi Beauty Salon',
-    date: '2026-11-28',
-    time: '11:30 AM',
-    assignedTo: 'Rahul Singh',
-    assignedRole: 'Marketing Exec',
-    stage: 'approved',
-    proofRequired: false,
-    notes: 'Uploaded to SBH Skin GMB with consultation link.',
-  },
-  {
-    id: 'TSK-2026-008',
-    title: 'Instagram Reel: Fractional CO2 Acne Scar 3-Month Progress',
-    channel: 'instagram',
-    businessId: 'sbh-skin',
-    businessName: 'SBH Skin Clinic & Medi Beauty Salon',
-    date: '2026-11-29',
-    time: '04:00 PM',
-    assignedTo: 'Rahul Singh',
-    assignedRole: 'Marketing Exec',
-    stage: 'approved',
-    proofRequired: true,
-    notes: 'Patient consent signed. Video rendered in 9:16.',
-  },
-  {
-    id: 'TSK-2026-009',
-    title: 'Dainik Bhaskar Main City Front Quarter Color Print Ad',
-    channel: 'print',
-    businessId: 'sbh-women',
-    businessName: "Sai Baba Women's Hospital",
-    date: '2026-11-28',
-    time: 'Morning Edition',
-    assignedTo: 'Ramesh Sen',
-    assignedRole: 'Print Vendor Coordinator',
-    stage: 'escalated',
-    proofRequired: true,
-    notes: 'OVERDUE: Newspaper clipping proof not submitted yet!',
-  },
-];
-
 export const CalendarModule: React.FC = () => {
   const { businesses, selectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
-  const [items, setItems] = useState<CalendarScheduleItem[]>(INITIAL_SCHEDULE_ITEMS);
+  const [items, setItems] = useState<CalendarScheduleItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('nm_calendar_schedule_items');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  React.useEffect(() => {
+    localStorage.setItem('nm_calendar_schedule_items', JSON.stringify(items));
+  }, [items]);
   const [selectedUnit, setSelectedUnit] = useState<string>(
     selectedBusinessId === 'all' ? 'all' : selectedBusinessId
   );

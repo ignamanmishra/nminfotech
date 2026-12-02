@@ -13,8 +13,16 @@ export interface GoogleReviewRecord {
   replyText?: string;
 }
 
-export async function fetchReviews(businessId?: string): Promise<GoogleReviewRecord[]> {
+export async function fetchReviews(businessId?: string, organizationId?: string): Promise<GoogleReviewRecord[]> {
   try {
+    // Strictly isolate Supabase reviews by organizationId (UUID); never leak seeded/other-tenant reviews
+    const isUuid = Boolean(
+      organizationId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId)
+    );
+    if (!isUuid) {
+      return [];
+    }
+
     let query = supabase
       .from('reviews')
       .select(`
@@ -26,10 +34,11 @@ export async function fetchReviews(businessId?: string): Promise<GoogleReviewRec
         review_date,
         sentiment,
         response_status,
-        businesses (
+        businesses!inner (
           id,
           name,
-          slug
+          slug,
+          organization_id
         ),
         review_responses (
           id,
@@ -38,6 +47,7 @@ export async function fetchReviews(businessId?: string): Promise<GoogleReviewRec
           created_at
         )
       `)
+      .eq('businesses.organization_id', organizationId)
       .order('review_date', { ascending: false });
 
     if (businessId && businessId !== 'all') {

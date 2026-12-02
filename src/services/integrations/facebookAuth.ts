@@ -33,6 +33,8 @@ export const META_SCOPES = [
   'pages_show_list',
   'pages_read_engagement',
   'ads_read',
+  'leads_retrieval',
+  'instagram_basic',
 ].join(',');
 
 export interface FacebookLoginResult {
@@ -112,13 +114,24 @@ export async function launchFacebookLogin(appId?: string): Promise<FacebookLogin
       return;
     }
 
+    // Meta JS SDK blocks FB.login() on non-HTTPS pages (like http://localhost).
+    // On HTTP, redirect directly to Meta's OAuth dialog so it works seamlessly.
+    if (window.location.protocol !== 'https:') {
+      const currentPath = window.location.pathname || '/meta-ads';
+      const redirectUri = encodeURIComponent(`${window.location.origin}${currentPath}`);
+      const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${metaAppId}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(META_SCOPES)}&response_type=token`;
+      window.location.href = oauthUrl;
+      resolve({ success: false, error: 'REDIRECTING' });
+      return;
+    }
+
     // Popup timeout protection
     let finished = false;
     const popupTimer = setTimeout(() => {
       if (!finished) {
         finished = true;
         // If popup was blocked or hung, redirect directly to Facebook OAuth
-        const redirectUri = encodeURIComponent(`${window.location.origin}/social`);
+        const redirectUri = encodeURIComponent(`${window.location.origin}${window.location.pathname || '/social'}`);
         const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${metaAppId}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(META_SCOPES)}&response_type=token`;
         window.location.href = oauthUrl;
         resolve({ success: false, error: 'REDIRECTING' });
@@ -155,11 +168,17 @@ export async function launchFacebookLogin(appId?: string): Promise<FacebookLogin
               );
               const adsData = await adsRes.json();
 
+              const userName = userData.name || 'Facebook Operator';
+              localStorage.setItem('sbh_meta_user_token', token);
+              localStorage.setItem('sbh_meta_logged_in', 'true');
+              localStorage.setItem('sbh_meta_user_name', userName);
+              if (userId) localStorage.setItem('sbh_meta_user_id', userId);
+
               resolve({
                 success: true,
                 accessToken: token,
                 userId: userId,
-                userName: userData.name || 'Facebook Operator',
+                userName: userName,
                 pages: (pagesData.data || []).map((p: any) => ({
                   id: p.id,
                   name: p.name,

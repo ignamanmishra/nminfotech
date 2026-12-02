@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { useAuth } from '@/hooks/useAuth';
+import { useBusiness } from '@/hooks/useBusiness';
 import {
   Bot,
   Send,
@@ -17,20 +19,37 @@ interface ChatMessage {
   timestamp: string;
 }
 
-const PRESET_QUESTIONS = [
-  'November me SBH Eye ka total marketing spend aur CPL kaisa raha?',
-  'Kaun se Meta Ads campaign ka CPL sabse zyada hai?',
-  'Kitne Google reviews unanswered hain aur critical feedback kya hai?',
-  'Bhopal Rural Eye Camp ke photo proofs upload hue ya pending hain?',
-  'December content calendar suggestions for SBH Women Hospital',
-];
-
 export const AiAssistantModule: React.FC = () => {
+  const { user } = useAuth();
+  const { businesses } = useBusiness();
+  const orgId = user?.organizationId || 'default';
+
+  const companyName = useMemo(() => {
+    try {
+      const orgsRaw = localStorage.getItem('nm_saas_organizations_list');
+      if (orgsRaw) {
+        const orgs = JSON.parse(orgsRaw);
+        const found = orgs.find((o: any) => o.id === orgId);
+        if (found?.name) return found.name;
+      }
+    } catch {
+      // ignore
+    }
+    return user?.fullName || 'Your Company';
+  }, [orgId, user?.fullName]);
+
+  const PRESET_QUESTIONS = [
+    `${companyName} ke connected units aur active channels ka status kya hai?`,
+    'Kitne Google reviews unanswered hain aur average rating kya hai?',
+    'Meta Ads spend aur leads performance summary dikhao',
+    'Content calendar aur engagement improve karne ke suggestions do',
+  ];
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'm1',
       sender: 'assistant',
-      text: 'Namaste! Main SBH Marketing Intelligence Assistant hoon. Main aapke marketing campaigns, budgets, patient lead velocity, review triage, aur operational task SLAs par data-driven answers de sakta hoon. (Note: Clinical medical advice ya patient diagnostic information access karna strictly restricted hai).',
+      text: `Namaste! Main ${companyName} Marketing Intelligence Assistant hoon. Main aapke connected units, Meta Ads spend/leads, Google Reviews, YouTube & Social channels par live data ke basis par answers de sakta hoon.`,
       timestamp: 'Just now',
     },
   ]);
@@ -56,17 +75,52 @@ export const AiAssistantModule: React.FC = () => {
       let response = '';
       const lower = textToSend.toLowerCase();
 
-      if (lower.includes('eye') || lower.includes('spend')) {
-        response =
-          'SBH Eye Hospital ka November total spend ₹1,40,000 raha hai, jisme 260 leads capture hue at an optimized CPL of ₹538. Blade-Free Contoura Lasik campaign best performer raha hai. Halanki, Bhopal Rural Camp ke verified photo proofs abhi overdue hain.';
-      } else if (lower.includes('review') || lower.includes('unanswered')) {
-        response =
-          'Currently across all 4 SBH units, 7 Google reviews unanswered hain. Sabse critical 1-star review SBH Women Hospital OPD ultrasound delay se related hai (posted 2 hours ago). Iska AI response draft approval queue me submit kiya gaya hai.';
-      } else if (lower.includes('camp') || lower.includes('proof')) {
-        response =
-          'Bhopal Rural Mega Eye Camp (Nov 24) me 310 attendance aur 46 hospital leads capture hue the. Lekin verified photo proof abhi tak coordinator ne upload nahi kiya hai, jisse ye task Director SLA Breach escalation queue me active hai.';
+      const gmbReviews = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(`nm_gmb_reviews_${orgId}`) || '[]');
+        } catch {
+          return [];
+        }
+      })();
+      const gmbLocs = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(`nm_gmb_locations_${orgId}`) || '[]');
+        } catch {
+          return [];
+        }
+      })();
+      const ytChannels = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(`nm_youtube_channels_${orgId}`) || '[]');
+        } catch {
+          return [];
+        }
+      })();
+      const fbPages = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(`nm_facebook_pages_${orgId}`) || '[]');
+        } catch {
+          return [];
+        }
+      })();
+
+      if (lower.includes('review') || lower.includes('unanswered') || lower.includes('rating')) {
+        const unreplied = gmbReviews.filter((r: any) => r.replyStatus !== 'PUBLISHED').length;
+        const avg = gmbReviews.length > 0
+          ? (gmbReviews.reduce((s: number, r: any) => s + (r.starRating || 5), 0) / gmbReviews.length).toFixed(1)
+          : '0.0';
+        response = gmbReviews.length === 0
+          ? `${companyName} me abhi koi Google Business reviews sync nahi hue hain. Google My Business page par jakar apna GMB account connect karein.`
+          : `${companyName} ke ${gmbLocs.length} GMB location(s) par total ${gmbReviews.length} reviews synced hain (Average Rating: ${avg}★). Isme se ${unreplied} reviews abhi unreplied hain jinka human-like AI reply aap 1 click me generate kar sakte hain.`;
+      } else if (lower.includes('unit') || lower.includes('channel') || lower.includes('status')) {
+        response = `${companyName} ke paas abhi ${businesses.length} workspace unit(s) (${businesses.map((b) => b.name).join(', ') || 'None'}) hain. Connected channels: ${fbPages.length} Facebook Page(s), ${ytChannels.length} YouTube Channel(s), aur ${gmbLocs.length} Google Business Profile(s).`;
+      } else if (lower.includes('spend') || lower.includes('ads') || lower.includes('lead')) {
+        const hasMeta = Boolean(localStorage.getItem(`nm_meta_token_${orgId}`));
+        response = hasMeta
+          ? `${companyName} ka Meta Ads token connected hai. Live campaign spend aur leads breakdown dekhne ke liye Meta Ads & Spend ya Analytics & ROI tab open karein.`
+          : `${companyName} me abhi koi Meta Ad Account connect nahi hai (Spend: ₹0, Leads: 0). Meta Ads & Spend page se apna Meta account connect karein.`;
       } else {
-        response = `SBH Marketing Command Center data analysis: Current active campaigns across all units running within planned budgets. Total leads: 842. Average group-wide CPL: ₹308.70. Operational recommendation: Prioritize closing overdue SLA tasks before festive weekend.`;
+        response = `${companyName} Marketing Summary: ${businesses.length} active unit(s), ${gmbLocs.length} GMB profile(s) (${gmbReviews.length} reviews), ${fbPages.length} Facebook page(s), aur ${ytChannels.length} YouTube channel(s) connected hain. Koi bhi naya channel connect karne par live insights turant update ho jayenge.`;
       }
 
       setMessages((prev) => [
@@ -79,13 +133,13 @@ export const AiAssistantModule: React.FC = () => {
         },
       ]);
       setIsTyping(false);
-    }, 700);
+    }, 500);
   };
 
   return (
     <PageContainer
-      title="Guardrailed AI Marketing Intelligence"
-      subtitle="Context-Aware Natural Language Decision Support Across All 4 Operating Units"
+      title={`${companyName} — AI Marketing Intelligence`}
+      subtitle={`Context-Aware Decision Support Across ${businesses.length} Active Workspace Unit(s)`}
       actions={
         <Badge variant="teal" size="md">
           Strict Healthcare Policy Enforced

@@ -1,559 +1,595 @@
-import React, { useState, useMemo } from 'react';
-import { PageContainer } from '@/layouts/PageContainer';
-import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
+import React, { useState, useEffect } from 'react';
+import {
+  TrendingUp,
+  Sparkles,
+  Send,
+  MoreHorizontal,
+  Bot,
+  ArrowRight,
+  Star,
+} from 'lucide-react';
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+} from 'recharts';
 import { useBusiness } from '@/hooks/useBusiness';
 import { useAuth } from '@/hooks/useAuth';
+import { Link } from 'react-router-dom';
 import {
-  DollarSign,
-  Users,
-  Target,
-  AlertTriangle,
-  ArrowUpRight,
-  Sparkles,
-  RefreshCw,
-  Info,
-  Calendar,
-  Instagram,
-  Video,
-  Image as ImageIcon,
-  ExternalLink,
-  Eye,
-  ThumbsUp,
-  MessageCircle,
-} from 'lucide-react';
-
-interface PostAuditRecord {
-  id: string;
-  businessId: string;
-  unitName: string;
-  instagramHandle: string;
-  title: string;
-  format: 'Reel' | 'Video' | 'Photo' | 'Carousel';
-  datePeriod: 'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'last_month';
-  dateFormatted: string;
-  views: number;
-  likes: number;
-  comments: number;
-  liveUrl: string;
-}
-
-const DEMO_CONTENT_POSTS: PostAuditRecord[] = [
-  // Today (Nov 28)
-  {
-    id: 'p-1',
-    businessId: 'sbh-women',
-    unitName: "Sai Baba Women's Hospital",
-    instagramHandle: '@sbh.womenhospital',
-    title: 'Painless Labor & 24/7 Epidural Protocol Walkthrough by Chief Obstetrician',
-    format: 'Reel',
-    datePeriod: 'today',
-    dateFormatted: 'Today, 11:30 AM',
-    views: 18400,
-    likes: 1420,
-    comments: 38,
-    liveUrl: 'https://instagram.com/p/DB1029384756',
-  },
-  {
-    id: 'p-2',
-    businessId: 'sbh-skin',
-    unitName: 'SBH Skin Clinic & Medi Beauty',
-    instagramHandle: '@sbhskinclinic',
-    title: 'HydraFacial Winter Glow Special Offer Announcement',
-    format: 'Photo',
-    datePeriod: 'today',
-    dateFormatted: 'Today, 02:15 PM',
-    views: 4900,
-    likes: 310,
-    comments: 18,
-    liveUrl: 'https://instagram.com/p/DB4059687823',
-  },
-
-  // Yesterday (Kal ka update)
-  {
-    id: 'p-3',
-    businessId: 'sbh-eye',
-    unitName: 'Sai Baba Eye Hospital',
-    instagramHandle: '@sbh.eyehospital.official',
-    title: 'Blade-Free Contoura Vision: 10 Minute Procedure Explained by Surgeon',
-    format: 'Reel',
-    datePeriod: 'yesterday',
-    dateFormatted: 'Yesterday, 04:30 PM',
-    views: 32400,
-    likes: 2410,
-    comments: 84,
-    liveUrl: 'https://instagram.com/p/DB2039485761',
-  },
-  {
-    id: 'p-4',
-    businessId: 'sbh-women',
-    unitName: "Sai Baba Women's Hospital",
-    instagramHandle: '@sbh.womenhospital',
-    title: 'Welcoming Healthy Miracle Twins - NICU Level 3 Discharge Story',
-    format: 'Photo',
-    datePeriod: 'yesterday',
-    dateFormatted: 'Yesterday, 10:00 AM',
-    views: 11200,
-    likes: 940,
-    comments: 26,
-    liveUrl: 'https://instagram.com/p/DB1029384757',
-  },
-
-  // Last 7 Days
-  {
-    id: 'p-5',
-    businessId: 'sbh-skin',
-    unitName: 'SBH Skin Clinic & Medi Beauty',
-    instagramHandle: '@sbhskinclinic',
-    title: 'Fractional CO2 Laser: Pitted Acne Scar 3-Month Transformation Live Demo',
-    format: 'Reel',
-    datePeriod: 'last_7_days',
-    dateFormatted: 'Nov 25, 2026',
-    views: 28900,
-    likes: 2190,
-    comments: 64,
-    liveUrl: 'https://instagram.com/p/DB4059687824',
-  },
-  {
-    id: 'p-6',
-    businessId: 'sbh-eye',
-    unitName: 'Sai Baba Eye Hospital',
-    instagramHandle: '@sbh.eyehospital.official',
-    title: 'Free Cataract Eye Checkup Camp Alert for Senior Citizens',
-    format: 'Carousel',
-    datePeriod: 'last_7_days',
-    dateFormatted: 'Nov 23, 2026',
-    views: 14500,
-    likes: 870,
-    comments: 42,
-    liveUrl: 'https://instagram.com/p/DB2039485762',
-  },
-
-  // This Month (November)
-  {
-    id: 'p-7',
-    businessId: 'sbh-women',
-    unitName: "Sai Baba Women's Hospital",
-    instagramHandle: '@sbh.womenhospital',
-    title: 'Normal Delivery vs C-Section Mythbuster Series (Episode 1 to 4)',
-    format: 'Video',
-    datePeriod: 'this_month',
-    dateFormatted: 'Nov 18, 2026',
-    views: 68400,
-    likes: 4520,
-    comments: 340,
-    liveUrl: 'https://instagram.com/p/DB1029384758',
-  },
-  {
-    id: 'p-8',
-    businessId: 'sbh-eye',
-    unitName: 'Sai Baba Eye Hospital',
-    instagramHandle: '@sbh.eyehospital.official',
-    title: 'Chashma Hatane Ka Asaan Tarika: SMILE vs Contoura Comparison',
-    format: 'Reel',
-    datePeriod: 'this_month',
-    dateFormatted: 'Nov 12, 2026',
-    views: 54200,
-    likes: 3840,
-    comments: 142,
-    liveUrl: 'https://instagram.com/p/DB2039485763',
-  },
-
-  // Last Month (October)
-  {
-    id: 'p-9',
-    businessId: 'sbh-women',
-    unitName: "Sai Baba Women's Hospital",
-    instagramHandle: '@sbh.womenhospital',
-    title: 'Navratri Special Maternity Health Packages & Free Doctor Checkup',
-    format: 'Video',
-    datePeriod: 'last_month',
-    dateFormatted: 'Oct 24, 2026',
-    views: 82400,
-    likes: 5610,
-    comments: 412,
-    liveUrl: 'https://instagram.com/p/DB1029384759',
-  },
-  {
-    id: 'p-10',
-    businessId: 'sbh-eye',
-    unitName: 'Sai Baba Eye Hospital',
-    instagramHandle: '@sbh.eyehospital.official',
-    title: 'Diwali Festive Clear Vision Drive: 500+ Patients Treated',
-    format: 'Reel',
-    datePeriod: 'last_month',
-    dateFormatted: 'Oct 28, 2026',
-    views: 74200,
-    likes: 4890,
-    comments: 290,
-    liveUrl: 'https://instagram.com/p/DB2039485764',
-  },
-  {
-    id: 'p-11',
-    businessId: 'sbh-skin',
-    unitName: 'SBH Skin Clinic & Medi Beauty',
-    instagramHandle: '@sbhskinclinic',
-    title: 'Pre-Festive Bridal Glow Skin Bootcamp Highlights',
-    format: 'Reel',
-    datePeriod: 'last_month',
-    dateFormatted: 'Oct 15, 2026',
-    views: 46100,
-    likes: 3120,
-    comments: 184,
-    liveUrl: 'https://instagram.com/p/DB4059687825',
-  },
-];
+  fetchDirectorMetrics,
+  DirectorMetricsSummary,
+} from '@/services/saas/directorDashboardService';
 
 export const DirectorDashboard: React.FC = () => {
-  const { selectedBusiness, selectedBusinessId, isAllBusinesses } = useBusiness();
+  const { selectedBusiness, selectedBusinessId, isAllBusinesses, businesses, setSelectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
-  // Date Range Filter State
-  const [dateRangeFilter, setDateRangeFilter] = useState<
-    'today' | 'yesterday' | 'last_7_days' | 'this_month' | 'last_month'
-  >('this_month');
-  const [customDate, setCustomDate] = useState<string>('2026-11-28');
+  const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('7d');
+  const [selectedDayHover, setSelectedDayHover] = useState<number | null>(3); // Wednesday active by default
 
-  // Filter content posts by Unit + Date Period
-  const filteredPosts = useMemo(() => {
-    return DEMO_CONTENT_POSTS.filter((post) => {
-      const matchesUnit = isAllBusinesses || post.businessId === selectedBusinessId;
-      const matchesPeriod =
-        dateRangeFilter === 'this_month'
-          ? post.datePeriod !== 'last_month'
-          : post.datePeriod === dateRangeFilter;
-      return matchesUnit && matchesPeriod;
-    });
-  }, [selectedBusinessId, isAllBusinesses, dateRangeFilter]);
+  const orgId = user?.organizationId || 'default';
 
-  // Aggregate metrics
-  const totalReelsAndVideos = filteredPosts.filter(
-    (p) => p.format === 'Reel' || p.format === 'Video'
-  ).length;
-  const totalPhotosAndCarousels = filteredPosts.filter(
-    (p) => p.format === 'Photo' || p.format === 'Carousel'
-  ).length;
-  const totalViews = filteredPosts.reduce((acc, p) => acc + p.views, 0);
-  const totalLikes = filteredPosts.reduce((acc, p) => acc + p.likes, 0);
-  const totalComments = filteredPosts.reduce((acc, p) => acc + p.comments, 0);
+  // Real Data State (Starts at 0 — populates only from connected Meta Ads / GMB / YouTube accounts)
+  const [metrics, setMetrics] = useState<DirectorMetricsSummary>({
+    marketingSpend: 0,
+    metaAdSpend: 0,
+    inboundLeads: 0,
+    avgCpl: 0,
+    overdueTasks: 0,
+    criticalEscalations: 0,
+    inProgressTasks: 0,
+  });
 
-  // Active Instagram Handle for this Unit
-  const activeInstagramHandle = useMemo(() => {
-    if (selectedBusinessId === 'sbh-women') return '@sbh.womenhospital';
-    if (selectedBusinessId === 'sbh-eye') return '@sbh.eyehospital.official';
-    if (selectedBusinessId === 'sbh-skin') return '@sbhskinclinic';
-    return '@sbh.womenhospital, @sbh.eyehospital.official, @sbhskinclinic';
-  }, [selectedBusinessId]);
+  const loadData = async () => {
+    try {
+      const hasMeta = Boolean(localStorage.getItem(`nm_meta_token_${orgId}`));
+      if (!hasMeta) {
+        setMetrics({
+          marketingSpend: 0,
+          metaAdSpend: 0,
+          inboundLeads: 0,
+          avgCpl: 0,
+          overdueTasks: 0,
+          criticalEscalations: 0,
+          inProgressTasks: 0,
+        });
+        return;
+      }
+      const m = await fetchDirectorMetrics(isAllBusinesses ? undefined : selectedBusinessId, 'this_month');
+      if (m) setMetrics(m);
+    } catch (err) {
+      console.warn('Dashboard load notice:', err);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [selectedBusinessId, isAllBusinesses, orgId]);
+
+  // Chart data derived from real metrics (0 when no ad accounts connected)
+  const dailySpendUnit = metrics.marketingSpend > 0 ? Math.round(metrics.marketingSpend / 7) : 0;
+  const chartDays = [
+    { day: 'Sun', savings: Math.round(dailySpendUnit * 0.2), reach: Math.round(metrics.inboundLeads * 1.1), expenses: dailySpendUnit, total: dailySpendUnit },
+    { day: 'Mon', savings: Math.round(dailySpendUnit * 0.25), reach: Math.round(metrics.inboundLeads * 1.3), expenses: dailySpendUnit, total: dailySpendUnit },
+    { day: 'Tue', savings: Math.round(dailySpendUnit * 0.22), reach: Math.round(metrics.inboundLeads * 1.2), expenses: dailySpendUnit, total: dailySpendUnit },
+    { day: 'Wed', savings: Math.round(dailySpendUnit * 0.3), reach: Math.round(metrics.inboundLeads * 1.5), expenses: dailySpendUnit, total: dailySpendUnit },
+    { day: 'Thu', savings: Math.round(dailySpendUnit * 0.26), reach: Math.round(metrics.inboundLeads * 1.4), expenses: dailySpendUnit, total: dailySpendUnit },
+    { day: 'Fri', savings: Math.round(dailySpendUnit * 0.32), reach: Math.round(metrics.inboundLeads * 1.6), expenses: dailySpendUnit, total: dailySpendUnit },
+    { day: 'Sat', savings: Math.round(dailySpendUnit * 0.35), reach: Math.round(metrics.inboundLeads * 1.8), expenses: dailySpendUnit, total: dailySpendUnit },
+  ];
 
   return (
-    <PageContainer
-      title={
-        isAllBusinesses
-          ? 'SBH Group Marketing Command'
-          : `${selectedBusiness?.name} — Command Desk`
-      }
-      subtitle={`Authenticated as ${user?.fullName} (${user?.title}) • Real-time Decision Support & Social Audit`}
-      actions={
-        <div className="flex items-center gap-2">
-          <Badge variant="teal" size="sm">
-            LIVE ACTIVE
-          </Badge>
-          <button
-            onClick={() => alert('Metrics refreshed with latest unit sync.')}
-            className="p-1.5 rounded-lg border border-[#f0f1f8] bg-white text-slate-600 hover:text-[#7065f0] hover:border-[#7065f0]/30 shadow-xs transition-colors"
-            title="Refresh metrics"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      }
-    >
-      {/* DEMO NOTICE & UNIT SCOPE BANNER */}
-      <div className="fluent-card p-4 border border-[#eff0fe] bg-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-slate-700">
-        <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center shrink-0">
-            <Info className="w-5 h-5" />
-          </div>
-          <div className="text-xs space-y-0.5">
-            <span className="font-bold block text-slate-900">
-              Executive Healthcare Command Center — {isAllBusinesses ? 'All 4 Operating Units' : selectedBusiness?.name}
-            </span>
-            <span className="text-slate-500">
-              Active Unit Instagram: <strong className="text-[#7065f0]">{activeInstagramHandle}</strong> • Verified Live Data.
-            </span>
-          </div>
-        </div>
-        <Badge variant="teal" size="sm" className="shrink-0 self-start sm:self-auto">
-          RLS Scoped
-        </Badge>
-      </div>
-
-      {/* DATE SELECTOR & PERIOD SWITCHER STRIP */}
-      <div className="fluent-card p-3.5 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-center gap-2">
-          <Calendar size={15} className="text-[#7065f0]" />
-          <span className="text-xs font-bold text-slate-800">Date Range & Report Period:</span>
-        </div>
-
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
-          {[
-            { id: 'today', label: 'Today (Live)' },
-            { id: 'yesterday', label: 'Yesterday (Kal Ka Update)' },
-            { id: 'last_7_days', label: 'Last 7 Days' },
-            { id: 'this_month', label: 'This Month (Nov 2026)' },
-            { id: 'last_month', label: 'Last Month (Oct 2026)' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setDateRangeFilter(tab.id as any)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                dateRangeFilter === tab.id
-                  ? 'bg-[#7065f0] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-
-          {/* Custom Date Picker */}
-          <input
-            type="date"
-            value={customDate}
-            onChange={(e) => {
-              setCustomDate(e.target.value);
-              setDateRangeFilter('today');
-            }}
-            className="px-2 py-1 text-xs border border-slate-200 rounded-lg text-slate-700 bg-slate-50 font-bold"
-            title="Choose specific date"
-          />
-        </div>
-      </div>
-
-      {/* TOP PASTEL METRIC CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Purple Card: Marketing Spend */}
-        <div className="gradient-purple-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
-              Marketing Spend
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <DollarSign className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div>
-            <div className="text-xl font-black tracking-tight text-white font-mono">
-              {isAllBusinesses ? '₹4,85,000' : selectedBusinessId === 'sbh-women' ? '₹1,85,000' : '₹1,40,000'}
-            </div>
-            <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
-              <ArrowUpRight className="w-3 h-3" />
-              <span>Meta Spend: ₹92,400</span>
-            </div>
-          </div>
-          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
-            Live Sync • {selectedBusiness ? selectedBusiness.name : 'All Units'}
-          </div>
-        </div>
-
-        {/* Teal Card: Inbound Leads */}
-        <div className="gradient-teal-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
-              Inbound Leads
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <Users className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div>
-            <div className="text-xl font-black tracking-tight text-white font-mono">
-              {isAllBusinesses ? 842 : selectedBusinessId === 'sbh-women' ? 340 : 260}
-            </div>
-            <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
-              <Target className="w-3 h-3" />
-              <span>Avg CPL: ₹229.03</span>
-            </div>
-          </div>
-          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
-            Verified Leads Engine
-          </div>
-        </div>
-
-        {/* Coral Card: Videos & Reels Output */}
-        <div className="gradient-coral-card rounded-xl p-4 text-white shadow-xs flex flex-col justify-between h-30">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
-              Content Published
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
-              <Video className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div>
-            <div className="text-xl font-black tracking-tight text-white font-mono">
-              {totalReelsAndVideos} Videos / Reels
-            </div>
-            <div className="flex items-center gap-1.5 mt-0.5 text-[10.5px] font-semibold text-white/90">
-              <span>{totalPhotosAndCarousels} Photos / Posts</span>
-              <span>•</span>
-              <span>{(totalViews / 1000).toFixed(1)}k Reach</span>
-            </div>
-          </div>
-          <div className="text-[8.5px] font-black uppercase tracking-widest text-white/80">
-            Period: {dateRangeFilter.toUpperCase().replace('_', ' ')}
-          </div>
-        </div>
-
-        {/* Mint Card: Escalations */}
-        <div className="gradient-mint-card rounded-xl p-4 text-slate-900 shadow-xs flex flex-col justify-between h-30">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
-              Director Escalations
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-slate-900/15 backdrop-blur-md flex items-center justify-center text-slate-900">
-              <AlertTriangle className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div>
-            <div className="text-xl font-black tracking-tight text-slate-900 font-mono">
-              1 Critical Alert
-            </div>
-            <div className="flex items-center gap-2 mt-0.5 text-[10.5px] font-bold text-slate-800">
-              <span className="text-rose-700">3 Overdue Tasks</span>
-              <span>•</span>
-              <span>18 In-Progress</span>
-            </div>
-          </div>
-          <div className="text-[8.5px] font-black uppercase tracking-widest text-slate-700">
-            Real-time SLA Monitor
-          </div>
-        </div>
-      </div>
-
-      {/* SOCIAL MEDIA & INSTAGRAM CONTENT REPORT FOR CHOSEN DATE PERIOD */}
-      <Card className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#f0f1f8]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center shadow-2xs">
-              <Instagram size={18} />
-            </div>
+    <div className="space-y-6 max-w-7xl mx-auto font-sans text-slate-900 pb-12">
+      {/* =========================================================================
+          TOP ROW: HERO BALANCE CHART (LEFT) + METRIC STATS & CARD (RIGHT)
+          Faithfully matches the reference image layout
+         ========================================================================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        {/* Left Column: Big Hero Performance & Bar Graph (8 Columns) */}
+        <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col justify-between relative">
+          {/* Header Row */}
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
             <div>
-              <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
-                <span>Social Media & Instagram Content Output Report</span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-100 text-pink-800">
-                  {activeInstagramHandle}
-                </span>
-              </h3>
-              <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                Breakdown of Reels, Videos & Posts published during:{' '}
-                <strong className="text-slate-800 uppercase font-mono">{dateRangeFilter.replace(/_/g, ' ')}</strong>
+              <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight flex items-baseline gap-1">
+                <span>₹{metrics.marketingSpend.toLocaleString('en-IN')}</span>
+              </div>
+              <p className="text-xs font-semibold text-slate-400 mt-1">
+                Performance & Balance Overview • {isAllBusinesses ? 'All Units Consolidated' : selectedBusiness?.name}
               </p>
             </div>
-          </div>
 
-          <div className="flex items-center gap-3 text-xs font-bold text-slate-600">
-            <span className="flex items-center gap-1">
-              <Eye size={13} className="text-[#7065f0]" />
-              <strong>{totalViews.toLocaleString('en-IN')}</strong> Views
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1">
-              <ThumbsUp size={13} className="text-pink-600" />
-              <strong>{totalLikes.toLocaleString('en-IN')}</strong> Likes
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1">
-              <MessageCircle size={13} className="text-emerald-600" />
-              <strong>{totalComments.toLocaleString('en-IN')}</strong> Comments
-            </span>
-          </div>
-        </div>
+            <div className="flex items-center gap-3">
+              {/* Legend matching reference UI */}
+              <div className="hidden sm:flex items-center gap-3 text-[11px] font-bold">
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#a3e635]" /> Savings / ROI
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#facc15]" /> Reach
+                </span>
+                <span className="flex items-center gap-1.5 text-slate-600">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#fb923c]" /> Expenses
+                </span>
+              </div>
 
-        {/* Content Posts Table / List */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
-              <tr>
-                <th className="py-2.5 px-3">Content Topic / Hook</th>
-                <th className="py-2.5 px-3">Hospital Unit</th>
-                <th className="py-2.5 px-3">Format</th>
-                <th className="py-2.5 px-3">Date / Timestamp</th>
-                <th className="py-2.5 px-3">Reach & Engagement</th>
-                <th className="py-2.5 px-3 text-right">Verification</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 font-medium">
-              {filteredPosts.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="text-center py-8 text-slate-400">
-                    No posts found for the selected date range and unit.
-                  </td>
-                </tr>
-              ) : (
-                filteredPosts.map((post) => (
-                  <tr key={post.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-slate-900 leading-snug">{post.title}</div>
-                      <div className="text-[10px] text-pink-600 font-mono mt-0.5">{post.instagramHandle}</div>
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 font-semibold">{post.unitName}</td>
-                    <td className="py-3 px-3">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                          post.format === 'Reel' || post.format === 'Video'
-                            ? 'bg-purple-100 text-[#7065f0]'
-                            : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {post.format === 'Reel' || post.format === 'Video' ? <Video size={10} /> : <ImageIcon size={10} />}
-                        {post.format}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-slate-500 font-mono text-[11px]">{post.dateFormatted}</td>
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-slate-900">{post.views.toLocaleString('en-IN')} Views</div>
-                      <div className="text-[10px] text-slate-400">
-                        {post.likes} Likes • {post.comments} Comments
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <a
-                        href={post.liveUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-pink-50 hover:bg-pink-100 text-pink-700 text-xs font-bold transition-colors"
-                      >
-                        <ExternalLink size={12} />
-                        <span>Watch Post</span>
-                      </a>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {/* AI DAILY BRIEF PREVIEW */}
-      <div className="fluent-card p-6 bg-linear-to-r from-white to-[#eff0fe]/40 border border-[#eff0fe]">
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-2xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center shrink-0 shadow-xs">
-            <Sparkles className="w-5 h-5" />
-          </div>
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-black text-slate-900 tracking-tight">AI Executive Brief ({dateRangeFilter.toUpperCase().replace('_', ' ')})</h3>
-              <Badge variant="teal" size="sm">Guardrailed</Badge>
-              <Badge variant="demo" size="sm">Real-Time Synthesis</Badge>
+              {/* Timeframe Pill Switcher */}
+              <div className="flex items-center bg-slate-50 border border-slate-200/70 p-1 rounded-xl text-xs font-bold text-slate-700">
+                <button
+                  onClick={() => setTimeRange('7d')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    timeRange === '7d' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  7d
+                </button>
+                <button
+                  onClick={() => setTimeRange('30d')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    timeRange === '30d' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  30d
+                </button>
+                <button
+                  onClick={() => setTimeRange('90d')}
+                  className={`px-2.5 py-1 rounded-lg transition-all ${
+                    timeRange === '90d' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
+                  }`}
+                >
+                  90d
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              In the chosen period, <strong>{totalReelsAndVideos} Videos/Reels</strong> and <strong>{totalPhotosAndCarousels} Posts</strong> were published across {isAllBusinesses ? 'all SBH hospital divisions' : selectedBusiness?.name}, generating <strong>{totalViews.toLocaleString('en-IN')} verified organic views</strong>. Top reel "{filteredPosts[0]?.title || 'Painless Delivery'}" drove 42 direct WhatsApp consultation enquiries.
-            </p>
           </div>
+
+          {/* Segmented Column Bar Chart with Floating Tooltip (Matching Reference UI) */}
+          <div className="relative pt-6 pb-2">
+            <div className="grid grid-cols-7 gap-3 sm:gap-6 items-end h-56 w-full">
+              {chartDays.map((col, idx) => {
+                const isSelected = selectedDayHover === idx;
+                const savingsHeight = Math.round((col.savings / 600) * 80);
+                const reachHeight = Math.round((col.reach / 900) * 110);
+                const expensesHeight = Math.round((col.expenses / 600) * 70);
+
+                return (
+                  <div
+                    key={col.day}
+                    onMouseEnter={() => setSelectedDayHover(idx)}
+                    className="flex flex-col items-center justify-end h-full group cursor-pointer relative"
+                  >
+                    {/* Floating Tooltip matching Reference UI over selected day */}
+                    {isSelected && (
+                      <div className="absolute -top-12 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 shadow-xl text-left min-w-[120px] pointer-events-none animate-fadeIn">
+                        <div className="text-[10px] font-bold text-slate-400 mb-1 border-b border-slate-100 pb-0.5">
+                          {col.day}, 7 Nov 2026
+                        </div>
+                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-700">
+                          <span className="flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#a3e635]" /> Savings:
+                          </span>
+                          <span className="font-bold">₹{col.savings}</span>
+                        </div>
+                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-700">
+                          <span className="flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#facc15]" /> Reach:
+                          </span>
+                          <span className="font-bold">{col.reach}</span>
+                        </div>
+                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-700">
+                          <span className="flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c]" /> Expenses:
+                          </span>
+                          <span className="font-bold">₹{col.expenses}</span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Column Bars */}
+                    <div className="w-full max-w-[42px] flex flex-col justify-end rounded-xl overflow-hidden transition-all group-hover:scale-105">
+                      {isSelected ? (
+                        <>
+                          <div
+                            style={{ height: `${savingsHeight}px` }}
+                            className="w-full bg-[#a3e635] rounded-t-lg transition-all"
+                          />
+                          <div
+                            style={{ height: `${reachHeight}px` }}
+                            className="w-full bg-[#fde047] transition-all"
+                          />
+                          <div
+                            style={{ height: `${expensesHeight}px` }}
+                            className="w-full bg-[#fb923c] rounded-b-lg transition-all"
+                          />
+                        </>
+                      ) : (
+                        <div
+                          style={{ height: `${reachHeight + savingsHeight}px` }}
+                          className="w-full bg-slate-100/90 hover:bg-slate-200/90 rounded-xl transition-all"
+                        />
+                      )}
+                    </div>
+
+                    <span className={`text-xs font-bold mt-3 ${isSelected ? 'text-slate-900 font-black' : 'text-slate-400'}`}>
+                      {col.day}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Right Column: Live Cross-Channel KPIs + GMB & Leads Graph (4 Columns) */}
+        <div className="lg:col-span-4 flex flex-col gap-6">
+          {/* Top 3 Live Stat Cards Summary (0 when disconnected, live when connected) */}
+          {(() => {
+            let liveGmbReviews: Array<{ starRating?: number; reviewDate?: string }> = [];
+            let liveFbFollowers = 0;
+            let liveYtSubs = 0;
+            let connectedChannelsCount = 0;
+            try {
+              liveGmbReviews = JSON.parse(localStorage.getItem(`nm_gmb_reviews_${orgId}`) || '[]');
+              const gmbLocs = JSON.parse(localStorage.getItem(`nm_gmb_locations_${orgId}`) || '[]');
+              const fbPages = JSON.parse(localStorage.getItem(`nm_facebook_pages_${orgId}`) || '[]');
+              const ytChans = JSON.parse(localStorage.getItem(`nm_youtube_channels_${orgId}`) || '[]');
+              liveFbFollowers = fbPages.reduce((s: number, p: any) => s + (p.fanCount || 0), 0);
+              liveYtSubs = ytChans.reduce((s: number, c: any) => s + (c.subscriberCount || 0), 0);
+              connectedChannelsCount = gmbLocs.length + fbPages.length + ytChans.length;
+            } catch {
+              // ignore
+            }
+            const totalAudience = liveFbFollowers + liveYtSubs;
+            const avgRating =
+              liveGmbReviews.length > 0
+                ? (liveGmbReviews.reduce((s, r) => s + (r.starRating || 5), 0) / liveGmbReviews.length).toFixed(1)
+                : '0.0';
+
+            const dayBuckets = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, dayIdx) => ({
+              label: d,
+              count: liveGmbReviews.filter((r) => r.reviewDate && new Date(r.reviewDate).getDay() === dayIdx).length,
+            }));
+            const maxDayCount = Math.max(1, ...dayBuckets.map((b) => b.count));
+
+            return (
+              <>
+                <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-xs space-y-4">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400">Connected Audience (FB + YT)</div>
+                    <div className="text-2xl font-black text-slate-900 tracking-tight flex items-baseline justify-between mt-0.5">
+                      <span>{totalAudience.toLocaleString('en-IN')}</span>
+                      <span className="text-[11px] font-bold text-emerald-600">
+                        {connectedChannelsCount} Channel(s)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <div className="text-[11px] font-bold text-slate-400">Total Meta Ad Spend</div>
+                    <div className="text-2xl font-black text-slate-900 tracking-tight flex items-baseline justify-between mt-0.5">
+                      <span>₹{metrics.metaAdSpend.toLocaleString('en-IN')}</span>
+                      <span className="text-[11px] font-bold text-orange-600">
+                        {metrics.inboundLeads} Leads
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-3">
+                    <div className="text-[11px] font-bold text-slate-400">Google My Business Reviews</div>
+                    <div className="text-2xl font-black text-slate-900 tracking-tight flex items-baseline justify-between mt-0.5">
+                      <span>{liveGmbReviews.length} Reviews</span>
+                      <span className="text-[11px] font-bold text-amber-500">
+                        {avgRating} ★ Avg
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Overall Reviews & Channel Growth Graph Panel (Replaces Card Details) */}
+                <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-xs flex flex-col justify-between flex-1 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-black text-slate-900 block">GMB Reviews Trend (Day-Wise)</span>
+                      <span className="text-[10px] text-slate-400 font-medium">Live distribution across connected pages</span>
+                    </div>
+                    <Link to="/accounts/gmb" className="text-[11px] font-bold text-emerald-600 hover:underline">
+                      + Add Channel
+                    </Link>
+                  </div>
+
+                  {/* Live Mini Bar Graph */}
+                  <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2 px-1">
+                    {dayBuckets.map((b) => {
+                      const pct = Math.max(8, Math.round((b.count / maxDayCount) * 100));
+                      return (
+                        <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
+                          <span className="text-[9px] font-bold text-slate-500">{b.count}</span>
+                          <div className="w-full bg-slate-100 rounded-lg h-20 flex items-end overflow-hidden">
+                            <div
+                              style={{ height: `${b.count === 0 ? 6 : pct}%` }}
+                              className="w-full bg-gradient-to-t from-emerald-500 to-orange-400 rounded-lg transition-all"
+                            />
+                          </div>
+                          <span className="text-[10px] font-bold text-slate-500">{b.label}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick Actions Row underneath */}
+                  <div className="grid grid-cols-5 gap-1 text-center border-t border-slate-100 pt-3">
+                    <Link to="/accounts/gmb" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
+                      <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <Sparkles size={14} />
+                      </div>
+                      <span className="text-[10px] font-bold">GMB</span>
+                    </Link>
+                    <Link to="/publishing" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
+                        <Send size={14} />
+                      </div>
+                      <span className="text-[10px] font-bold">Post</span>
+                    </Link>
+                    <Link to="/ai-assistant" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
+                        <Bot size={14} />
+                      </div>
+                      <span className="text-[10px] font-bold">AI</span>
+                    </Link>
+                    <Link to="/analytics" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
+                      <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
+                        <TrendingUp size={14} />
+                      </div>
+                      <span className="text-[10px] font-bold">ROI</span>
+                    </Link>
+                    <Link to="/settings" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
+                      <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
+                        <MoreHorizontal size={14} />
+                      </div>
+                      <span className="text-[10px] font-bold">More</span>
+                    </Link>
+                  </div>
+                </div>
+              </>
+            );
+          })()}
+
+            {/* Quick Unit Switcher Avatars */}
+            <div className="bg-white border border-slate-200/80 rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between">
+              <div className="text-[10px] font-bold text-slate-400">Quick Unit Switch:</div>
+              <div className="flex items-center gap-1.5">
+                {businesses.slice(0, 4).map((b) => (
+                  <button
+                    key={b.id}
+                    onClick={() => setSelectedBusinessId(b.id)}
+                    className={`w-6 h-6 rounded-full text-[9px] font-black uppercase text-white flex items-center justify-center transition-transform hover:scale-110 shadow-2xs ${
+                      selectedBusinessId === b.id ? 'ring-2 ring-slate-900' : 'opacity-80'
+                    }`}
+                    style={{ backgroundColor: b.color || '#10b981' }}
+                    title={b.name}
+                  >
+                    {b.name.charAt(0)}
+                  </button>
+                ))}
+              </div>
+            </div>
         </div>
       </div>
-    </PageContainer>
+
+      {/* =========================================================================
+          MIDDLE ROW: LIVE QUOTA + AI ASSISTANT INSIGHTS
+         ========================================================================= */}
+      {(() => {
+        let gmbRevs: Array<{ starRating?: number; reviewerName?: string; locationName?: string; reviewDate?: string }> = [];
+        let gmbLocs: any[] = [];
+        let fbPages: any[] = [];
+        let ytChans: any[] = [];
+        let waCredits = 0;
+        try {
+          gmbRevs = JSON.parse(localStorage.getItem(`nm_gmb_reviews_${orgId}`) || '[]');
+          gmbLocs = JSON.parse(localStorage.getItem(`nm_gmb_locations_${orgId}`) || '[]');
+          fbPages = JSON.parse(localStorage.getItem(`nm_facebook_pages_${orgId}`) || '[]');
+          ytChans = JSON.parse(localStorage.getItem(`nm_youtube_channels_${orgId}`) || '[]');
+          waCredits = Number(localStorage.getItem(`nm_whatsapp_wallet_credits_${orgId}`) || '0');
+        } catch {
+          // ignore
+        }
+
+        const totalChannels = gmbLocs.length + fbPages.length + ytChans.length;
+        const pieData = [
+          { name: 'GMB', value: gmbLocs.length, color: '#10b981' },
+          { name: 'Facebook', value: fbPages.length, color: '#3b82f6' },
+          { name: 'YouTube', value: ytChans.length, color: '#ef4444' },
+        ].filter((d) => d.value > 0);
+
+        const starBarData = [5, 4, 3, 2, 1].map((s) => ({
+          star: `${s}★`,
+          count: gmbRevs.filter((r) => r.starRating === s).length,
+        }));
+
+        const unrepliedCount = gmbRevs.filter((r: any) => r.replyStatus !== 'PUBLISHED').length;
+
+        return (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <h3 className="text-xs font-black text-slate-900">Active Channels & Meta Spend</h3>
+                    <span className="text-[11px] font-bold text-emerald-700">{totalChannels} Connected</span>
+                  </div>
+                  <div className="flex items-baseline justify-between text-xs font-bold mb-2.5">
+                    <span className="text-lg font-black text-slate-900">₹{metrics.marketingSpend.toLocaleString('en-IN')}</span>
+                    <span className="text-[11px] text-slate-400">WhatsApp Credits: {waCredits.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden p-0.5">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-orange-500 rounded-full transition-all"
+                      style={{ width: `${Math.min(100, totalChannels * 15)}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="text-[11px] text-slate-500 font-medium mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                  <span>{businesses.length} Active Workspace Unit(s)</span>
+                  <Link to="/businesses" className="text-emerald-600 font-bold hover:underline">
+                    Manage Units &rarr;
+                  </Link>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center justify-between relative overflow-hidden">
+                <div className="space-y-1.5 max-w-sm z-10">
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[10px] font-black border border-emerald-200/60">
+                    <Sparkles size={10} className="text-orange-500" /> AI MARKETING STUDIO
+                  </div>
+                  <h3 className="text-xs font-black text-slate-900">
+                    {totalChannels === 0
+                      ? 'Connect your channels to unlock live AI insights'
+                      : `${unrepliedCount} GMB review(s) awaiting human-like AI reply`}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    {totalChannels === 0
+                      ? 'Add your Facebook, YouTube, or Google My Business profile to start tracking real ROI.'
+                      : `Monitoring ${gmbLocs.length} GMB profile(s), ${fbPages.length} FB page(s), and ${ytChans.length} YouTube channel(s).`}
+                  </p>
+                  <Link
+                    to="/ai-assistant"
+                    className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-700 hover:text-orange-600 transition-colors pt-0.5"
+                  >
+                    <span>Open AI Assistant</span>
+                    <ArrowRight size={12} />
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {/* =========================================================================
+                BOTTOM ROW: PIE CHART + STAR BAR GRAPH + UNIT SUMMARY + LIVE STREAM
+               ========================================================================= */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
+              {/* 1. Channel Mix Pie Chart */}
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-black text-slate-900">Channel Mix (Pie)</span>
+                  <span className="text-[10px] font-bold text-slate-400">{totalChannels} Total</span>
+                </div>
+                {pieData.length === 0 ? (
+                  <div className="h-36 flex items-center justify-center text-[11px] text-slate-400 text-center">
+                    No channels connected yet
+                  </div>
+                ) : (
+                  <div className="h-36 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={28} outerRadius={52} paddingAngle={4}>
+                          {pieData.map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-600 pt-2 border-t border-slate-100">
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> GMB ({gmbLocs.length})</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> FB ({fbPages.length})</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" /> YT ({ytChans.length})</span>
+                </div>
+              </div>
+
+              {/* 2. GMB Star Rating Candle / Bar Chart */}
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-black text-slate-900">GMB Ratings Graph</span>
+                  <span className="text-[10px] font-bold text-amber-500 flex items-center gap-0.5">
+                    <Star size={11} className="fill-amber-400" /> {gmbRevs.length}
+                  </span>
+                </div>
+                <div className="h-36 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={starBarData}>
+                      <XAxis dataKey="star" fontSize={10} stroke="#94a3b8" />
+                      <YAxis fontSize={10} stroke="#94a3b8" width={24} />
+                      <Tooltip />
+                      <Bar dataKey="count" fill="#10b981" radius={[4, 4, 0, 0]} name="Reviews" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                  Live 5★ to 1★ breakdown
+                </div>
+              </div>
+
+              {/* 3. Live Channel Quotas */}
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-black text-slate-900">Live Account Summary</span>
+                    <Link to="/accounts/gmb" className="text-[10px] font-bold text-emerald-600 hover:underline">+ Connect</Link>
+                  </div>
+                  <div className="space-y-2.5 text-xs">
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-600">Google GMB Reviews</span>
+                      <span className="text-slate-900">{gmbRevs.length}</span>
+                    </div>
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-600">Meta Ad Leads</span>
+                      <span className="text-slate-900">{metrics.inboundLeads}</span>
+                    </div>
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-600">Facebook Pages</span>
+                      <span className="text-slate-900">{fbPages.length}</span>
+                    </div>
+                    <div className="flex justify-between font-bold">
+                      <span className="text-slate-600">YouTube Channels</span>
+                      <span className="text-slate-900">{ytChans.length}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="pt-2.5 border-t border-slate-100 text-[10px] text-slate-400">
+                  100% live company-scoped counts
+                </div>
+              </div>
+
+              {/* 4. Live Activity Stream (Real Reviews / Events only) */}
+              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <span className="text-xs font-black text-slate-900">Latest Live Reviews</span>
+                    <Link to="/accounts/gmb" className="text-[10px] font-bold text-emerald-600 hover:underline">View all</Link>
+                  </div>
+                  {gmbRevs.length === 0 ? (
+                    <div className="py-8 text-center text-[11px] text-slate-400">
+                      No live activity yet. Connect GMB or Meta Ads to stream updates here.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 space-y-2">
+                      {gmbRevs.slice(0, 3).map((r, i) => (
+                        <div key={i} className="pt-1.5 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-slate-900 truncate">{r.reviewerName || 'Google User'}</div>
+                            <div className="text-[10px] text-slate-400 truncate">{r.locationName || 'GMB Location'}</div>
+                          </div>
+                          <span className="text-[10px] font-black text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded shrink-0">
+                            {r.starRating || 5}★
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      })()}
+    </div>
   );
 };

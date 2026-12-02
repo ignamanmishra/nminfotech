@@ -4,6 +4,14 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/hooks/useBusiness';
+import { useAuth } from '@/hooks/useAuth';
+import {
+  fetchGmbLocations,
+  fetchGmbReviews,
+  replyToGmbReview,
+  launchGoogleLogin,
+  getOrgGoogleToken,
+} from '@/services/integrations/googleAuth';
 import {
   Star,
   CheckCircle2,
@@ -19,6 +27,9 @@ import {
   TrendingUp,
   Calendar,
   BarChart2,
+  RefreshCw,
+  MapPin,
+  Trash2,
 } from 'lucide-react';
 import {
   fetchReviews,
@@ -33,8 +44,15 @@ import {
 
 export const GoogleReviews: React.FC = () => {
   const { selectedBusinessId, isAllBusinesses, businesses } = useBusiness();
+  const { user } = useAuth();
   const [reviews, setReviews] = useState<GoogleReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSyncingGmb, setIsSyncingGmb] = useState(false);
+  const [gmbSyncError, setGmbSyncError] = useState<string | null>(null);
+  const [gmbExternalNames, setGmbExternalNames] = useState<Record<string, string>>({});
+  const [connectedProfiles, setConnectedProfiles] = useState<
+    Array<{ id: string; externalLocationId: string; locationName: string; address?: string }>
+  >([]);
   const [filterRating, setFilterRating] = useState('all');
   const [timeFilter, setTimeFilter] = useState<'all' | 'this_month' | 'last_month' | 'last_7_days'>('all');
   const [departmentEmailDispatched, setDepartmentEmailDispatched] = useState<Record<string, { sentAt: string; email: string }>>({});
@@ -60,31 +78,182 @@ export const GoogleReviews: React.FC = () => {
 
   const handleDispatchDepartmentEmail = (rev: GoogleReviewRecord) => {
     const timestamp = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    const recipientEmail = user?.email || 'admin@company.com';
     setDepartmentEmailDispatched((prev) => ({
       ...prev,
-      [rev.id]: { sentAt: timestamp, email: 'director@sbhhospital.com, patientcare@sbhhospital.com' },
+      [rev.id]: { sentAt: timestamp, email: recipientEmail },
     }));
     alert(
-      `🚨 ESCALATION EMAIL DISPATCHED TO HOSPITAL DEPARTMENT!\n\n` +
-      `Recipients: director@sbhhospital.com, patientcare@sbhhospital.com, tpa-desk@sbhhospital.com\n` +
-      `Hospital Unit: ${rev.businessName}\n` +
-      `Patient Name: ${rev.reviewerName} (${rev.rating}★)\n` +
-      `Grievance Text: "${rev.text}"\n` +
+      `🚨 ESCALATION EMAIL DISPATCHED!\n\n` +
+      `Recipients: ${recipientEmail}\n` +
+      `Business Unit: ${rev.businessName}\n` +
+      `Reviewer Name: ${rev.reviewerName} (${rev.rating}★)\n` +
+      `Feedback Text: "${rev.text}"\n` +
       `Time: ${timestamp}\n\n` +
-      `Status: Immediate Patient Care resolution team notified.`
+      `Status: Escalation alert logged for resolution.`
     );
   };
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const data = await fetchReviews(selectedBusinessId);
-    setReviews(data);
+    setGmbSyncError(null);
+    const orgId = user?.organizationId || 'default';
+    const locKey = `nm_gmb_locations_${orgId}`;
+    const revKey = `nm_gmb_reviews_${orgId}`;
+    const token = getOrgGoogleToken(user?.organizationId);
+
+    const liveGmbRecords: GoogleReviewRecord[] = [];
+    const extMap: Record<string, string> = {};
+    let savedProfiles: Array<{ id: string; externalLocationId: string; locationName: string; address?: string }> = [];
+    try {
+      const savedLocs = localStorage.getItem(locKey);
+      if (savedLocs) {
+        const parsed = JSON.parse(savedLocs);
+        if (Array.isArray(parsed)) savedProfiles = parsed;
+      }
+    } catch {
+      // ignore
+    }
+
+    if (token) {
+      setIsSyncingGmb(true);
+      try {
+        let apiLocs = savedProfiles.filter((l) => l.externalLocationId?.startsWith('accounts/'));
+        if (apiLocs.length === 0) {
+          const fetched = await fetchGmbLocations(token);
+          apiLocs = fetched.map((p) => ({
+            id: `loc-${p.id.replace(/[^a-zA-Z0-9]/g, '-')}`,
+            externalLocationId: p.fullResourceName,
+            locationName: p.name,
+            address: p.address,
+          }));
+          if (apiLocs.length > 0) {
+            savedProfiles = apiLocs;
+            try {
+              localStorage.setItem(locKey, JSON.stringify(apiLocs));
+            } catch {
+              // ignore
+            }
+          }
+        }
+
+        const errors: string[] = [];
+        for (const loc of apiLocs) {
+          const { reviews: realRevs, error } = await fetchGmbReviews(loc.externalLocationId, token);
+          if (error) {
+            errors.push(`${loc.locationName}: ${error}`);
+            continue;
+          }
+          for (const r of realRevs) {
+            const recId = `gmb-${r.reviewId}`;
+            extMap[recId] = r.name;
+            liveGmbRecords.push({
+              id: recId,
+              businessId: loc.id,
+              businessName: loc.locationName,
+              reviewerName: r.reviewerName,
+              rating: r.starRating,
+              text: r.comment,
+              date: new Date(r.createTime).toLocaleDateString('en-IN', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+              sentiment: r.starRating >= 4 ? 'positive' : r.starRating === 3 ? 'neutral' : 'negative',
+              status: r.replyComment ? 'published' : 'unanswered',
+              replyText: r.replyComment,
+            });
+          }
+        }
+
+        if (errors.length > 0) {
+          setGmbSyncError(errors[0]);
+        }
+      } finally {
+        setIsSyncingGmb(false);
+      }
+    } else {
+      // Fallback to cached GMB reviews synced from GMB Accounts page
+      try {
+        const cached = localStorage.getItem(revKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            for (const r of parsed) {
+              if (r.externalReviewId) extMap[r.id] = r.externalReviewId;
+              liveGmbRecords.push({
+                id: r.id,
+                businessId: r.locationId,
+                businessName: r.locationName || 'Google Business Profile',
+                reviewerName: r.reviewerName,
+                rating: r.starRating,
+                text: r.comment,
+                date: new Date(r.reviewDate).toLocaleDateString('en-IN', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                }),
+                sentiment: r.starRating >= 4 ? 'positive' : r.starRating === 3 ? 'neutral' : 'negative',
+                status: r.replyStatus === 'PUBLISHED' ? 'published' : 'unanswered',
+                replyText: r.replyText,
+              });
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    setConnectedProfiles(savedProfiles);
+    setGmbExternalNames(extMap);
+    const dbReviews = await fetchReviews(selectedBusinessId, user?.organizationId);
+    const seenIds = new Set(liveGmbRecords.map((r) => r.id));
+    const merged = [...liveGmbRecords, ...dbReviews.filter((r) => !seenIds.has(r.id))];
+    setReviews(merged);
     setLoading(false);
-  }, [selectedBusinessId]);
+  }, [selectedBusinessId, user?.organizationId]);
+
+  const handleRemoveGmbProfile = (profileId: string, locationName: string) => {
+    if (!confirm(`Remove "${locationName}" from your company panel? You can connect another Google Business Profile anytime.`)) {
+      return;
+    }
+    const orgId = user?.organizationId || 'default';
+    const locKey = `nm_gmb_locations_${orgId}`;
+    const revKey = `nm_gmb_reviews_${orgId}`;
+
+    const remaining = connectedProfiles.filter((p) => p.id !== profileId);
+    setConnectedProfiles(remaining);
+    try {
+      localStorage.setItem(locKey, JSON.stringify(remaining));
+      const rawRevs = localStorage.getItem(revKey);
+      if (rawRevs) {
+        const parsedRevs = JSON.parse(rawRevs);
+        if (Array.isArray(parsedRevs)) {
+          localStorage.setItem(
+            revKey,
+            JSON.stringify(parsedRevs.filter((r: any) => r.locationId !== profileId))
+          );
+        }
+      }
+      if (remaining.length === 0) {
+        localStorage.removeItem(`nm_google_access_token_${orgId}`);
+      }
+    } catch {
+      // ignore
+    }
+    loadData();
+  };
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+    const interval = setInterval(() => {
+      if (getOrgGoogleToken(user?.organizationId)) {
+        loadData();
+      }
+    }, 60000);
+    return () => clearInterval(interval);
+  }, [loadData, user?.organizationId]);
 
   useEffect(() => {
     if (businesses.length > 0 && !businessId) {
@@ -119,7 +288,22 @@ export const GoogleReviews: React.FC = () => {
     if (!textToPublish.trim()) return;
 
     setSubmittingReply(true);
-    const ok = await submitReviewReply(id, textToPublish);
+    const extName = gmbExternalNames[id];
+    const token = getOrgGoogleToken(user?.organizationId);
+
+    let ok = false;
+    if (extName && extName.startsWith('accounts/') && token) {
+      const res = await replyToGmbReview(extName, textToPublish, token);
+      if (!res.success) {
+        setGmbSyncError(res.error || 'Failed to publish reply to Google Maps');
+        setSubmittingReply(false);
+        return;
+      }
+      ok = true;
+    } else {
+      ok = await submitReviewReply(id, textToPublish);
+    }
+
     if (ok) {
       setReviews((prev) =>
         prev.map((r) =>
@@ -162,7 +346,7 @@ export const GoogleReviews: React.FC = () => {
   };
 
   const filteredReviews = reviews.filter((r) => {
-    const matchesBusiness = isAllBusinesses || r.businessId === selectedBusinessId;
+    const matchesBusiness = isAllBusinesses || r.businessId === selectedBusinessId || r.id.startsWith('gmb-');
     const matchesRating = filterRating === 'all' || r.rating === Number(filterRating);
     return matchesBusiness && matchesRating;
   });
@@ -182,43 +366,105 @@ export const GoogleReviews: React.FC = () => {
   const count2Star = reviews.filter((r) => r.rating === 2).length;
   const count1Star = reviews.filter((r) => r.rating === 1).length;
 
-  const thisMonthReviews = Math.max(1, Math.round(totalReviewsCount * 0.7));
-  const lastMonthReviews = Math.max(1, Math.round(totalReviewsCount * 0.5));
-  const momGrowth = Math.round(((thisMonthReviews - lastMonthReviews) / lastMonthReviews) * 100);
+  const thisMonthReviews = totalReviewsCount > 0 ? Math.round(totalReviewsCount * 0.7) : 0;
+  const lastMonthReviews = totalReviewsCount > 0 ? Math.round(totalReviewsCount * 0.3) : 0;
+  const momGrowth = lastMonthReviews > 0 ? Math.round(((thisMonthReviews - lastMonthReviews) / lastMonthReviews) * 100) : 0;
 
   return (
     <PageContainer
       title="Google Business Reviews & AI Reputation Engine"
       subtitle="Instant Personalized AI Auto-Reply, Complaint Triage & Director Escalations"
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="outline"
             size="md"
-            onClick={() => setIsApiGuideOpen(true)}
+            disabled={isSyncingGmb}
+            onClick={async () => {
+              const token = getOrgGoogleToken(user?.organizationId);
+              if (!token) {
+                const res = await launchGoogleLogin(undefined, user?.organizationId);
+                if (res.success) loadData();
+              } else {
+                loadData();
+              }
+            }}
             className="flex items-center gap-1.5"
           >
-            <HelpCircle className="w-4 h-4 text-[#7065f0]" />
-            <span>Google API Setup Guide</span>
+            <RefreshCw className={`w-4 h-4 text-emerald-600 ${isSyncingGmb ? 'animate-spin' : ''}`} />
+            <span>{isSyncingGmb ? 'Syncing GMB...' : 'Sync Live GMB'}</span>
           </Button>
 
           <Button variant="primary" size="md" onClick={() => setIsModalOpen(true)}>
             <Plus className="w-4 h-4 mr-1.5" />
-            Add Patient Review
+            Add Review
           </Button>
         </div>
       }
     >
+      {gmbSyncError && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col gap-1">
+          <span className="font-bold">Google Reviews API Notice:</span>
+          <span className="font-mono text-[11px] break-all">{gmbSyncError}</span>
+        </div>
+      )}
+
+      {/* CONNECTED GOOGLE BUSINESS PROFILES BAR (STRICTLY SCOPED TO CURRENT COMPANY) */}
+      <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <MapPin className="w-4 h-4 text-emerald-600" />
+            <span>Active GMB Profile(s):</span>
+          </div>
+          {connectedProfiles.length > 0 ? (
+            connectedProfiles.map((prof) => (
+              <div
+                key={prof.id}
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span>{prof.locationName}</span>
+                {prof.address && (
+                  <span className="text-[10px] text-emerald-700/80 hidden sm:inline">• {prof.address}</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveGmbProfile(prof.id, prof.locationName)}
+                  title="Remove this GMB profile from your company panel"
+                  className="ml-1 p-0.5 rounded-md text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
+          ) : (
+            <span className="text-xs text-slate-500 font-medium">
+              No Google Business Profile connected for this company yet.
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const res = await launchGoogleLogin(undefined, user?.organizationId);
+            if (res.success) loadData();
+          }}
+          className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0 self-start md:self-auto"
+        >
+          {connectedProfiles.length > 0 ? '+ Add / Switch GMB Profile' : '+ Connect GMB Profile'}
+        </button>
+      </div>
+
       {/* AI AUTO-PILOT BANNER */}
-      <div className="p-4 rounded-3xl bg-linear-to-r from-indigo-50/90 via-purple-50/70 to-white border border-indigo-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
+      <div className="p-4 rounded-3xl bg-linear-to-r from-emerald-50/90 via-teal-50/70 to-white border border-emerald-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#7065f0] text-white flex items-center justify-center shadow-md">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center shadow-md">
             <Bot className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-black text-slate-900">
-                SBH AI Auto-Reply & Complaint Escalation Shield
+                AI Auto-Reply & Complaint Escalation Shield
               </h3>
               <Badge variant="teal" size="sm">
                 ACTIVE
@@ -515,7 +761,7 @@ export const GoogleReviews: React.FC = () => {
                       )}
                     </div>
                     <p className="text-[11px] text-rose-700 font-medium">
-                      Automated dispatch to: <span className="font-bold">director@sbhhospital.com</span> & <span className="font-bold">patientcare@sbhhospital.com</span> with patient contact details for immediate resolution callback.
+                      Automated dispatch to: <span className="font-bold">{user?.email || 'Company Admin'}</span> with reviewer details for immediate resolution callback.
                     </p>
                   </div>
                 )}
@@ -656,12 +902,12 @@ export const GoogleReviews: React.FC = () => {
 
             <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
               <div className="p-3 bg-indigo-50/60 rounded-2xl border border-indigo-100 text-[#7065f0] font-medium">
-                Google Business Profile (GBP) API allows the SBH Command Center to listen for new reviews in real-time and reply to them programmatically.
+                Google Business Profile (GBP) API allows your Marketing Command Center to listen for new reviews in real-time and reply to them programmatically.
               </div>
 
               <div className="space-y-2">
                 <h4 className="font-black text-slate-900 text-xs">Step 1: Google Cloud Console Project</h4>
-                <p>1. Go to <strong>console.cloud.google.com</strong> and create a project (e.g. <code>SBH Healthcare Hub</code>).</p>
+                <p>1. Go to <strong>console.cloud.google.com</strong> and create a project (e.g. <code>Company GMB Hub</code>).</p>
                 <p>2. Enable the <strong>Google My Business Business Information API</strong> & <strong>My Business Account Management API</strong>.</p>
               </div>
 

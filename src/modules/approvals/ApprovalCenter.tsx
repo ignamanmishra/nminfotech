@@ -17,38 +17,7 @@ interface ApprovalItem {
   status: 'pending' | 'approved' | 'rejected';
 }
 
-const INITIAL_APPROVALS: ApprovalItem[] = [
-  {
-    id: 'app-1',
-    type: 'Meta Ads Budget Increase',
-    title: 'Increase Contoura Lasik Campaign Daily Budget from ₹2,500 to ₹4,000',
-    businessName: 'SBH Eye Hospital',
-    requestedBy: 'Naman Mishra (Marketing Head)',
-    requestedAt: '3 hours ago',
-    details: 'CPL has stabilized at ₹480 with high lead conversion. Recommended to scale traffic before Saturday camp.',
-    status: 'pending',
-  },
-  {
-    id: 'app-2',
-    type: 'Sensitive Google Review Reply',
-    title: 'Formal Hospital Statement for 1-Star OPD Ultrasound Complaint',
-    businessName: 'SBH Women Hospital',
-    requestedBy: 'Pooja Verma (Social Lead)',
-    requestedAt: '5 hours ago',
-    details: 'Includes direct manager outreach phone number and internal protocol review statement.',
-    status: 'pending',
-  },
-  {
-    id: 'app-3',
-    type: 'Social Content Campaign',
-    title: 'World Diabetes Day 5-Slide Retinal Awareness Educational Carousel',
-    businessName: 'SBH Eye Hospital',
-    requestedBy: 'Creative Studio',
-    requestedAt: 'Yesterday',
-    details: 'Reviewed and confirmed compliant with medical guidelines.',
-    status: 'approved',
-  },
-];
+const INITIAL_APPROVALS: ApprovalItem[] = [];
 
 export const ApprovalCenter: React.FC = () => {
   const { user } = useAuth();

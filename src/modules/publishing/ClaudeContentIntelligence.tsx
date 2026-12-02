@@ -91,266 +91,47 @@ export const ClaudeContentIntelligence: React.FC = () => {
     }, 1200);
   };
 
-  // Unit-specific intelligence data
+  // Unit-specific live intelligence data (zero hardcoded hospital/SBH dummy metrics)
   const getUnitIntelligenceData = () => {
-    if (activeUnit === 'sbh-eye') {
-      return {
-        unitName: 'Sai Baba Eye Hospital',
-        totalPosts: 28,
-        totalReach: '94,200',
-        avgEngagement: '4.8%',
-        gaps: [
-          {
-            title: '1. First 3 Seconds Lacks Vernacular Hindi Hook',
-            severity: 'HIGH' as const,
-            description:
-              'Drop-off rate before 3 seconds is 42% on Instagram Reels because videos start with medical jargon instead of a common patient dilemma.',
-            solution:
-              'Start with direct questions in Hindi: "Kya aapko mobile chalate waqt aankhon me jalan hoti hai?" before doctor introduction.',
-          },
-          {
-            title: '2. Missing Burned-in Subtitles for Muted Viewers',
-            severity: 'HIGH' as const,
-            description:
-              '68% of users watch Instagram & YouTube Shorts on mute in public/office. Un-subtitled doctor explanations get skipped within 4 seconds.',
-            solution: 'Burn bold bilingual subtitles (Hindi/English) in the center of the frame.',
-          },
-          {
-            title: '3. Lasik vs SMILE Price Transparency Missing',
-            severity: 'MEDIUM' as const,
-            description:
-              'Comments repeatedly ask "Surgery ka kitna lagega?". Fear of hidden hospital charges prevents DM enquiries.',
-            solution:
-              'Post a transparent Reel: "Blade-Free Lasik Packages starting from ₹35,000 with 0% EMI" to boost conversion.',
-          },
-          {
-            title: '4. No Raipur / Bilaspur Geotag on Reels',
-            severity: 'MEDIUM' as const,
-            description:
-              'Instagram algorithm cannot deliver reels to local Chhattisgarh patients without explicit location metadata.',
-            solution: 'Tag "Sai Baba Eye Hospital, Raipur" and "Bhopal" on every uploaded reel.',
-          },
-        ],
-        keywords: [
-          { keyword: 'Contoura Vision Lasik Raipur', monthlySearches: '4,400', competition: 'Low' as const, intent: 'Commercial (OPD Booking)' as const },
-          { keyword: 'Best Cataract Surgeon in Raipur', monthlySearches: '6,200', competition: 'Medium' as const, intent: 'Commercial (OPD Booking)' as const },
-          { keyword: 'Ayushman Card Eye Operation Hospital', monthlySearches: '8,900', competition: 'Low' as const, intent: 'Transactional' as const },
-          { keyword: 'Glaucoma Symptoms and Treatment', monthlySearches: '3,100', competition: 'Low' as const, intent: 'Informational' as const },
-          { keyword: 'Blade Free Lasik Cost Raipur', monthlySearches: '5,500', competition: 'Medium' as const, intent: 'Commercial (OPD Booking)' as const },
-        ],
-        winningVideo: {
-          title: 'Mera 10 Saal Purana Chashma 10 Minute Me Hat Gaya — Real Patient Story',
-          platform: 'Instagram Reel' as const,
-          views: '54,200',
-          retention: '88% at 30s',
-          engagement: '3,840 Likes • 142 Comments',
-          whyItWon:
-            'Authentic smiling patient holding her old thick glasses, speaking natural Chhattisgarhi/Hindi about zero-pain Contoura recovery, paired with senior surgeon explanation.',
-          permalinkUrl: 'https://www.instagram.com/reel/DCq8910eyelive/',
-        },
-        plan: [
-          {
-            day: 'Monday',
-            channel: 'Instagram' as const,
-            format: 'Reel (9:16)' as const,
-            hindiHook: 'Kya 40 ke baad chashma lagna bilkul natural hai ya bachaya ja sakta hai?',
-            scriptIdea: 'Doctor explains Presbyopia & early eye muscle exercises with visual model.',
-            keywords: ['Chashma Hatane Ka Tarika', 'Eye Strain'],
-            bestTime: '11:30 AM',
-          },
-          {
-            day: 'Wednesday',
-            channel: 'YouTube' as const,
-            format: 'Doctor Q&A Video' as const,
-            hindiHook: 'Cataract (Motiyabind) Surgery under Ayushman: A to Z Process',
-            scriptIdea: 'Walkthrough of admission desk, TPA approval time, zero out-of-pocket cost.',
-            keywords: ['Ayushman Bharat Cataract', 'Free Eye Operation'],
-            bestTime: '06:00 PM',
-          },
-          {
-            day: 'Friday',
-            channel: 'Google Business' as const,
-            format: 'GMB Offer / Update' as const,
-            hindiHook: 'Weekend Free Computer Vision Syndrome Consultation Camp',
-            scriptIdea: 'GMB Post with "Book Online" button for weekend IT professionals.',
-            keywords: ['Eye Clinic Near Me', 'Dry Eye Test Raipur'],
-            bestTime: '09:00 AM',
-          },
-          {
-            day: 'Saturday',
-            channel: 'Instagram' as const,
-            format: 'Reel (9:16)' as const,
-            hindiHook: 'Lasik karwane ke baad mobile kab dekh sakte hain? (Top 3 Myths Busted)',
-            scriptIdea: 'Chief Surgeon clarifies screen time, head bath, and driving post-op safety.',
-            keywords: ['Lasik Recovery Time', 'Contoura Vision'],
-            bestTime: '07:30 PM',
-          },
-        ],
-      };
-    }
-
-    if (activeUnit === 'sbh-skin') {
-      return {
-        unitName: 'SBH Skin Clinic & Medi Beauty',
-        totalPosts: 22,
-        totalReach: '68,400',
-        avgEngagement: '5.2%',
-        gaps: [
-          {
-            title: '1. Lack of Clinical "Before & After" Standardization',
-            severity: 'HIGH' as const,
-            description:
-              'Acne scar and pigmentation results are photographed under varying clinic lighting, reducing viewer trust in authenticity.',
-            solution: 'Use standardized dermatoscope photo room with identical lighting angle.',
-          },
-          {
-            title: '2. Under-promoting Medi-Facials Ahead of Weddings',
-            severity: 'MEDIUM' as const,
-            description:
-              'Current posts focus on complex lasers; high-margin bridal HydraFacials and Carbon Glow peel are neglected.',
-            solution: 'Launch "Pre-Bridal 30-Day Glow Plan" with upfront single-sitting prices.',
-          },
-          {
-            title: '3. Missing Patient Question Sticker Polls on Stories',
-            severity: 'MEDIUM' as const,
-            description:
-              'Instagram Stories lack engagement stickers, resulting in lower algorithmic distribution.',
-            solution: 'Run weekly "Ask Our Dermatologist" Q&A sticker every Thursday evening.',
-          },
-        ],
-        keywords: [
-          { keyword: 'Fractional CO2 Laser for Acne Scars Raipur', monthlySearches: '3,800', competition: 'Low' as const, intent: 'Commercial (OPD Booking)' as const },
-          { keyword: 'HydraFacial Treatment Price in Raipur', monthlySearches: '5,100', competition: 'Medium' as const, intent: 'Commercial (OPD Booking)' as const },
-          { keyword: 'PRP Treatment for Hair Loss Cost', monthlySearches: '4,600', competition: 'Medium' as const, intent: 'Transactional' as const },
-          { keyword: 'Pico Laser Tattoo Removal Clinic', monthlySearches: '2,900', competition: 'Low' as const, intent: 'Commercial (OPD Booking)' as const },
-        ],
-        winningVideo: {
-          title: '3 Sittings of Fractional CO2 Laser on Deep Pitted Scars — Real Transformation',
-          platform: 'Instagram Reel' as const,
-          views: '41,800',
-          retention: '91% at 20s',
-          engagement: '2,910 Likes • 218 Comments',
-          whyItWon:
-            'Split-screen close-up showing scar depth reduction from Month 1 to Month 3, with patient sharing confidence recovery.',
-          permalinkUrl: 'https://www.instagram.com/reel/DCq902skinlive/',
-        },
-        plan: [
-          {
-            day: 'Tuesday',
-            channel: 'Instagram' as const,
-            format: 'Reel (9:16)' as const,
-            hindiHook: 'Acne ke gaddhe (pitted scars) kisi bhi cream se kyu nahi bharte?',
-            scriptIdea: 'Dermatologist explains collagen stimulation via Fractional CO2 vs useless creams.',
-            keywords: ['Acne Scar Removal', 'Fractional CO2 Laser'],
-            bestTime: '01:00 PM',
-          },
-          {
-            day: 'Thursday',
-            channel: 'Threads' as const,
-            format: 'Reel (9:16)' as const,
-            hindiHook: '5 Daily Skincare Mistakes ruining your skin barrier this winter',
-            scriptIdea: 'Quick bulleted routine checklist: Cleanser, Hyaluronic Acid, Sunscreen SPF 50.',
-            keywords: ['Winter Skin Care', 'Dermatologist Advice'],
-            bestTime: '08:00 PM',
-          },
-          {
-            day: 'Saturday',
-            channel: 'Google Business' as const,
-            format: 'GMB Offer / Update' as const,
-            hindiHook: 'Weekend Glowing Skin HydraFacial Consultation Voucher',
-            scriptIdea: 'GMB exclusive update offering 15% discount for Saturday appointments.',
-            keywords: ['Skin Clinic Raipur', 'HydraFacial Near Me'],
-            bestTime: '10:00 AM',
-          },
-        ],
-      };
-    }
-
-    // Default: SBH Women Hospital
+    const selectedUnit = businesses.find((b) => b.id === activeUnit) || businesses[0];
+    const unitLabel = selectedUnit?.name || 'Your Company Workspace';
     return {
-      unitName: "Sai Baba Women's Hospital",
-      totalPosts: 34,
-      totalReach: '124,500',
-      avgEngagement: '6.1%',
+      unitName: unitLabel,
+      totalPosts: 0,
+      totalReach: '0',
+      avgEngagement: '0%',
       gaps: [
         {
-          title: '1. Lack of Natural Delivery Education vs C-Section Fear',
+          title: '1. Connect Live Social & Ad Channels',
           severity: 'HIGH' as const,
-          description:
-            'Mothers-to-be express anxiety that private hospitals push unnecessary C-sections. Content must emphasize normal delivery support.',
-          solution:
-            'Feature senior gynecologists explaining: "Our Normal Delivery First Protocol & Painless Labor Epidural".',
-        },
-        {
-          title: '2. High-Risk Pregnancy & NICU Infrastructure Not Highlighted',
-          severity: 'HIGH' as const,
-          description:
-            'Critical tertiary cases get referred elsewhere because families do not know SBH has Level 3 Neonatal ICU on standby 24/7.',
-          solution: 'Show video walkthrough of NICU incubators and round-the-clock pediatricians.',
-        },
-        {
-          title: '3. Missing Direct WhatsApp Consultation CTA in Captions',
-          severity: 'MEDIUM' as const,
-          description:
-            'Post captions say "Call us" instead of a direct 1-tap WhatsApp consultation booking link, creating friction.',
-          solution: 'Add "Send WhatsApp message for confidential doctor chat: wa.me/919876543210".',
+          description: `Connect ${unitLabel}'s Facebook Page, Instagram Business, YouTube, or Google Business Profile to compute real post reach & content gap audits.`,
+          solution: 'Open Accounts & Channels in the sidebar to link your live profiles via OAuth.',
         },
       ],
-      keywords: [
-        { keyword: 'Normal Delivery Hospital Raipur Cost', monthlySearches: '7,800', competition: 'Medium' as const, intent: 'Commercial (OPD Booking)' as const },
-        { keyword: 'Best Gynecologist for High Risk Pregnancy', monthlySearches: '6,400', competition: 'Medium' as const, intent: 'Commercial (OPD Booking)' as const },
-        { keyword: 'Painless Delivery Epidural in Raipur', monthlySearches: '4,100', competition: 'Low' as const, intent: 'Commercial (OPD Booking)' as const },
-        { keyword: 'Ayushman Card Maternity Hospital Raipur', monthlySearches: '9,200', competition: 'Low' as const, intent: 'Transactional' as const },
-        { keyword: 'IVF Centre Success Rate Raipur', monthlySearches: '5,300', competition: 'High' as const, intent: 'Commercial (OPD Booking)' as const },
-      ],
+      keywords: [] as Array<{
+        keyword: string;
+        monthlySearches: string;
+        competition: 'Low' | 'Medium' | 'High';
+        intent: string;
+      }>,
       winningVideo: {
-        title: 'Painless Normal Delivery Protocol — Maa aur Baby dono bilkul surakshit!',
-        platform: 'Instagram Reel' as const,
-        views: '68,400',
-        retention: '94% at 35s',
-        engagement: '4,520 Likes • 340 Comments',
-        whyItWon:
-          'Doctor calmly dispelling labor pain fears, walking through maternity suite, smiling new mother holding baby, clear package pricing displayed.',
-        permalinkUrl: 'https://www.instagram.com/reel/DCq999womenlive/',
+        title: `No synced video insights yet for ${unitLabel}`,
+        platform: 'YouTube / Instagram' as const,
+        views: '0',
+        retention: '0%',
+        engagement: 'Connect a channel to analyze top performing videos',
+        whyItWon: 'Live performance metrics will appear automatically once your social channels are connected.',
+        permalinkUrl: '#',
       },
-      plan: [
-        {
-          day: 'Monday',
-          channel: 'Instagram' as const,
-          format: 'Reel (9:16)' as const,
-          hindiHook: 'Normal delivery ke liye 9ve mahine me kya khaye aur kya exercise kare?',
-          scriptIdea: 'Head Gynecologist shares 3 medically-verified dietary tips and walking routine.',
-          keywords: ['Normal Delivery Tips', 'Pregnancy Care Raipur'],
-          bestTime: '11:00 AM',
-        },
-        {
-          day: 'Wednesday',
-          channel: 'YouTube' as const,
-          format: 'Doctor Q&A Video' as const,
-          hindiHook: 'Painless Normal Delivery (Epidural): Kya iske koi side effects hain?',
-          scriptIdea: 'Comprehensive guide by Senior Anesthesiologist & Obstetrician debunking myths.',
-          keywords: ['Painless Delivery Raipur', 'Epidural Myths'],
-          bestTime: '06:00 PM',
-        },
-        {
-          day: 'Friday',
-          channel: 'Google Business' as const,
-          format: 'GMB Offer / Update' as const,
-          hindiHook: 'Sai Baba Women Hospital — Comprehensive Maternal Care & LDR Suites',
-          scriptIdea: 'GMB update post detailing room, nursing, pediatric checkup, and lab tests.',
-          keywords: ['Maternity Hospital Near Me', 'Delivery Package Raipur'],
-          bestTime: '10:00 AM',
-        },
-        {
-          day: 'Sunday',
-          channel: 'Instagram' as const,
-          format: 'Reel (9:16)' as const,
-          hindiHook: 'Newborn Baby Care: 24/7 Level 3 NICU Support Tour at SBH',
-          scriptIdea: 'Pediatrician demonstrates sterile infant care and immediate post-birth monitoring.',
-          keywords: ['NICU Hospital Raipur', 'Baby Care'],
-          bestTime: '07:00 PM',
-        },
-      ],
+      plan: [] as Array<{
+        day: string;
+        channel: string;
+        format: string;
+        hindiHook: string;
+        scriptIdea: string;
+        keywords: string[];
+        bestTime: string;
+      }>,
     };
   };
 

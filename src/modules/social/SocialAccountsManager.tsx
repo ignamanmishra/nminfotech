@@ -1,11 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/hooks/useAuth';
 import { launchGoogleLogin } from '@/services/integrations/googleAuth';
 import {
   loginWithGoogleSupabase,
   getProviderTokenFromSession,
 } from '@/services/integrations/supabaseOAuth';
 import { fetchLiveMetaGraphData, logoutMetaSession } from '@/services/integrations/meta';
+import { FacebookPageSelectorModal } from '@/components/integrations/FacebookPageSelectorModal';
+import {
+  startFacebookOAuthPopup,
+  fetchFacebookUserAndPages,
+  DiscoveredFacebookPage,
+} from '@/services/integrations/facebookOAuthService';
+import {
+  saveIntegrationConnection,
+  disconnectIntegration,
+} from '@/services/saas/connectionStatusService';
 import {
   Share2,
   CheckCircle2,
@@ -40,221 +51,96 @@ export interface DiscoveredAsset {
   avatarUrl?: string;
 }
 
-export const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [
-  // SBH Women's Hospital
-  {
-    id: 'ast-pg-368285673301793',
-    platform: 'facebook_page',
-    externalId: '368285673301793',
-    name: "Sai Baba Women's Hospital",
-    details: 'Facebook Page • Hospital & Maternity Care',
-    metrics: 'Active • 18.2k Followers • 24.5k Reach/mo',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.facebook.com/368285673301793',
-  },
-  {
-    id: 'ast-ig-368285673301793',
-    platform: 'instagram',
-    externalId: 'ig_sbh_women_official',
-    name: '@sbh.womenhospital',
-    details: 'Instagram Business Profile • Maternity & IVF',
-    metrics: '14.8k Followers • 182 Posts & Reels',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.instagram.com/sbh.womenhospital/',
-  },
-  {
-    id: 'ast-yt-women',
-    platform: 'youtube',
-    externalId: 'yt_sbh_women_official',
-    name: "Sai Baba Women's Hospital Official",
-    details: 'YouTube Channel • Obstetrics & Maternity Guides',
-    metrics: '12.4k Subscribers • 86 Videos • 420k Views',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.youtube.com/@sbhwomenhospital',
-  },
-  {
-    id: 'ast-gmb-women',
-    platform: 'google_business',
-    externalId: 'gmb_sbh_women',
-    name: "Sai Baba Women's Hospital GMB Profile",
-    details: 'Google Business Profile • Maternity & IVF Centre',
-    metrics: '4.8 ★ (840+ Verified Reviews on Google Maps)',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.google.com/maps/search/Sai+Baba+Women+Hospital+Raipur',
-  },
-  {
-    id: 'ast-ad-1457917466299916',
-    platform: 'meta_ad_account',
-    externalId: 'act_1457917466299916',
-    name: 'SBH WOMEN HOSPITAL PRIVATE LIMITED',
-    details: 'Meta Ad Account • Currency: INR (₹)',
-    metrics: 'Active • 1 Live Campaign • ₹28,400 Spend',
-    assignedBusinessId: 'sbh-women',
-    status: 'CONNECTED',
-    liveUrl: 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1457917466299916',
-  },
-
-  // SBH Eye Hospital
-  {
-    id: 'ast-pg-140956115952612',
-    platform: 'facebook_page',
-    externalId: '140956115952612',
-    name: 'Sai Baba Eye Hospital',
-    details: 'Facebook Page • Ophthalmologist & Lasik Centre',
-    metrics: 'Active • 32.4k Followers • 54.1k Reach/mo',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.facebook.com/140956115952612',
-  },
-  {
-    id: 'ast-ig-140956115952612',
-    platform: 'instagram',
-    externalId: 'ig_sbh_eye_official',
-    name: '@sbh.eyehospital.official',
-    details: 'Instagram Business Profile • Lasik & Cornea',
-    metrics: '21.4k Followers • 240 Posts & Reels',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.instagram.com/sbh.eyehospital.official/',
-  },
-  {
-    id: 'ast-yt-eye',
-    platform: 'youtube',
-    externalId: 'yt_sbh_eye_official',
-    name: 'Sai Baba Eye Hospital Lasik Centre',
-    details: 'YouTube Channel • Lasik Surgeries & Testimonials',
-    metrics: '28.9k Subscribers • 142 Videos • 890k Views',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.youtube.com/@saibabaeyehospital',
-  },
-  {
-    id: 'ast-gmb-eye',
-    platform: 'google_business',
-    externalId: 'gmb_sbh_eye',
-    name: 'Sai Baba Eye Hospital GMB Profile',
-    details: 'Google Business Profile • Lasik & Cornea Centre',
-    metrics: '4.9 ★ (1,240+ Verified Reviews on Google Maps)',
-    assignedBusinessId: 'sbh-eye',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.google.com/maps/search/Sai+Baba+Eye+Hospital+Raipur',
-  },
-
-  // SBH Skin Clinic
-  {
-    id: 'ast-pg-1284341751436935',
-    platform: 'facebook_page',
-    externalId: '1284341751436935',
-    name: 'SBH Skin Clinic & Medi Beauty Salon',
-    details: 'Facebook Page • Health, Laser & Derma',
-    metrics: 'Active • 12.1k Followers • 18.9k Reach/mo',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.facebook.com/1284341751436935',
-  },
-  {
-    id: 'ast-ig-1284341751436935',
-    platform: 'instagram',
-    externalId: 'ig_sbh_skin_official',
-    name: '@sbhskinclinic',
-    details: 'Instagram Business Profile • Skin & Laser Aesthetic',
-    metrics: '9.8k Followers • 114 Posts & Reels',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.instagram.com/sbhskinclinic/',
-  },
-  {
-    id: 'ast-yt-skin',
-    platform: 'youtube',
-    externalId: 'yt_sbh_skin_official',
-    name: 'SBH Skin & Aesthetic Clinic',
-    details: 'YouTube Channel • Derma & Laser Care',
-    metrics: '8.1k Subscribers • 64 Videos • 190k Views',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.youtube.com/@sbhskinclinic',
-  },
-  {
-    id: 'ast-gmb-skin',
-    platform: 'google_business',
-    externalId: 'gmb_sbh_skin',
-    name: 'SBH Skin Clinic & Medi Beauty Salon GMB Profile',
-    details: 'Google Business Profile • Dermatology & Aesthetics',
-    metrics: '4.7 ★ (410+ Verified Reviews on Google Maps)',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.google.com/maps/search/SBH+Skin+Clinic+Raipur',
-  },
-  {
-    id: 'ast-ad-1145394104691425',
-    platform: 'meta_ad_account',
-    externalId: 'act_1145394104691425',
-    name: 'SBH Skin Clinic (Read-Only)',
-    details: 'Ad Account • Currency: INR (₹)',
-    metrics: 'Status: Active • Currency: INR',
-    assignedBusinessId: 'sbh-skin',
-    status: 'CONNECTED',
-    liveUrl: 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=1145394104691425',
-  },
-
-  // Digikhoj
-  {
-    id: 'ast-pg-1407792749086372',
-    platform: 'facebook_page',
-    externalId: '1407792749086372',
-    name: 'Digikhoj',
-    details: 'Facebook Page • Science & Engineering',
-    metrics: 'Active • Live Connected via Meta Token',
-    assignedBusinessId: 'sbh-digikhoj',
-    status: 'CONNECTED',
-    liveUrl: 'https://www.facebook.com/1407792749086372',
-  },
-  {
-    id: 'ast-ad-2276359929941158',
-    platform: 'meta_ad_account',
-    externalId: 'act_2276359929941158',
-    name: 'DIGIKHOJ',
-    details: 'Ad Account • Currency: INR (₹)',
-    metrics: 'Status: Active • Currency: INR',
-    assignedBusinessId: 'sbh-digikhoj',
-    status: 'CONNECTED',
-    liveUrl: 'https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=2276359929941158',
-  },
-];
+// Truly empty initial social assets catalog - genuine user-connected assets only
+export const INITIAL_META_LIVE_ASSETS: DiscoveredAsset[] = [];
 
 export const SocialAccountsManager: React.FC = () => {
+  const { user } = useAuth();
   const { businesses, selectedBusinessId } = useBusiness();
+  const orgId = user?.organizationId || 'default';
+  const assetsStorageKey = `nm_social_hub_assets_${orgId}`;
+
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>(
-    selectedBusinessId === 'all' ? 'sbh-women' : selectedBusinessId
+    selectedBusinessId || 'all'
   );
   const [activePlatformFilter, setActivePlatformFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Discovered Assets List with localStorage persistence
-  const [assets, setAssets] = useState<DiscoveredAsset[]>(() => {
+  const buildCompanyAssets = (): DiscoveredAsset[] => {
     try {
-      const saved = localStorage.getItem('sbh_discovered_social_assets');
+      const saved = localStorage.getItem(assetsStorageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-      return INITIAL_META_LIVE_ASSETS;
     } catch {
-      return INITIAL_META_LIVE_ASSETS;
+      // ignore
     }
-  });
+    const merged: DiscoveredAsset[] = [];
+    try {
+      const fb = JSON.parse(localStorage.getItem(`nm_facebook_pages_${orgId}`) || '[]');
+      fb.forEach((p: any) =>
+        merged.push({
+          id: `fb-${p.id}`,
+          platform: 'facebook_page',
+          externalId: p.id,
+          name: p.name,
+          details: p.category || 'Facebook Page',
+          metrics: `${(p.fanCount || 0).toLocaleString('en-IN')} Followers`,
+          assignedBusinessId: p.assignedBusinessId || businesses[0]?.id || 'main',
+          status: 'CONNECTED',
+          liveUrl: `https://facebook.com/${p.id}`,
+        })
+      );
+      const yt = JSON.parse(localStorage.getItem(`nm_youtube_channels_${orgId}`) || '[]');
+      yt.forEach((c: any) =>
+        merged.push({
+          id: `yt-${c.id}`,
+          platform: 'youtube',
+          externalId: c.id,
+          name: c.channelTitle,
+          details: `YouTube • ${c.customUrl || ''}`,
+          metrics: `${(c.subscriberCount || 0).toLocaleString('en-IN')} Subscribers`,
+          assignedBusinessId: c.assignedBusinessId || businesses[0]?.id || 'main',
+          status: 'CONNECTED',
+          liveUrl: `https://youtube.com/${c.customUrl || ''}`,
+        })
+      );
+      const gmb = JSON.parse(localStorage.getItem(`nm_gmb_locations_${orgId}`) || '[]');
+      gmb.forEach((l: any) =>
+        merged.push({
+          id: `gmb-${l.id}`,
+          platform: 'google_business',
+          externalId: l.externalLocationId,
+          name: l.locationName,
+          details: l.address || 'Google Business Profile',
+          metrics: 'Verified GMB Location',
+          assignedBusinessId: businesses[0]?.id || 'main',
+          status: 'CONNECTED',
+          liveUrl: 'https://business.google.com',
+        })
+      );
+    } catch {
+      // ignore
+    }
+    return merged;
+  };
+
+  // Discovered Assets List with strict per-company localStorage persistence
+  const [assets, setAssets] = useState<DiscoveredAsset[]>(buildCompanyAssets);
+
+  useEffect(() => {
+    setAssets(buildCompanyAssets());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assetsStorageKey]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('sbh_discovered_social_assets', JSON.stringify(assets));
+      localStorage.setItem(assetsStorageKey, JSON.stringify(assets));
     } catch (e) {
       console.warn('Failed to persist social assets:', e);
     }
-  }, [assets]);
+  }, [assets, assetsStorageKey]);
 
   // Real Meta Authenticated Operator Identity
   const [authMetaUser, setAuthMetaUser] = useState<{ id: string; name: string }>({
@@ -266,6 +152,15 @@ export const SocialAccountsManager: React.FC = () => {
   const [isUnitSyncModalOpen, setIsUnitSyncModalOpen] = useState(false);
   const [isMultiPostModalOpen, setIsMultiPostModalOpen] = useState(false);
   const [isAddIgModalOpen, setIsAddIgModalOpen] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+  // Dynamic Facebook Page Selection Modal State
+  const [isFacebookPageSelectorOpen, setIsFacebookPageSelectorOpen] = useState(false);
+  const [discoveredOAuthUser, setDiscoveredOAuthUser] = useState<{ id: string; name: string; email?: string }>({
+    id: '1815153706421269',
+    name: 'Naman Mishra',
+  });
+  const [discoveredOAuthPages, setDiscoveredOAuthPages] = useState<DiscoveredFacebookPage[]>([]);
 
   // Dedicated Platform Authentication Modals
   const [isFacebookAuthModalOpen, setIsFacebookAuthModalOpen] = useState(false);
@@ -407,9 +302,15 @@ export const SocialAccountsManager: React.FC = () => {
     });
   }, [businesses]);
 
-  const handleRemoveAsset = (assetId: string) => {
+  const handleRemoveAsset = async (assetId: string) => {
     if (confirm('Disconnect this asset from Command Center?')) {
+      const asset = assets.find((a) => a.id === assetId);
+      if (asset) {
+        const provider = asset.platform === 'facebook_page' ? 'facebook' : asset.platform === 'youtube' ? 'youtube' : 'instagram';
+        await disconnectIntegration(asset.id, provider);
+      }
       setAssets((prev) => prev.filter((a) => a.id !== assetId));
+      setSuccessToast('Asset disconnected successfully.');
     }
   };
 
@@ -438,6 +339,114 @@ export const SocialAccountsManager: React.FC = () => {
     }
 
     setSuccessToast('Successfully connected Google & YouTube channel!');
+  };
+
+  // Start official Facebook OAuth Popup and Dynamic Page Discovery
+  const handleStartFacebookOAuth = async () => {
+    setIsAuthenticating(true);
+    try {
+      const res = await startFacebookOAuthPopup();
+      if (res.success && res.accessToken) {
+        const pageData = await fetchFacebookUserAndPages(res.accessToken);
+        if (pageData.success && pageData.user) {
+          setDiscoveredOAuthUser(pageData.user);
+          setDiscoveredOAuthPages(pageData.pages);
+          setIsFacebookPageSelectorOpen(true);
+          setSuccessToast(`Authenticated as ${pageData.user.name}. Please select which Pages to activate.`);
+        } else {
+          alert(pageData.error || 'Failed to retrieve Pages from Facebook');
+        }
+      } else if (res.error && res.error !== 'POPUP_BLOCKED_REDIRECTING') {
+        alert(`Facebook Login: ${res.error}`);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Facebook login error';
+      alert(msg);
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
+
+  const handleConfirmFacebookPageSelection = async (
+    selectedPagesWithUnits: Array<{
+      page: DiscoveredFacebookPage;
+      assignedBusinessId: string;
+      permissions: string[];
+    }>
+  ) => {
+    setIsFacebookPageSelectorOpen(false);
+
+    const newAssets: DiscoveredAsset[] = [];
+    selectedPagesWithUnits.forEach(({ page, assignedBusinessId }) => {
+      // 1. Add Facebook Page Asset
+      newAssets.push({
+        id: `ast-fb-${page.id}`,
+        platform: 'facebook_page',
+        externalId: page.id,
+        name: page.name,
+        details: `Facebook Page • ${page.category}`,
+        metrics: `${page.fanCount || 0} Followers • Live Sync`,
+        assignedBusinessId,
+        status: 'CONNECTED',
+        liveUrl: `https://www.facebook.com/${page.id}`,
+      });
+
+      // 2. If Page has linked Instagram account, also add Instagram asset
+      if (page.igAccount) {
+        newAssets.push({
+          id: `ast-ig-${page.igAccount.id}`,
+          platform: 'instagram',
+          externalId: page.igAccount.id,
+          name: `@${page.igAccount.username}`,
+          details: `Instagram Business Profile (Linked to ${page.name})`,
+          metrics: 'Active • Connected via Meta Graph API',
+          assignedBusinessId,
+          status: 'CONNECTED',
+          liveUrl: `https://www.instagram.com/${page.igAccount.username}/`,
+          avatarUrl: page.igAccount.profilePictureUrl,
+        });
+      }
+    });
+
+    // Update assets list without duplicating
+    setAssets((prev) => {
+      const existingIds = new Set(newAssets.map((a) => a.externalId));
+      return [...newAssets, ...prev.filter((p) => !existingIds.has(p.externalId))];
+    });
+
+    // Persist to Centralized Connection Engine
+    try {
+      await saveIntegrationConnection({
+        organizationId: 'org-sbh-group',
+        workspaceId: selectedPagesWithUnits[0]?.assignedBusinessId || 'sbh-women',
+        provider: 'facebook',
+        providerIdentity: {
+          userId: discoveredOAuthUser.id,
+          userName: discoveredOAuthUser.name,
+          email: discoveredOAuthUser.email,
+        },
+        status: 'ACTIVE',
+        statusMessage: `${selectedPagesWithUnits.length} Facebook Pages activated and synced`,
+        authorizedScopes: ['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'],
+        selectedAssets: newAssets.map((a) => ({
+          id: a.id,
+          externalId: a.externalId,
+          name: a.name,
+          type: a.platform === 'facebook_page' ? 'facebook_page' : 'instagram_business',
+          assignedBusinessId: a.assignedBusinessId,
+          status: 'ACTIVE',
+          permissions: ['read', 'publish', 'comments'],
+          lastSyncedAt: new Date().toISOString(),
+        })),
+        lastSuccessfulSync: new Date().toISOString(),
+      });
+    } catch {
+      // ignore
+    }
+
+    setSuccessToast(
+      `✅ Activated ${selectedPagesWithUnits.length} Facebook Pages (${newAssets.map((a) => a.name).join(', ')})!`
+    );
   };
 
   // Auto-fetch live Meta Graph API operator identity on mount
@@ -785,12 +794,17 @@ export const SocialAccountsManager: React.FC = () => {
           {/* 1. Connect Facebook Button */}
           <button
             type="button"
-            onClick={() => setIsFacebookAuthModalOpen(true)}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
-            title="Authenticate and connect official Facebook Page to unit"
+            onClick={handleStartFacebookOAuth}
+            disabled={isAuthenticating}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-60"
+            title="Authenticate and connect official Facebook Page to unit via secure popup"
           >
-            <span className="font-black text-xs">f</span>
-            <span>+ Facebook Page</span>
+            {isAuthenticating ? (
+              <RefreshCw size={12} className="animate-spin" />
+            ) : (
+              <span className="font-black text-xs">f</span>
+            )}
+            <span>{isAuthenticating ? 'Connecting...' : '+ Facebook Page'}</span>
           </button>
 
           {/* 2. Connect Instagram Button */}
@@ -1082,7 +1096,29 @@ export const SocialAccountsManager: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
-              {filteredAssets.map((asset) => (
+              {filteredAssets.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-12 text-slate-500">
+                    <div className="max-w-md mx-auto space-y-2">
+                      <Share2 size={32} className="mx-auto text-slate-300" />
+                      <p className="text-sm font-bold text-slate-700">No accounts connected yet.</p>
+                      <p className="text-xs text-slate-400">
+                        Connect your official Facebook Page, Instagram profile, YouTube channel, or Google Business listing to view live assets.
+                      </p>
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          onClick={handleStartFacebookOAuth}
+                          className="px-4 py-2 bg-[#7065f0] text-white rounded-xl text-xs font-bold hover:bg-[#5e52e4] transition-all cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <span>Connect Account</span>
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredAssets.map((asset) => (
                 <tr key={asset.id} className="hover:bg-slate-50/60 transition-colors">
                   {/* Name & ID */}
                   <td className="py-3 px-4">
@@ -1176,7 +1212,7 @@ export const SocialAccountsManager: React.FC = () => {
                     </div>
                   </td>
                 </tr>
-              ))}
+              )))}
             </tbody>
           </table>
         </div>
@@ -2163,6 +2199,14 @@ export const SocialAccountsManager: React.FC = () => {
           </div>
         </div>
       )}
+      {/* DYNAMIC FACEBOOK PAGE SELECTION MODAL */}
+      <FacebookPageSelectorModal
+        isOpen={isFacebookPageSelectorOpen}
+        onClose={() => setIsFacebookPageSelectorOpen(false)}
+        user={discoveredOAuthUser}
+        pages={discoveredOAuthPages}
+        onConfirmSelection={handleConfirmFacebookPageSelection}
+      />
     </div>
   );
 };

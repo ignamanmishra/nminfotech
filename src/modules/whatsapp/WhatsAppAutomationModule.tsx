@@ -6,7 +6,6 @@ import {
   Smartphone,
   Wallet,
   PlusCircle,
-  RefreshCw,
   CheckCircle2,
   Send,
   Users,
@@ -58,126 +57,133 @@ export const WhatsAppAutomationModule: React.FC = () => {
 
   const isSuperAdmin = user?.role === 'super_admin';
 
-  // Device & QR State
-  const [deviceStatus, setDeviceStatus] = useState<'CONNECTED' | 'PAIRING' | 'DISCONNECTED'>('CONNECTED');
-  const [linkedNumber, setLinkedNumber] = useState('+91 98765 43210');
-  const [deviceName, setDeviceName] = useState('SBH Central WhatsApp Gateway (Unit 1)');
-  const [qrCounter, setQrCounter] = useState(60);
+  const orgId = user?.organizationId || 'default';
+  const waConfigKey = `nm_wa_config_${orgId}`;
+
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(waConfigKey);
+      return saved ? JSON.parse(saved).phoneNumberId || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [waAccessToken, setWaAccessToken] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(waConfigKey);
+      return saved ? JSON.parse(saved).accessToken || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [waTestRecipient, setWaTestRecipient] = useState<string>('');
+  const [waTestStatus, setWaTestStatus] = useState<string | null>(null);
+  const [isSendingTest, setIsSendingTest] = useState<boolean>(false);
+
+  const handleSaveWhatsAppCloudConfig = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waPhoneNumberId.trim() || !waAccessToken.trim() || !linkedNumber.trim()) return;
+    localStorage.setItem(
+      waConfigKey,
+      JSON.stringify({
+        linkedNumber: linkedNumber.trim(),
+        phoneNumberId: waPhoneNumberId.trim(),
+        accessToken: waAccessToken.trim(),
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    setDeviceStatus('CONNECTED');
+    setDeviceName('Meta WhatsApp Cloud API');
+    setWaTestStatus('WhatsApp Cloud API connected for your company!');
+  };
+
+  const handleSendLiveTestMessage = async () => {
+    if (!waPhoneNumberId.trim() || !waAccessToken.trim() || !waTestRecipient.trim()) return;
+    setIsSendingTest(true);
+    setWaTestStatus(null);
+    try {
+      const cleanPhone = waTestRecipient.replace(/[^0-9]/g, '');
+      const res = await fetch(
+        `https://graph.facebook.com/v21.0/${waPhoneNumberId.trim()}/messages`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${waAccessToken.trim()}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            to: cleanPhone,
+            type: 'template',
+            template: { name: 'hello_world', language: { code: 'en_US' } },
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setWaTestStatus(`API Error: ${data?.error?.message || `HTTP ${res.status}`}`);
+      } else {
+        setWaTestStatus(`Message sent live! ID: ${data?.messages?.[0]?.id || 'OK'}`);
+      }
+    } catch (err: any) {
+      setWaTestStatus(`Network Error: ${err?.message || 'Failed to reach Meta Graph API'}`);
+    } finally {
+      setIsSendingTest(false);
+    }
+  };
+
+  // Device & QR State (Scoped per organizationId)
+  const [deviceStatus, setDeviceStatus] = useState<'CONNECTED' | 'PAIRING' | 'DISCONNECTED'>(() => {
+    return (localStorage.getItem(`nm_whatsapp_device_status_${orgId}`) as 'CONNECTED' | 'PAIRING' | 'DISCONNECTED') || 'DISCONNECTED';
+  });
+  const [linkedNumber, setLinkedNumber] = useState<string>(() => {
+    return localStorage.getItem(`nm_whatsapp_linked_number_${orgId}`) || '';
+  });
+  const [deviceName, setDeviceName] = useState<string>(() => {
+    return localStorage.getItem(`nm_whatsapp_device_name_${orgId}`) || 'Meta WhatsApp Cloud API';
+  });
 
   // Wallet & Recharge State
-  const [walletCredits, setWalletCredits] = useState<number>(48500);
+  const [walletCredits, setWalletCredits] = useState<number>(() => {
+    const val = localStorage.getItem('nm_whatsapp_wallet_credits');
+    return val ? Number(val) : 0;
+  });
   const [isRechargeModalOpen, setIsRechargeModalOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState<{ amount: number; credits: number }>({
     amount: 10000,
     credits: 25000,
   });
 
-  const [transactions, setTransactions] = useState<WalletTransaction[]>([
-    {
-      id: 'tx-101',
-      date: '2026-11-20',
-      amount: 20000,
-      creditsAdded: 50000,
-      rechargedBy: 'Super Admin (Naman Mishra)',
-      paymentMethod: 'HDFC Corporate NetBanking',
-    },
-    {
-      id: 'tx-102',
-      date: '2026-10-15',
-      amount: 10000,
-      creditsAdded: 25000,
-      rechargedBy: 'Super Admin (Naman Mishra)',
-      paymentMethod: 'UPI Auto-Debit',
-    },
-  ]);
+  const [transactions, setTransactions] = useState<WalletTransaction[]>(() => {
+    try {
+      const val = localStorage.getItem('nm_whatsapp_transactions');
+      if (val) return JSON.parse(val);
+    } catch {
+      // ignore
+    }
+    return [];
+  });
 
   // Broadcasts
-  const [broadcasts, setBroadcasts] = useState<BroadcastCampaign[]>([
-    {
-      id: 'bc-1',
-      name: 'Free Cataract Eye Checkup Camp Alert',
-      businessId: 'sbh-eye',
-      targetAudience: 'Senior Citizen OPD Database (50+ yrs)',
-      recipientsCount: 2450,
-      deliveredCount: 2410,
-      readCount: 1980,
-      failedCount: 40,
-      status: 'COMPLETED',
-      sentAt: '2026-11-25 10:30 AM',
-      scheduledDate: '2026-11-25',
-      scheduledTime: '10:30 AM',
-    },
-    {
-      id: 'bc-2',
-      name: 'Painless Normal Delivery Package & Free Consultation',
-      businessId: 'sbh-women',
-      targetAudience: 'Maternity Consultation Enquiries',
-      recipientsCount: 1800,
-      deliveredCount: 1760,
-      readCount: 1420,
-      failedCount: 40,
-      status: 'COMPLETED',
-      sentAt: '2026-11-23 02:15 PM',
-      scheduledDate: '2026-11-23',
-      scheduledTime: '02:15 PM',
-    },
-    {
-      id: 'bc-3',
-      name: 'Festive Glowing Skin & HydraFacial Discount Voucher',
-      businessId: 'sbh-skin',
-      targetAudience: 'Cosmetic & Laser Clinic Registrations',
-      recipientsCount: 3100,
-      deliveredCount: 3040,
-      readCount: 2610,
-      failedCount: 60,
-      status: 'COMPLETED',
-      sentAt: '2026-11-21 11:00 AM',
-      scheduledDate: '2026-11-21',
-      scheduledTime: '11:00 AM',
-    },
-    {
-      id: 'bc-4',
-      name: 'Winter Skin Hydration Camp & Doctor Visit',
-      businessId: 'sbh-skin',
-      targetAudience: 'OPD Patients & Enquiries',
-      recipientsCount: 1500,
-      deliveredCount: 1470,
-      readCount: 1120,
-      failedCount: 30,
-      status: 'IN_PROGRESS',
-      sentAt: 'Today, 11:00 AM',
-      scheduledDate: '2026-11-28',
-      scheduledTime: '11:00 AM',
-    },
-    {
-      id: 'bc-5',
-      name: 'Pregnancy Care & Nutrition Webinar Broadcast',
-      businessId: 'sbh-women',
-      targetAudience: 'Trimester 1 & 2 Registered Patients',
-      recipientsCount: 850,
-      deliveredCount: 0,
-      readCount: 0,
-      failedCount: 0,
-      status: 'SCHEDULED',
-      sentAt: 'Tomorrow, 03:00 PM',
-      scheduledDate: '2026-11-29',
-      scheduledTime: '03:00 PM',
-    },
-    {
-      id: 'bc-6',
-      name: 'Glaucoma Awareness & Senior Citizen OPD Token Reminders',
-      businessId: 'sbh-eye',
-      targetAudience: 'Eye Checkup Database',
-      recipientsCount: 2200,
-      deliveredCount: 0,
-      readCount: 0,
-      failedCount: 0,
-      status: 'SCHEDULED',
-      sentAt: 'Nov 30, 10:00 AM',
-      scheduledDate: '2026-11-30',
-      scheduledTime: '10:00 AM',
-    },
-  ]);
+  const [broadcasts, setBroadcasts] = useState<BroadcastCampaign[]>(() => {
+    try {
+      const val = localStorage.getItem('nm_whatsapp_broadcasts');
+      if (val) return JSON.parse(val);
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  // Sync to organization-scoped local storage
+  React.useEffect(() => {
+    localStorage.setItem(`nm_whatsapp_device_status_${orgId}`, deviceStatus);
+    if (linkedNumber) localStorage.setItem(`nm_whatsapp_linked_number_${orgId}`, linkedNumber);
+    localStorage.setItem(`nm_whatsapp_device_name_${orgId}`, deviceName);
+    localStorage.setItem(`nm_whatsapp_wallet_credits_${orgId}`, walletCredits.toString());
+    localStorage.setItem(`nm_whatsapp_transactions_${orgId}`, JSON.stringify(transactions));
+    localStorage.setItem(`nm_whatsapp_broadcasts_${orgId}`, JSON.stringify(broadcasts));
+  }, [orgId, deviceStatus, linkedNumber, deviceName, walletCredits, transactions, broadcasts]);
 
   // Calendar & RBAC Permissions State
   const [campaignView, setCampaignView] = useState<'calendar' | 'list'>('calendar');
@@ -252,18 +258,6 @@ export const WhatsAppAutomationModule: React.FC = () => {
   const [messageTemplate, setMessageTemplate] = useState(
     'Namaste {{patient_name}} ji! SBH {{hospital_unit}} ki taraf se aapke liye ek vishesh swasthya suchna...'
   );
-
-  // Trigger Pairing simulation
-  const handleStartPairing = () => {
-    setDeviceStatus('PAIRING');
-    setQrCounter(60);
-  };
-
-  const handleSimulateScanSuccess = () => {
-    setDeviceStatus('CONNECTED');
-    setLinkedNumber('+91 91234 56789');
-    setDeviceName('New Verified Device (iPhone 15 Pro)');
-  };
 
   const handleDisconnect = () => {
     if (confirm('Are you sure you want to disconnect this WhatsApp number? Message delivery will pause.')) {
@@ -509,53 +503,81 @@ export const WhatsAppAutomationModule: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="space-y-4 text-center py-2">
+              <form onSubmit={handleSaveWhatsAppCloudConfig} className="space-y-3 text-left py-1">
                 <p className="text-xs text-slate-600 font-medium">
-                  Scan this QR code with WhatsApp on your phone:
-                  <br />
-                  <span className="text-[11px] text-slate-400">
-                    Open WhatsApp ➔ Settings ➔ Linked Devices ➔ Link a Device
-                  </span>
+                  Connect your official <b>Meta WhatsApp Cloud API</b> number for unlimited automated messaging (no fake QR code):
                 </p>
 
-                {/* Simulated QR Code Canvas */}
-                <div className="w-52 h-52 mx-auto bg-slate-50 border-2 border-dashed border-indigo-200 rounded-2xl p-3 flex flex-col items-center justify-center relative shadow-xs">
-                  <div className="w-40 h-40 bg-slate-900 rounded-xl flex items-center justify-center p-2 relative overflow-hidden">
-                    <div className="grid grid-cols-6 gap-1 w-full h-full opacity-90">
-                      {Array.from({ length: 36 }).map((_, i) => (
-                        <div
-                          key={i}
-                          className={`rounded-xs ${
-                            (i + 1) % 2 === 0 ? 'bg-white' : (i * 3) % 4 === 0 ? 'bg-[#25D366]' : 'bg-transparent'
-                          }`}
-                        />
-                      ))}
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">WhatsApp Business Number</label>
+                  <input
+                    type="text"
+                    required
+                    value={linkedNumber}
+                    onChange={(e) => setLinkedNumber(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Meta Phone Number ID</label>
+                  <input
+                    type="text"
+                    required
+                    value={waPhoneNumberId}
+                    onChange={(e) => setWaPhoneNumberId(e.target.value)}
+                    placeholder="e.g. 482910384729102"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Meta Permanent Access Token</label>
+                  <input
+                    type="password"
+                    required
+                    value={waAccessToken}
+                    onChange={(e) => setWaAccessToken(e.target.value)}
+                    placeholder="EAAG..."
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 size={14} />
+                  <span>Connect WhatsApp Cloud API</span>
+                </button>
+
+                <div className="pt-2 border-t border-slate-100 space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-700">Live Test Message (Optional)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={waTestRecipient}
+                      onChange={(e) => setWaTestRecipient(e.target.value)}
+                      placeholder="919876543210"
+                      className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                    <button
+                      type="button"
+                      disabled={isSendingTest}
+                      onClick={handleSendLiveTestMessage}
+                      className="px-3 py-1.5 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {isSendingTest ? 'Sending...' : 'Send Test'}
+                    </button>
+                  </div>
+                  {waTestStatus && (
+                    <div className="text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2 break-all">
+                      {waTestStatus}
                     </div>
-                  </div>
-
-                  <div className="text-[10px] text-slate-500 font-bold mt-2">
-                    QR expires in {qrCounter}s
-                  </div>
+                  )}
                 </div>
-
-                <div className="space-y-2">
-                  <button
-                    onClick={handleSimulateScanSuccess}
-                    className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5"
-                  >
-                    <CheckCircle2 size={14} />
-                    <span>I Have Scanned QR Code</span>
-                  </button>
-
-                  <button
-                    onClick={handleStartPairing}
-                    className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-                  >
-                    <RefreshCw size={13} />
-                    <span>Generate Fresh QR</span>
-                  </button>
-                </div>
-              </div>
+              </form>
             )}
           </div>
 
@@ -868,7 +890,16 @@ export const WhatsAppAutomationModule: React.FC = () => {
             ) : (
               /* LIST VIEW */
               <div className="space-y-3">
-                {broadcasts.map((bc) => (
+                {broadcasts.length === 0 ? (
+                  <div className="p-12 text-center bg-slate-50 rounded-2xl border border-slate-200">
+                    <MessageSquare size={36} className="text-slate-400 mx-auto mb-2" />
+                    <h3 className="text-sm font-bold text-slate-800">No WhatsApp Broadcasts Found</h3>
+                    <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                      No campaigns have been scheduled yet. Click "Schedule New Broadcast" or select a calendar date to dispatch real messages.
+                    </p>
+                  </div>
+                ) : (
+                  broadcasts.map((bc) => (
                   <div
                     key={bc.id}
                     className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#7065f0] transition-all space-y-3 shadow-2xs"
@@ -927,7 +958,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                ))}
+                )))
+              }
               </div>
             )}
           </div>
@@ -947,22 +979,28 @@ export const WhatsAppAutomationModule: React.FC = () => {
             </div>
 
             <div className="divide-y divide-slate-100 text-xs">
-              {transactions.map((tx) => (
-                <div key={tx.id} className="py-2.5 flex items-center justify-between">
-                  <div>
-                    <div className="font-bold text-slate-800">
-                      + {tx.creditsAdded.toLocaleString('en-IN')} Credits Added
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-semibold">
-                      {tx.rechargedBy} • {tx.paymentMethod}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-black text-slate-900">₹{tx.amount.toLocaleString('en-IN')}</div>
-                    <div className="text-[10px] text-slate-400">{tx.date}</div>
-                  </div>
+              {transactions.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  No wallet recharges recorded yet. Click Recharge Wallet to add message credits.
                 </div>
-              ))}
+              ) : (
+                transactions.map((tx) => (
+                  <div key={tx.id} className="py-2.5 flex items-center justify-between">
+                    <div>
+                      <div className="font-bold text-slate-800">
+                        + {tx.creditsAdded.toLocaleString('en-IN')} Credits Added
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-semibold">
+                        {tx.rechargedBy} • {tx.paymentMethod}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-black text-slate-900">₹{tx.amount.toLocaleString('en-IN')}</div>
+                      <div className="text-[10px] text-slate-400">{tx.date}</div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

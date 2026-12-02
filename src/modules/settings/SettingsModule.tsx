@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Settings as SettingsIcon,
   ShieldCheck,
@@ -7,26 +7,71 @@ import {
   CheckCircle2,
   Save,
 } from 'lucide-react';
+import { useAuth } from '@/hooks/useAuth';
+import { getOrgGoogleToken } from '@/services/integrations/googleAuth';
 
 export const SettingsModule: React.FC = () => {
+  const { user } = useAuth();
+  const orgId = user?.organizationId || 'default';
+  const settingsKey = `nm_org_settings_${orgId}`;
+
   const [activeTab, setActiveTab] = useState<'general' | 'api' | 'security'>('general');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  const [settings, setSettings] = useState({
-    hospitalName: 'SBH Group of Hospitals',
-    directorName: 'Dr. SBH Director',
-    helplinePhone: '+91 98765 43210',
-    supportEmail: 'contact@sbhhospital.com',
-    slaEscalationHours: '24',
-    enableAiAutoDraft: true,
-    enableWhatsAppNotifications: true,
-  });
+  const loadOrgDefaults = () => {
+    try {
+      const saved = localStorage.getItem(settingsKey);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    let orgName = user?.fullName ? `${user.fullName}'s Organization` : 'Company Organization';
+    let ownerName = user?.fullName || 'Company Administrator';
+    let ownerEmail = user?.email || '';
+    let ownerPhone = '';
+    try {
+      const orgsRaw = localStorage.getItem('nm_saas_organizations_list');
+      if (orgsRaw) {
+        const orgs = JSON.parse(orgsRaw);
+        const found = orgs.find((o: any) => o.id === orgId);
+        if (found) {
+          orgName = found.name || orgName;
+          ownerName = found.ownerName || ownerName;
+          ownerEmail = found.ownerEmail || ownerEmail;
+          ownerPhone = found.ownerPhone || '';
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      hospitalName: orgName,
+      directorName: ownerName,
+      helplinePhone: ownerPhone,
+      supportEmail: ownerEmail,
+      slaEscalationHours: '24',
+      enableAiAutoDraft: true,
+      enableWhatsAppNotifications: true,
+    };
+  };
+
+  const [settings, setSettings] = useState(loadOrgDefaults);
+
+  useEffect(() => {
+    setSettings(loadOrgDefaults());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsKey]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    localStorage.setItem(settingsKey, JSON.stringify(settings));
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2000);
   };
+
+  const isGoogleConnected = Boolean(getOrgGoogleToken(orgId));
+  const isMetaConnected = Boolean(localStorage.getItem(`nm_meta_token_${orgId}`));
+  const isWaConnected = Boolean(localStorage.getItem(`nm_wa_config_${orgId}`));
 
   return (
     <div className="space-y-6 pb-12">
@@ -46,7 +91,7 @@ export const SettingsModule: React.FC = () => {
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Hospital master configurations, API connectors, SLA thresholds, and security policies.
+              Organization master configurations, live API connectors, SLA thresholds, and security policies.
             </p>
           </div>
         </div>
@@ -101,7 +146,7 @@ export const SettingsModule: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Parent Hospital Group Name
+                Organization / Company Name
               </label>
               <input
                 type="text"
@@ -186,30 +231,36 @@ export const SettingsModule: React.FC = () => {
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
               <div>
                 <div className="font-bold text-slate-900">Meta Marketing API (v21.0)</div>
-                <div className="text-[11px] text-slate-400">System User Token Connected</div>
+                <div className="text-[11px] text-slate-400">
+                  {isMetaConnected ? 'Company Meta Token Connected' : 'Connect in Meta Ads & Spend'}
+                </div>
               </div>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                ACTIVE
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isMetaConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                {isMetaConnected ? 'CONNECTED' : 'NOT CONNECTED'}
               </span>
             </div>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
               <div>
-                <div className="font-bold text-slate-900">WhatsApp Multi-Device Gateway</div>
-                <div className="text-[11px] text-slate-400">WebSocket Session Online</div>
+                <div className="font-bold text-slate-900">WhatsApp Cloud API Gateway</div>
+                <div className="text-[11px] text-slate-400">
+                  {isWaConnected ? 'WhatsApp Business Number Linked' : 'Configure in WhatsApp Automation'}
+                </div>
               </div>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                ONLINE
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isWaConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                {isWaConnected ? 'CONNECTED' : 'NOT CONNECTED'}
               </span>
             </div>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
               <div>
                 <div className="font-bold text-slate-900">Google Business & YouTube Data API</div>
-                <div className="text-[11px] text-slate-400">OAuth 2.0 Credentials Active</div>
+                <div className="text-[11px] text-slate-400">
+                  {isGoogleConnected ? 'Google OAuth 2.0 Session Active' : 'Connect in Google My Business or YouTube'}
+                </div>
               </div>
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                ACTIVE
+              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isGoogleConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                {isGoogleConnected ? 'CONNECTED' : 'NOT CONNECTED'}
               </span>
             </div>
           </div>

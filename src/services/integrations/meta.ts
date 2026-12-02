@@ -25,7 +25,6 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
   const token =
     tokenOverride ||
     localStorage.getItem('sbh_meta_user_token') ||
-    import.meta.env.VITE_META_USER_ACCESS_TOKEN ||
     '';
 
   if (!token) {
@@ -56,30 +55,15 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
     const livePosts: MetaPost[] = [];
     const discoveredPages: Array<{ id: string; name: string; category: string; igAccount?: { id: string; username: string } }> = [];
 
-    // Strict Hospital Business Pages Mapping (Strictly exclude personal accounts like Naman Mishra 372078295998403)
-    const HOSPITAL_PAGES_MAP: Record<string, { businessId: string; officialName: string }> = {
-      '368285673301793': { businessId: 'sbh-women', officialName: "Sai Baba Women's Hospital" },
-      '140956115952612': { businessId: 'sbh-eye', officialName: "Sai Baba Eye Hospital" },
-      '1284341751436935': { businessId: 'sbh-skin', officialName: "SBH Skin Clinic & Medi Beauty Salon" },
-      '1407792749086372': { businessId: 'sbh-digikhoj', officialName: "Digikhoj" },
-    };
-
-    // 3. Fetch real posts from each page using its specific Page Access Token (Hospital Pages ONLY)
+    // 3. Fetch real posts from each authorized page using its specific Page Access Token
     for (const page of pagesList) {
       const pageId = page.id;
-      const hospitalMeta = HOSPITAL_PAGES_MAP[pageId];
-
-      // STRICT PRIVACY GATE: Skip personal profiles (e.g. 372078295998403) to ensure clinical business data isolation
-      if (!hospitalMeta) {
-        continue;
-      }
-
-      const businessId = hospitalMeta.businessId;
+      const businessId = pageId;
 
       discoveredPages.push({
         id: page.id,
-        name: hospitalMeta.officialName || page.name,
-        category: page.category || 'Hospital',
+        name: page.name,
+        category: page.category || 'Business Page',
         igAccount: page.instagram_business_account,
       });
 
@@ -95,7 +79,7 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
               businessId,
               facebookPageId: page.id,
               metaPostId: p.id,
-              message: p.message || `${hospitalMeta.officialName} Published Update`,
+              message: p.message || `${page.name} Published Update`,
               mediaUrl: p.full_picture || '',
               mediaType: p.permalink_url?.includes('/reel/') ? 'reel' : 'image',
               permalinkUrl: p.permalink_url || `https://www.facebook.com/${p.id}`,
@@ -113,53 +97,68 @@ export async function fetchLiveMetaGraphData(tokenOverride?: string): Promise<{
       }
     }
 
-    // 4. Fetch real ads from user's live ad account act_1457917466299916
+    // 4. Dynamically fetch all authorized Meta Ad Accounts via /me/adaccounts
     const liveAds: MetaAd[] = [];
     try {
-      const adsRes = await fetch(
-        `https://graph.facebook.com/v21.0/act_1457917466299916/ads?fields=id,name,status,campaign{name},creative{name,title,body,image_url},insights{spend,impressions,clicks,actions}&limit=8&access_token=${token}`
+      const adAccsRes = await fetch(
+        `https://graph.facebook.com/v21.0/me/adaccounts?fields=id,name,account_status&limit=25&access_token=${token}`
       );
-      const adsData = await adsRes.json();
-      if (adsData.data && Array.isArray(adsData.data)) {
-        adsData.data.forEach((a: any) => {
-          const insight = a.insights?.data?.[0];
-          const spend = insight ? Math.round(Number(insight.spend) || 0) : 0;
-          const clicks = insight ? Number(insight.clicks) || 0 : 0;
-          const impressions = insight ? Number(insight.impressions) || 0 : 0;
-          const leads = insight?.actions?.find((act: any) => act.action_type?.includes('messaging') || act.action_type?.includes('lead'))?.value || 0;
-          const leadsCount = Number(leads) || 0;
-          const cpl = leadsCount > 0 ? Math.round(spend / leadsCount) : 0;
-          const ctr = impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(2)) : 0;
+      const adAccsJson = await adAccsRes.json();
+      const adAccounts: Array<{ id: string; name?: string }> = Array.isArray(adAccsJson.data)
+        ? adAccsJson.data
+        : [];
 
-          const isSkinCamp = a.campaign?.name?.toLowerCase().includes('skin') || a.name?.toLowerCase().includes('skin');
+      for (const acc of adAccounts) {
+        try {
+          const adsRes = await fetch(
+            `https://graph.facebook.com/v21.0/${acc.id}/ads?fields=id,name,status,campaign{name},creative{name,title,body,image_url},insights{spend,impressions,clicks,actions}&limit=12&access_token=${token}`
+          );
+          const adsData = await adsRes.json();
+          if (adsData.data && Array.isArray(adsData.data)) {
+            adsData.data.forEach((a: any) => {
+              const insight = a.insights?.data?.[0];
+              const spend = insight ? Math.round(Number(insight.spend) || 0) : 0;
+              const clicks = insight ? Number(insight.clicks) || 0 : 0;
+              const impressions = insight ? Number(insight.impressions) || 0 : 0;
+              const leads =
+                insight?.actions?.find(
+                  (act: any) => act.action_type?.includes('messaging') || act.action_type?.includes('lead')
+                )?.value || 0;
+              const leadsCount = Number(leads) || 0;
+              const cpl = leadsCount > 0 ? Math.round(spend / leadsCount) : 0;
+              const ctr = impressions > 0 ? Number(((clicks / impressions) * 100).toFixed(2)) : 0;
 
-          liveAds.push({
-            id: `live-ad-${a.id}`,
-            businessId: isSkinCamp ? 'sbh-skin' : 'sbh-women',
-            adAccountId: 'act_1457917466299916',
-            metaAdId: a.id,
-            campaignName: a.campaign?.name || a.name || 'Ad Campaign',
-            adName: a.name || 'Ad Creative',
-            status: a.status === 'ACTIVE' ? 'ACTIVE' : 'PAUSED',
-            objective: 'OUTCOME_LEADS',
-            dailyBudget: 0,
-            amountSpent: spend,
-            impressions: impressions,
-            clicks: clicks,
-            leadsCount: leadsCount,
-            cpl: cpl,
-            ctr: ctr,
-            creativeImageUrl: a.creative?.image_url || '',
-            creativeBody: a.creative?.body || '',
-            headline: a.creative?.title || a.name || 'Ad',
-            facebookAdUrl: `https://www.facebook.com/ads/library/?id=${a.id}`,
-            dateStarted: new Date().toISOString(),
-            lastSyncedAt: new Date().toISOString(),
-          });
-        });
+              liveAds.push({
+                id: `live-ad-${a.id}`,
+                businessId: discoveredPages[0]?.id || acc.id,
+                adAccountId: acc.id,
+                metaAdId: a.id,
+                campaignName: a.campaign?.name || a.name || 'Ad Campaign',
+                adName: a.name || 'Ad Creative',
+                status: a.status === 'ACTIVE' ? 'ACTIVE' : 'PAUSED',
+                objective: 'OUTCOME_LEADS',
+                dailyBudget: 0,
+                amountSpent: spend,
+                impressions,
+                clicks,
+                leadsCount,
+                cpl,
+                ctr,
+                creativeImageUrl: a.creative?.image_url || '',
+                creativeBody: a.creative?.body || '',
+                headline: a.creative?.title || a.name || 'Ad',
+                facebookAdUrl: `https://www.facebook.com/ads/library/?id=${a.id}`,
+                dateStarted: new Date().toISOString(),
+                lastSyncedAt: new Date().toISOString(),
+              });
+            });
+          }
+        } catch (accErr) {
+          console.warn(`Could not fetch ads for ${acc.id}:`, accErr);
+        }
       }
     } catch (adErr) {
-      console.warn('Could not fetch ads from act_1457917466299916:', adErr);
+      console.warn('Could not fetch /me/adaccounts:', adErr);
     }
 
     if (liveAds.length > 0) cachedLiveAds = liveAds;
@@ -208,10 +207,7 @@ export async function fetchMetaAds(businessId?: string): Promise<MetaAd[]> {
   }
 
   // Trigger live graph API fetch automatically
-  const token =
-    localStorage.getItem('sbh_meta_user_token') ||
-    import.meta.env.VITE_META_USER_ACCESS_TOKEN ||
-    '';
+  const token = localStorage.getItem('sbh_meta_user_token') || '';
 
   if (token) {
     const liveRes = await fetchLiveMetaGraphData(token);
@@ -275,10 +271,7 @@ export async function fetchMetaPosts(businessId?: string): Promise<MetaPost[]> {
   }
 
   // Trigger live graph API fetch automatically
-  const token =
-    localStorage.getItem('sbh_meta_user_token') ||
-    import.meta.env.VITE_META_USER_ACCESS_TOKEN ||
-    '';
+  const token = localStorage.getItem('sbh_meta_user_token') || '';
 
   if (token) {
     const liveRes = await fetchLiveMetaGraphData(token);

@@ -62,8 +62,12 @@ export interface UserProfile {
   title: string;
   role: UserRole;
   assignedBusinessIds: string[]; // ['all'] for global access or array of business IDs
+  customPermissions?: PermissionKey[];
   avatarUrl?: string;
   phone?: string;
+  organizationId?: string;
+  isSuperAdmin?: boolean;
+  isCompanyAdmin?: boolean;
 }
 
 export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {

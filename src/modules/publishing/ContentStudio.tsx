@@ -23,8 +23,12 @@ export const ContentStudio: React.FC = () => {
   const { businesses, selectedBusiness } = useBusiness();
   const [activeTab, setActiveTab] = useState<'composer' | 'claude_intelligence'>('composer');
 
-  const [topic, setTopic] = useState('World Diabetes Day Free Screening Camp & Eye Health');
-  const [selectedUnit, setSelectedUnit] = useState(selectedBusiness?.id || 'sbh-eye');
+  const activeUnitName =
+    businesses.find((b) => b.id === (selectedBusiness?.id || businesses[0]?.id))?.name ||
+    'Your Business';
+
+  const [topic, setTopic] = useState('');
+  const [selectedUnit, setSelectedUnit] = useState(selectedBusiness?.id || businesses[0]?.id || 'main');
   const [activePlatform, setActivePlatform] = useState<
     'instagram' | 'facebook' | 'threads' | 'youtube' | 'gmb' | 'linkedin'
   >('instagram');
@@ -45,14 +49,14 @@ export const ContentStudio: React.FC = () => {
   >('draft');
   const [publishedAlert, setPublishedAlert] = useState<{ channels: string[]; timestamp: string } | null>(null);
 
-  // Multi-platform variations
+  // Multi-platform variations (Dynamic per company/unit — zero hardcoded SBH text)
   const [variants, setVariants] = useState({
-    instagram: `👀 80% of diabetes-related vision loss can be prevented with early retinal screening! Join our expert ophthalmologists at SBH Eye Hospital this Saturday for a comprehensive Diabetic Retinopathy Checkup. 🏥\n\n📅 Date: Saturday, 10 AM - 4 PM\n📍 Location: SBH Eye Hospital, Bhopal/Raipur\n\n👉 Book your priority consultation slot via link in bio!\n\n#SBHEyeHospital #DiabeticRetinopathy #EyeCareBhopal #HealthCheckup #VisionFirst`,
-    facebook: `Did you know that diabetes directly affects retinal blood vessels? Early detection saves sight. SBH Eye Hospital invites you and your family for our special Diabetic Eye Care Screening Camp this Saturday.\n\nFree blood sugar testing & slit-lamp retinal examination by senior eye surgeons.\n\nCall +91 98765 43210 or comment below to reserve a consultation!`,
-    threads: `Diabetes silently damages retina micro-vessels before any vision loss is noticed. Annual dilated eye exams prevent 90% of blindness. Screening camp this Saturday at SBH Eye Hospital. Tag a family member who needs this checkup! 👇`,
-    youtube: `How Diabetes Causes Vision Loss & Why Retinal Screening Matters | Dr. SBH Eye Hospital\n\nIn this video, our senior retina specialist explains Diabetic Retinopathy symptoms, laser photocoagulation treatment, and practical steps to safeguard your vision. Timely screening prevents irreversible damage. Subscribe for verified health advice!`,
-    gmb: `[What's New at SBH] Weekend Free Diabetic Retinopathy Eye Screening Camp. Get slit-lamp exam and digital fundus photography by senior ophthalmologists. Click 'Call Now' (+91 98765 43210) to register.`,
-    linkedin: `Clinical Excellence in Preventive Ophthalmology: SBH Eye Hospital launches comprehensive Diabetic Retinopathy Screening Initiative across central India. Addressing preventable blindness requires integrated screening pathways between endocrinologists and vitreoretinal surgeons. #HealthcareLeadership #Ophthalmology #PreventiveCare`,
+    instagram: `✨ Discover our latest update from ${activeUnitName}! Write your campaign highlight here and connect with your audience.\n\n👉 Book or inquire via link in bio!`,
+    facebook: `Exciting update from ${activeUnitName}! Share your offer, event, or announcement with your customers here.`,
+    threads: `Quick update from ${activeUnitName} — let us know what you think! 👇`,
+    youtube: `Official Video Update | ${activeUnitName}\n\nDescribe your video content, key takeaways, and call-to-action here.`,
+    gmb: `[What's New at ${activeUnitName}] Share your latest business update, offer, or event for Google Search & Maps.`,
+    linkedin: `Industry Insights from ${activeUnitName}: Share your professional update and thought leadership here.`,
   });
 
   const toggleChannel = (ch: string) => {
@@ -383,18 +387,14 @@ export const ContentStudio: React.FC = () => {
                 {/* Simulated Post Card */}
                 <div className="rounded-2xl border border-slate-200 p-4 bg-slate-50/50 space-y-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#7065f0] text-white flex items-center justify-center font-bold text-xs">
-                      SBH
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center font-bold text-xs">
+                      {(businesses.find((b) => b.id === selectedUnit)?.name || 'CO').slice(0, 2).toUpperCase()}
                     </div>
                     <div>
                       <div className="text-xs font-black text-slate-900">
-                        {selectedUnit === 'sbh-women'
-                          ? "Sai Baba Women's Hospital"
-                          : selectedUnit === 'sbh-skin'
-                          ? 'SBH Skin Clinic & Medi Beauty'
-                          : 'Sai Baba Eye Hospital'}
+                        {businesses.find((b) => b.id === selectedUnit)?.name || 'Company Workspace'}
                       </div>
-                      <div className="text-[10px] text-slate-400">Sponsored • Raipur, Chhattisgarh</div>
+                      <div className="text-[10px] text-slate-400">Sponsored • Official Workspace</div>
                     </div>
                   </div>
 

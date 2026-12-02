@@ -52,8 +52,154 @@ const ESCALATION_DRAFT_TEMPLATES_HI = [
 ];
 
 /**
- * Analyzes patient review text and rating to generate smart response and determine escalation
+ * Universal, context-aware, human-like Google Review reply generator.
+ * Reads the reviewer's first name, star rating, location name, and actual comment topics
+ * so no two reviews receive identical robotic templates.
  */
+export function generateHumanLikeReviewReply(params: {
+  reviewId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  locationName: string;
+  tone?: 'Professional' | 'Friendly' | 'Empathetic' | string;
+  length?: 'Short' | 'Medium' | 'Long' | string;
+  variationSeed?: number;
+}): string {
+  const {
+    reviewId,
+    reviewerName,
+    rating,
+    comment,
+    locationName,
+    tone = 'Friendly',
+    length = 'Medium',
+    variationSeed = 0,
+  } = params;
+
+  const firstName = (reviewerName || 'there').trim().split(/\s+/)[0];
+  const shortLoc = (locationName || 'our team').split('|')[0].trim();
+  const cleanComment = (comment || '').trim();
+  const isNoComment = !cleanComment || cleanComment === '(No written comment)';
+  const lower = cleanComment.toLowerCase();
+
+  // Stable hash from reviewId + reviewerName + variationSeed so consecutive reviews pick different phrasing
+  let hash = variationSeed * 31;
+  const seedStr = `${reviewId}-${reviewerName}`;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash * 33 + seedStr.charCodeAt(i)) >>> 0;
+  }
+  const pick = <T,>(arr: T[], offset = 0): T => arr[(hash + offset) % arr.length];
+
+  const hasHindiScript = /[\u0900-\u097F]/.test(cleanComment);
+  const hasHinglish = /\b(accha|achha|badhiya|mast|bura|kharab|bahut|dhanyawad|shukriya|bhi|tha|thi|hai|kare|gaya)\b/i.test(cleanComment);
+
+  // 1. Hindi / Hinglish replies
+  if (hasHindiScript) {
+    if (rating >= 4) {
+      return pick([
+        `नमस्ते ${firstName} जी, आपके प्यार और ${rating}-स्टार रेटिंग के लिए दिल से धन्यवाद! ${shortLoc} में आपका अनुभव अच्छा रहा, यह जानकर बहुत खुशी हुई।`,
+        `धन्यवाद ${firstName} जी! ${shortLoc} पर भरोसा जताने के लिए आभार। हमारी पूरी टीम हमेशा आपकी सेवा में तत्पर है।`,
+      ]);
+    }
+    return `नमस्ते ${firstName} जी, ${shortLoc} में हुई असुविधा के लिए हम क्षमा चाहते हैं। कृपया हमें अपनी बात साझा करने का मौका दें ताकि हम इसे तुरंत सुधार सकें।`;
+  }
+
+  if (hasHinglish && rating >= 4) {
+    return pick([
+      `Shukriya ${firstName} ji! Aapko ${shortLoc} ki service pasand aayi, ye sun kar bahut accha laga. Phir zaroor aaiye!`,
+      `Thank you so much ${firstName} ji! Aapke ${rating}-star feedback se hamari poori team ko bahut motivation milta hai.`,
+    ]);
+  }
+
+  // 2. Negative / Low Rating (1-3 stars) — genuine, non-defensive, human empathy
+  if (rating <= 3) {
+    let specificConcern = 'your recent visit';
+    if (/(wait|delay|late|time|slow|queue)/i.test(lower)) specificConcern = 'the wait time during your visit';
+    else if (/(staff|rude|behavior|behaviour|attitude|reception)/i.test(lower)) specificConcern = 'your interaction with our team';
+    else if (/(bill|price|cost|money|charge|expensive|tpa)/i.test(lower)) specificConcern = 'the billing and pricing concerns you raised';
+    else if (/(clean|hygiene|dirty|washroom)/i.test(lower)) specificConcern = 'the cleanliness standards you experienced';
+
+    return pick([
+      `Hi ${firstName}, I'm really sorry to hear about ${specificConcern} at ${shortLoc}. That's not the experience we want anyone to have. Please reach out to us directly so our manager can look into this and make things right for you.`,
+      `Thank you for being honest with us, ${firstName}. We apologize for falling short regarding ${specificConcern}. Your feedback has been shared with our team lead at ${shortLoc} so we can fix this immediately.`,
+      `Hi ${firstName}, thank you for sharing this feedback. We're genuinely sorry about ${specificConcern} and would appreciate a chance to speak with you directly and resolve this.`,
+    ]);
+  }
+
+  // 3. Rating-only reviews (No written comment)
+  if (isNoComment) {
+    const ratingOnlyReplies = [
+      `Thanks a ton for the ${rating}-star rating, ${firstName}! Really appreciate your support — hope to see you again soon at ${shortLoc}.`,
+      `Hi ${firstName}, thank you so much for rating ${shortLoc} ${rating} stars! It truly means a lot to our entire team.`,
+      `So glad you had a ${rating}-star experience with us, ${firstName}! Thank you for taking a moment to support ${shortLoc}.`,
+      `Much appreciated, ${firstName}! Thanks for the ${rating} stars — we look forward to welcoming you back anytime.`,
+      `Hey ${firstName}, thanks for the awesome ${rating}-star review! Your support keeps everyone at ${shortLoc} smiling.`,
+    ];
+    return pick(ratingOnlyReplies);
+  }
+
+  // 4. Topic-aware positive replies (4-5 stars with comment)
+  const openings =
+    tone === 'Professional'
+      ? [
+          `Thank you, ${firstName}, for sharing your kind review of ${shortLoc}.`,
+          `We truly appreciate your ${rating}-star feedback, ${firstName}.`,
+          `Thank you for taking the time to write about your visit, ${firstName}.`,
+        ]
+      : [
+          `Thanks so much, ${firstName}!`,
+          `Hi ${firstName}, really appreciate your kind words!`,
+          `So glad to read this, ${firstName}!`,
+          `Thank you from all of us at ${shortLoc}, ${firstName}!`,
+          `You just made our day, ${firstName}!`,
+        ];
+
+  let topicMiddle = '';
+  if (/(salon|hair|skin|beauty|facial|spa|makeup|grooming|stylist)/i.test(lower)) {
+    topicMiddle = pick([
+      `We're thrilled you loved your salon experience with us — our stylists and wellness team pour their heart into every session.`,
+      `Hearing that you enjoy coming to ${shortLoc} for your care and styling means the world to our crew.`,
+      `Nothing beats knowing our guests leave feeling refreshed and confident!`,
+    ], 1);
+  } else if (/(staff|team|doctor|dr\.|nurse|reception|helpful|polite|friendly|kind)/i.test(lower)) {
+    topicMiddle = pick([
+      `I'll be sure to pass your kind words along to our staff — they work hard to make every person feel comfortable and heard.`,
+      `It's wonderful to know our team's warmth and care stood out during your visit to ${shortLoc}.`,
+      `Hearing that our staff took great care of you really motivates everyone here.`,
+    ], 2);
+  } else if (/(treatment|surgery|lasik|cataract|eye|delivery|care|checkup|clinic|hospital|service)/i.test(lower)) {
+    topicMiddle = pick([
+      `Knowing your treatment and care went smoothly is the best feedback we could ask for.`,
+      `We're so glad you felt well looked after throughout your treatment at ${shortLoc}.`,
+      `Your trust in our care team means everything to us.`,
+    ], 3);
+  } else if (/(clean|hygiene|ambience|atmosphere|environment|neat)/i.test(lower)) {
+    topicMiddle = pick([
+      `We put a lot of effort into keeping ${shortLoc} clean, calm, and welcoming, so we're happy you noticed!`,
+      `Glad you liked the ambience and hygiene standards — we never compromise on comfort.`,
+    ], 4);
+  } else {
+    topicMiddle = pick([
+      `We're really happy your visit to ${shortLoc} lived up to expectations.`,
+      `Feedback like yours keeps our whole team energized to deliver our best every single day.`,
+      `It was a pleasure serving you at ${shortLoc}!`,
+    ], 5);
+  }
+
+  const closings = [
+    `Hope to see you again soon!`,
+    `Wishing you all the very best!`,
+    `Thanks again for choosing ${shortLoc}.`,
+    `Always here whenever you need us!`,
+  ];
+
+  if (length === 'Short') {
+    return `${pick(openings)} ${topicMiddle}`;
+  }
+
+  return `${pick(openings)} ${topicMiddle} ${pick(closings, 7)}`;
+}
 export function analyzeReviewAndGenerateReply(params: {
   reviewerName: string;
   rating: number;

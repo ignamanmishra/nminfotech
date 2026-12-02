@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/hooks/useAuth';
 import {
   fetchMetaAds,
   fetchMetaPosts,
@@ -91,6 +92,7 @@ const DEMO_UPLOAD_AUDIT: UploadScheduleAudit[] = [];
 type TimeRangeOption = 'day' | 'week' | 'month' | 'year' | 'all';
 
 export const MetaAdsModule = () => {
+  const { user } = useAuth();
   const { selectedBusiness, selectedBusinessId, setSelectedBusinessId, isAllBusinesses, businesses } = useBusiness();
   const [activeTab, setActiveTab] = useState<'ads' | 'posts' | 'instagram' | 'youtube' | 'report' | 'accounts'>('ads');
   const [searchTerm, setSearchTerm] = useState('');
@@ -104,21 +106,23 @@ export const MetaAdsModule = () => {
   // Meta Developer Setup Guide Modal
   const [isMetaGuideModalOpen, setIsMetaGuideModalOpen] = useState(false);
 
-  // Add / Connect Meta Ad Account Modal State
+  // Add / Connect Meta Ad Account Modal State (Strictly per-company, zero hardcoded SBH defaults)
   const [isAddAccountModalOpen, setIsAddAccountModalOpen] = useState(false);
-  const [metaAccessToken, setMetaAccessToken] = useState(() => localStorage.getItem('sbh_meta_user_token') || '');
-  const [selectedAdAccountChoice, setSelectedAdAccountChoice] = useState('act_1457917466299916');
-  const [newAccountName, setNewAccountName] = useState('SBH WOMEN HOSPITAL PRIVATE LIMITED');
-  const [newAdAccountId, setNewAdAccountId] = useState('act_1457917466299916');
-  const [newFbPageId, setNewFbPageId] = useState('368285673301793');
-  const [newAccountBusinessId, setNewAccountBusinessId] = useState('sbh-women');
-  const [isFbLoggedIn, setIsFbLoggedIn] = useState(true);
+  const metaTokenStorageKey = `nm_meta_token_${user?.organizationId || 'default'}`;
+  const [metaAccessToken, setMetaAccessToken] = useState(() => localStorage.getItem(metaTokenStorageKey) || '');
+  const [selectedAdAccountChoice, setSelectedAdAccountChoice] = useState('');
+  const [newAccountName, setNewAccountName] = useState('');
+  const [newAdAccountId, setNewAdAccountId] = useState('');
+  const [newFbPageId, setNewFbPageId] = useState('');
+  const [newAccountBusinessId, setNewAccountBusinessId] = useState('');
+  const [isFbLoggedIn, setIsFbLoggedIn] = useState(false);
   const [adPermReadCampaigns, setAdPermReadCampaigns] = useState(true);
   const [adPermTrackSpendCpl, setAdPermTrackSpendCpl] = useState(true);
   const [adPermPatientLeads, setAdPermPatientLeads] = useState(true);
   const [adPermCreativePreviews, setAdPermCreativePreviews] = useState(true);
 
-  // Discovered Live Hospital Ad Accounts
+  // Discovered Live Ad Accounts (Strictly per-company — zero hardcoded SBH/Digikhoj accounts)
+  const discoveredAccKey = `nm_discovered_ad_accounts_${user?.organizationId || 'default'}`;
   const [discoveredAdAccounts, setDiscoveredAdAccounts] = useState<Array<{
     id: string;
     name: string;
@@ -128,47 +132,15 @@ export const MetaAdsModule = () => {
     pageId: string;
   }>>(() => {
     try {
-      const saved = localStorage.getItem('sbh_discovered_ad_accounts');
-      return saved ? JSON.parse(saved) : [
-        {
-          id: 'act_1457917466299916',
-          name: 'SBH WOMEN HOSPITAL PRIVATE LIMITED',
-          unitId: 'sbh-women',
-          status: 'READY TO CONNECT',
-          objective: 'Meta Marketing API • WhatsApp & Lead Forms',
-          pageId: '368285673301793',
-        },
-        {
-          id: 'act_1145394104691425',
-          name: 'SBH Skin Clinic & Medi Beauty Salon',
-          unitId: 'sbh-skin',
-          status: 'READY TO CONNECT',
-          objective: 'Meta Marketing API • Skin Consultation Leads',
-          pageId: '1284341751436935',
-        },
-        {
-          id: 'act_58392019482',
-          name: 'Sai Baba Eye Hospital Lasik Centre',
-          unitId: 'sbh-eye',
-          status: 'READY TO CONNECT',
-          objective: 'Meta Marketing API • Contoura Vision Lasik',
-          pageId: '140956115952612',
-        },
-        {
-          id: 'act_2276359929941158',
-          name: 'DIGIKHOJ Growth & Marketing',
-          unitId: 'sbh-digikhoj',
-          status: 'READY TO CONNECT',
-          objective: 'Meta Marketing API • Healthcare AI & CRM',
-          pageId: '1407792749086372',
-        },
-      ];
+      const saved = localStorage.getItem(discoveredAccKey);
+      return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
 
-  // Custom Accounts stored in localStorage
+  // Custom Accounts stored strictly per organizationId
+  const customAccStorageKey = `nm_custom_meta_ad_accounts_${user?.organizationId || 'default'}`;
   const [customAccounts, setCustomAccounts] = useState<Array<{
     id: string;
     businessId: string;
@@ -178,12 +150,21 @@ export const MetaAdsModule = () => {
     facebookPageId: string;
   }>>(() => {
     try {
-      const saved = localStorage.getItem('sbh_custom_meta_ad_accounts');
+      const saved = localStorage.getItem(customAccStorageKey);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(customAccStorageKey);
+      setCustomAccounts(saved ? JSON.parse(saved) : []);
+    } catch {
+      setCustomAccounts([]);
+    }
+  }, [customAccStorageKey]);
 
   const handleSelectAdAccountCard = (acc: { id: string; name: string; unitId: string; pageId: string }) => {
     setSelectedAdAccountChoice(acc.id);
@@ -198,26 +179,69 @@ export const MetaAdsModule = () => {
   const handleMetaLoginOAuth = async () => {
     try {
       setIsSyncing(true);
-      setAutoReplyToast('🔄 Opening Facebook Login dialog...');
+      setAutoReplyToast('🔄 Opening Facebook Auth...');
       const res = await launchFacebookLogin();
       setIsSyncing(false);
 
       if (res.success) {
         setIsFbLoggedIn(true);
         if (res.adAccounts && res.adAccounts.length > 0) {
-          const mapped = res.adAccounts.map((a) => ({
-            id: a.id.startsWith('act_') ? a.id : `act_${a.accountId}`,
-            name: a.name,
-            unitId: newAccountBusinessId,
-            status: 'AUTHENTICATED VIA OAUTH',
-            objective: `Currency: ${a.currency || 'INR'} • Meta Marketing API`,
-            pageId: res.pages?.[0]?.id || '368285673301793',
-          }));
-          setDiscoveredAdAccounts((prev) => [...mapped, ...prev.filter((p) => !mapped.some((m) => m.id === p.id))]);
+          const targetUnit =
+            selectedBusinessId !== 'all' ? selectedBusinessId : businesses[0]?.id || 'main';
+          const matchedUnit = businesses.find((b) => b.id === targetUnit);
+          const defaultPageId = res.pages?.[0]?.id || '';
+
+          const autoConnected = res.adAccounts.map((a) => {
+            const cleanAdId = a.id.startsWith('act_') ? a.id : `act_${a.accountId}`;
+            return {
+              id: `oauth-${cleanAdId}`,
+              businessId: targetUnit,
+              accountName: a.name || cleanAdId,
+              pageName: res.pages?.[0]?.name || matchedUnit?.name || 'Facebook Business Page',
+              adAccountId: cleanAdId,
+              facebookPageId: defaultPageId,
+            };
+          });
+
+          setCustomAccounts((prev) => {
+            const newIds = new Set(autoConnected.map((c) => c.adAccountId));
+            const merged = [...autoConnected, ...prev.filter((p) => !newIds.has(p.adAccountId))];
+            const activeOrg =
+              (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
+              user?.organizationId ||
+              'default';
+            try {
+              localStorage.setItem(`nm_meta_custom_accounts_${activeOrg}`, JSON.stringify(merged));
+            } catch {
+              // ignore
+            }
+            return merged;
+          });
+          setDiscoveredAdAccounts(
+            res.adAccounts.map((a) => ({
+              id: a.id.startsWith('act_') ? a.id : `act_${a.accountId}`,
+              name: a.name,
+              unitId: targetUnit,
+              status: 'AUTHENTICATED VIA OAUTH',
+              objective: `Currency: ${a.currency || 'INR'} • Meta Marketing API`,
+              pageId: defaultPageId,
+            }))
+          );
+
+          setIsAddAccountModalOpen(false);
+          setAutoReplyToast(
+            `✅ Connected ${autoConnected.length} Meta Ad Account(s) via Facebook Auth! Syncing live campaigns...`
+          );
+          setTimeout(() => {
+            handleAutoSyncMeta();
+          }, 300);
+        } else {
+          setAutoReplyToast(
+            `✅ Logged in as ${res.userName || 'Operator'}, but no Meta Ad Accounts were selected in Facebook Auth.`
+          );
         }
-        setAutoReplyToast(`✅ Logged in as ${res.userName || 'Operator'}! Select account to connect.`);
       } else if (res.error !== 'REDIRECTING') {
-        setAutoReplyToast(`❌ Facebook Login: ${res.error || 'Failed to authenticate'}`);
+        setAutoReplyToast(`❌ Facebook Auth: ${res.error || 'Cancelled or failed'}`);
       }
     } catch (err: unknown) {
       setIsSyncing(false);
@@ -581,7 +605,7 @@ export const MetaAdsModule = () => {
               <h1 className="text-xl font-black text-slate-900 tracking-tight">
                 Meta Ads, Posts & Instagram Hub
               </h1>
-              {localStorage.getItem('sbh_meta_user_token') ? (
+              {localStorage.getItem(metaTokenStorageKey) ? (
                 <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200">
                   CONNECTED (LIVE API)
                 </span>
@@ -592,22 +616,21 @@ export const MetaAdsModule = () => {
               )}
             </div>
             <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Live spend tracking, leads analytics, CPL, Facebook posts & Instagram reels with patient comments.
+              Live spend tracking, leads analytics, CPL, Facebook posts & Instagram reels with live comments.
             </p>
           </div>
         </div>
 
-        {/* Unit Selector & Actions */}
+        {/* Unit Selector & Compact Single-Line Actions */}
         <div className="flex flex-wrap items-center gap-2 self-stretch sm:self-auto">
-          {/* Quick Unit Filter Dropdown */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
-            <Building2 size={14} className="text-[#7065f0]" />
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200 px-2.5 py-1.5 rounded-xl shadow-2xs">
+            <Building2 size={13} className="text-emerald-600" />
             <select
               value={selectedBusinessId}
               onChange={(e) => setSelectedBusinessId(e.target.value)}
-              className="text-xs font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
+              className="text-[11px] font-bold text-slate-800 bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="all">🏢 All Hospital Units</option>
+              <option value="all">All Business Units</option>
               {businesses.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -616,65 +639,57 @@ export const MetaAdsModule = () => {
             </select>
           </div>
 
-          {/* Dedicated Connect Meta Ad Account Button */}
           <button
             type="button"
-            onClick={() => setIsAddAccountModalOpen(true)}
-            className="flex items-center justify-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white text-xs font-black rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+            onClick={handleMetaLoginOAuth}
+            disabled={isSyncing}
+            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white text-[11px] font-black rounded-xl shadow-sm transition-all cursor-pointer whitespace-nowrap disabled:opacity-60"
           >
-            <Plus size={14} className="stroke-[3]" />
-            <span>+ Connect Meta Ad Account</span>
+            <Plus size={13} className="stroke-[3]" />
+            <span>Connect Meta Ad Account</span>
           </button>
 
-          {/* 1-Click Direct Sync Button (No Manual Tokens) */}
           <button
             onClick={handleAutoSyncMeta}
             disabled={isSyncing}
-            className="flex items-center justify-center gap-2 px-4 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-60 cursor-pointer"
+            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-[11px] font-bold rounded-xl shadow-xs transition-all disabled:opacity-60 cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw size={13} className={isSyncing ? 'animate-spin' : ''} />
-            <span>{isSyncing ? 'Syncing Live...' : 'Connect & Sync'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsMetaGuideModalOpen(true)}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-purple-100 hover:bg-purple-200 text-purple-900 text-xs font-bold rounded-xl border border-purple-200 transition-colors shadow-2xs cursor-pointer"
-            title="Meta App Use Cases Configuration Guide"
-          >
-            <HelpCircle size={13} className="text-purple-700" />
-            <span>Meta App Use Cases Guide</span>
+            <RefreshCw size={12} className={isSyncing ? 'animate-spin' : ''} />
+            <span>{isSyncing ? 'Syncing...' : 'Sync Live'}</span>
           </button>
 
           <a
             href="https://adsmanager.facebook.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 transition-colors shadow-2xs"
+            className="flex items-center justify-center gap-1 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold rounded-xl border border-slate-200 transition-colors shadow-2xs whitespace-nowrap"
           >
             <span>Ads Manager</span>
-            <ExternalLink size={12} className="text-slate-400" />
+            <ExternalLink size={11} className="text-slate-400" />
           </a>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (confirm('Disconnect active Meta session and logout?')) {
-                logoutMetaSession();
-                setAutoReplyToast('🔒 Meta session disconnected and logged out successfully.');
-                setTimeout(() => setAutoReplyToast(null), 3000);
-              }
-            }}
-            className="flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl border border-rose-200 transition-colors shadow-2xs cursor-pointer"
-            title="Log out and disconnect Meta session"
-          >
-            <LogOut size={12} className="text-rose-600" />
-            <span>Log Out</span>
-          </button>
+          {localStorage.getItem(metaTokenStorageKey) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm('Disconnect active Meta session and logout?')) {
+                  localStorage.removeItem(metaTokenStorageKey);
+                  logoutMetaSession();
+                  setAutoReplyToast('🔒 Meta session disconnected.');
+                  setTimeout(() => setAutoReplyToast(null), 3000);
+                }
+              }}
+              className="flex items-center justify-center gap-1 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold rounded-xl border border-rose-200 transition-colors shadow-2xs cursor-pointer whitespace-nowrap"
+              title="Disconnect Meta session"
+            >
+              <LogOut size={11} className="text-rose-600" />
+              <span>Log Out</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 1-Click Hospital Unit Filter Bar */}
+      {/* Dynamic Unit Filter Bar */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         <button
           type="button"
@@ -685,7 +700,7 @@ export const MetaAdsModule = () => {
               : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
           }`}
         >
-          🏢 All 4 Units
+          🏢 All {businesses.length} Units
         </button>
         {businesses.map((b) => (
           <button
@@ -838,7 +853,7 @@ export const MetaAdsModule = () => {
         {/* Teal Card: Leads & CPL */}
         <div className="gradient-teal-card rounded-2xl p-5 text-white shadow-xs relative overflow-hidden">
           <div className="flex items-center justify-between opacity-90 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Patient Leads Generated</span>
+            <span className="text-xs font-bold uppercase tracking-wider">Verified Leads Generated</span>
             <Sparkles size={18} />
           </div>
           <div className="text-2xl font-black tracking-tight mb-1">
@@ -915,7 +930,7 @@ export const MetaAdsModule = () => {
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-emerald-500" />
-              <span className="text-slate-600">Patient Leads</span>
+              <span className="text-slate-600">Verified Leads</span>
             </div>
           </div>
         </div>
@@ -1189,8 +1204,9 @@ export const MetaAdsModule = () => {
               <div className="mt-4 flex items-center justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddAccountModalOpen(true)}
-                  className="px-4 py-2 bg-[#7065f0] text-white rounded-xl text-xs font-bold shadow-xs hover:bg-[#5e52e4] transition-all cursor-pointer inline-flex items-center gap-1.5"
+                  onClick={handleMetaLoginOAuth}
+                  disabled={isSyncing}
+                  className="px-4 py-2 bg-[#7065f0] text-white rounded-xl text-xs font-bold shadow-xs hover:bg-[#5e52e4] transition-all cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
                 >
                   <Plus size={14} />
                   <span>+ Connect Meta Ad Account</span>
@@ -1232,13 +1248,7 @@ export const MetaAdsModule = () => {
                         </div>
                         <div>
                           <div className="text-xs font-black text-slate-900">
-                            {post.businessId === 'sbh-women'
-                              ? "Sai Baba Women's Hospital"
-                              : post.businessId === 'sbh-eye'
-                              ? 'Sai Baba Eye Hospital'
-                              : post.businessId === 'sbh-skin'
-                              ? 'SBH Skin Clinic & Medi Beauty'
-                              : 'Digikhoj'}
+                            {businesses.find((b) => b.id === post.businessId)?.name || 'Connected Facebook Page'}
                           </div>
                           <div className="text-[10px] text-slate-400 font-semibold">
                             Published: {new Date(post.publishedAt).toLocaleDateString('en-IN', {
@@ -2191,7 +2201,11 @@ export const MetaAdsModule = () => {
                   1. Select Meta Ad Account & Assets
                 </label>
                 <div className="space-y-2">
-                  {discoveredAdAccounts.map((acc) => {
+                  {discoveredAdAccounts.length === 0 ? (
+                    <div className="p-4 rounded-2xl border border-dashed border-slate-200 bg-slate-50 text-center text-xs text-slate-500">
+                      No Meta Ad Accounts loaded yet. Click <b>Log in with Facebook</b> above or enter your Ad Account ID &amp; Token below.
+                    </div>
+                  ) : discoveredAdAccounts.map((acc) => {
                     const isSelected = selectedAdAccountChoice === acc.id;
                     return (
                       <div
@@ -2255,7 +2269,7 @@ export const MetaAdsModule = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-black uppercase tracking-wider text-slate-700 mb-1">
-                    2. Assign to Hospital Unit
+                    2. Assign to Business Unit
                   </label>
                   <select
                     value={newAccountBusinessId}

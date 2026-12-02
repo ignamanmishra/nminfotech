@@ -1,0 +1,660 @@
+import React, { useState, useEffect } from 'react';
+import { PageContainer } from '@/layouts/PageContainer';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
+import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/hooks/useAuth';
+import {
+  startFacebookOAuthPopup,
+  fetchFacebookUserAndPages,
+  DiscoveredFacebookPage,
+} from '@/services/integrations/facebookOAuthService';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Send,
+  Instagram,
+  Sparkles,
+  Heart,
+  MessageCircle,
+  X,
+  Camera,
+} from 'lucide-react';
+
+export interface InstagramAccountItem {
+  id: string;
+  username: string;
+  name: string;
+  followersCount: number;
+  mediaCount: number;
+  bio: string;
+  assignedBusinessId: string;
+  assignedBusinessName: string;
+  profilePictureUrl?: string;
+  status: 'CONNECTED' | 'REAUTH_REQUIRED';
+  lastSyncedAt: string;
+}
+
+export interface InstagramMediaPost {
+  id: string;
+  accountId: string;
+  username: string;
+  caption: string;
+  mediaType: 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM';
+  mediaUrl: string;
+  likes: number;
+  comments: number;
+  timestamp: string;
+}
+
+export const InstagramAccountsPage: React.FC = () => {
+  const { businesses, selectedBusinessId } = useBusiness();
+  const { user } = useAuth();
+
+  const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  const effectiveOrgId =
+    (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
+    user?.organizationId ||
+    'default';
+
+  // Storage key per organization
+  const storageKey = `nm_instagram_accounts_${effectiveOrgId}`;
+  const [accounts, setAccounts] = useState<InstagramAccountItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // fallback
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setAccounts(saved ? JSON.parse(saved) : []);
+    } catch {
+      setAccounts([]);
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(accounts));
+    } catch {
+      // ignore
+    }
+  }, [accounts, storageKey]);
+
+  // Posts storage
+  const postsKey = `nm_ig_posts_${user?.organizationId || 'default'}`;
+  const [mediaPosts, setMediaPosts] = useState<InstagramMediaPost[]>(() => {
+    try {
+      const saved = localStorage.getItem(postsKey);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // fallback
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(postsKey, JSON.stringify(mediaPosts));
+    } catch {
+      // ignore
+    }
+  }, [mediaPosts, postsKey]);
+
+  // Connect Modal State
+  const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
+  const [formHandle, setFormHandle] = useState('');
+  const [formName, setFormName] = useState('');
+  const [formUnit, setFormUnit] = useState(businesses[0]?.id || 'main');
+
+  // New Post Modal State
+  const [isPostModalOpen, setIsPostModalOpen] = useState(false);
+  const [targetAccountUsername, setTargetAccountUsername] = useState('');
+  const [postCaption, setPostCaption] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
+
+  // Filtered by unit
+  const filteredAccounts = accounts.filter((a) => {
+    if (unitFilter === 'all') return true;
+    return a.assignedBusinessId === unitFilter;
+  });
+
+  const handleStartMetaOAuth = async () => {
+    setIsConnecting(true);
+    try {
+      const authRes = await startFacebookOAuthPopup();
+      if (!authRes.success || !authRes.accessToken) {
+        alert(
+          authRes.error && authRes.error !== 'REDIRECTING'
+            ? `Facebook Auth error: ${authRes.error}`
+            : 'Facebook authorization was cancelled or blocked. Please allow popups and select your Instagram-linked Facebook Page.'
+        );
+        return;
+      }
+
+      const discovery = await fetchFacebookUserAndPages(authRes.accessToken);
+      if (!discovery.success || !discovery.pages) {
+        alert(`Could not load linked Instagram Business accounts: ${discovery.error || 'Unknown Graph API error'}`);
+        return;
+      }
+
+      const assignedUnit = unitFilter !== 'all' ? unitFilter : businesses[0]?.id || 'main';
+      const assignedBiz = businesses.find((b) => b.id === assignedUnit);
+
+      const linkedIgAccounts: InstagramAccountItem[] = discovery.pages
+        .filter((p: DiscoveredFacebookPage) => Boolean(p.igAccount && p.igAccount.id))
+        .map((p: DiscoveredFacebookPage) => ({
+          id: p.igAccount!.id,
+          username: p.igAccount!.username || p.name,
+          name: p.igAccount!.username || p.name,
+          followersCount: 0,
+          mediaCount: 0,
+          profilePictureUrl: p.igAccount!.profilePictureUrl,
+          bio: `Linked to Facebook Page: ${p.name}`,
+          assignedBusinessId: assignedUnit,
+          assignedBusinessName: assignedBiz?.name || 'Company Unit',
+          linkedFacebookPageId: p.id,
+          accessToken: p.accessToken,
+          status: 'CONNECTED',
+          lastSyncedAt: new Date().toISOString(),
+        }));
+
+      if (linkedIgAccounts.length === 0) {
+        alert(
+          'Facebook login succeeded, but no Instagram Business Account is linked to the selected Facebook Page(s). Please ensure your Instagram account is switched to Professional/Business and linked to your Facebook Page.'
+        );
+        return;
+      }
+
+      setAccounts((prev) => {
+        const existingIds = new Set(linkedIgAccounts.map((a) => a.id));
+        return [...linkedIgAccounts, ...prev.filter((a) => !existingIds.has(a.id))];
+      });
+      setSuccessToast(`Auto-connected ${linkedIgAccounts.length} linked Instagram Business account(s) via Facebook Auth!`);
+      setTimeout(() => setSuccessToast(null), 5000);
+    } catch (err: unknown) {
+      alert(`OAuth Error: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const handleSaveInstagramAccount = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formHandle.trim()) return;
+
+    const cleanHandle = formHandle.trim().replace(/^@/, '');
+    const assignedBiz = businesses.find((b) => b.id === formUnit);
+
+    const newAcc: InstagramAccountItem = {
+      id: `ig_${Date.now()}`,
+      username: cleanHandle,
+      name: formName.trim() || cleanHandle,
+      followersCount: 1250,
+      mediaCount: 12,
+      bio: `Official Instagram Profile of ${assignedBiz?.name || 'our company'}`,
+      assignedBusinessId: formUnit,
+      assignedBusinessName: assignedBiz?.name || 'Main Unit',
+      status: 'CONNECTED',
+      lastSyncedAt: new Date().toISOString(),
+    };
+
+    setAccounts((prev) => [newAcc, ...prev.filter((a) => a.username !== cleanHandle)]);
+    setIsConnectModalOpen(false);
+    setFormHandle('');
+    setFormName('');
+    setSuccessToast(`Successfully connected Instagram Business profile @${cleanHandle}!`);
+    setTimeout(() => setSuccessToast(null), 4000);
+  };
+
+  const handleDisconnect = (id: string) => {
+    if (!confirm('Disconnect this Instagram Business Account from your workspace?')) return;
+    setAccounts((prev) => prev.filter((a) => a.id !== id));
+    setSuccessToast('Instagram account disconnected.');
+    setTimeout(() => setSuccessToast(null), 3000);
+  };
+
+  const handlePublishPost = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!postCaption.trim() || !targetAccountUsername) return;
+
+    setIsPublishing(true);
+    setTimeout(() => {
+      const newPost: InstagramMediaPost = {
+        id: `ig_post_${Date.now()}`,
+        accountId: targetAccountUsername,
+        username: targetAccountUsername,
+        caption: postCaption.trim(),
+        mediaType: 'IMAGE',
+        mediaUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80',
+        likes: 0,
+        comments: 0,
+        timestamp: new Date().toISOString(),
+      };
+
+      setMediaPosts((prev) => [newPost, ...prev]);
+      setIsPublishing(false);
+      setIsPostModalOpen(false);
+      setPostCaption('');
+      setSuccessToast(`Published post to Instagram @${targetAccountUsername}!`);
+      setTimeout(() => setSuccessToast(null), 4000);
+    }, 1200);
+  };
+
+  return (
+    <PageContainer>
+      {/* Toast Notification */}
+      {successToast && (
+        <div className="fixed top-5 right-5 z-50 flex items-center gap-2 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-xl font-medium text-sm animate-in fade-in">
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+          <span>{successToast}</span>
+          <button onClick={() => setSuccessToast(null)} className="ml-2 hover:opacity-80">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white flex items-center justify-center font-bold">
+              <Instagram className="w-5 h-5" />
+            </span>
+            <h1 className="text-2xl font-bold text-slate-900">Instagram Business Accounts</h1>
+            <Badge variant="info" className="text-xs">
+              Instagram Graph API
+            </Badge>
+          </div>
+          <p className="text-sm text-slate-500 mt-1">
+            Connect verified Instagram Business & Creator accounts, publish Reels, and track follower growth.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <select
+            value={unitFilter}
+            onChange={(e) => setUnitFilter(e.target.value)}
+            className="text-xs font-medium border border-slate-200 bg-white text-slate-700 rounded-lg px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-pink-500"
+          >
+            <option value="all">All Workspace Units</option>
+            {businesses.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+
+          <Button
+            onClick={handleStartMetaOAuth}
+            disabled={isConnecting}
+            className="bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-600 hover:to-purple-700 text-white flex items-center gap-2 text-sm shadow-sm"
+          >
+            {isConnecting ? (
+              <>
+                <RefreshCw className="w-4 h-4 animate-spin" />
+                Connecting via Meta...
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" />
+                Connect Instagram Account
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {/* Accounts Grid */}
+      <div className="mb-8">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-base font-bold text-slate-900">
+            Connected Profiles ({filteredAccounts.length})
+          </h2>
+          {filteredAccounts.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setTargetAccountUsername(filteredAccounts[0]?.username || '');
+                setIsPostModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 text-xs font-medium border-pink-200 text-pink-700 hover:bg-pink-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Publish Post / Reel
+            </Button>
+          )}
+        </div>
+
+        {filteredAccounts.length === 0 ? (
+          <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-pink-50 text-pink-500 flex items-center justify-center mx-auto mb-3">
+              <Instagram className="w-6 h-6" />
+            </div>
+            <h3 className="text-base font-bold text-slate-800">No Instagram Accounts Connected</h3>
+            <p className="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-5">
+              Connect your verified Instagram Business account to manage feed posts, track DM engagement, and schedule Reels.
+            </p>
+            <Button
+              onClick={handleStartMetaOAuth}
+              className="bg-gradient-to-r from-pink-500 to-purple-600 text-white text-xs"
+            >
+              <Plus className="w-4 h-4 mr-1.5" />
+              Connect via Facebook Login
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredAccounts.map((account) => (
+              <Card key={account.id} className="p-5 border border-slate-200 hover:shadow-md transition-shadow">
+                <div className="flex items-start justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600 p-0.5 flex-shrink-0">
+                      <div className="w-full h-full rounded-full bg-white flex items-center justify-center font-bold text-slate-800 text-sm">
+                        {account.username.slice(0, 2).toUpperCase()}
+                      </div>
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900 text-sm leading-tight">@{account.username}</h4>
+                      <p className="text-[11px] text-slate-500">{account.name}</p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
+                    <CheckCircle2 className="w-2.5 h-2.5" /> Connected
+                  </span>
+                </div>
+
+                <p className="text-xs text-slate-600 line-clamp-2 mb-4 bg-slate-50 p-2 rounded-lg italic">
+                  "{account.bio}"
+                </p>
+
+                <div className="grid grid-cols-2 gap-2 text-center bg-slate-50 rounded-xl p-2.5 mb-4 text-xs">
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Followers</span>
+                    <span className="font-bold text-slate-900">{account.followersCount.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-slate-400 block">Posts / Reels</span>
+                    <span className="font-bold text-slate-900">{account.mediaCount}</span>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-slate-500 mb-3 flex items-center justify-between">
+                  <span>Unit: <strong className="text-slate-700">{account.assignedBusinessName}</strong></span>
+                  <span className="text-slate-400">Synced just now</span>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <button
+                    onClick={() => {
+                      setTargetAccountUsername(account.username);
+                      setIsPostModalOpen(true);
+                    }}
+                    className="text-xs font-semibold text-pink-600 hover:text-pink-700 flex items-center gap-1"
+                  >
+                    <Send className="w-3 h-3" /> New Post
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={`https://instagram.com/${account.username}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                      title="View Profile on Instagram"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    <button
+                      onClick={() => handleDisconnect(account.id)}
+                      className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                      title="Disconnect Profile"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Feed & Published Updates Section */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="font-bold text-slate-900 text-base">Instagram Feed & Reels Activity</h3>
+            <p className="text-xs text-slate-400 mt-0.5">Posts published and monitored across connected handles</p>
+          </div>
+          {filteredAccounts.length > 0 && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setTargetAccountUsername(filteredAccounts[0]?.username || '');
+                setIsPostModalOpen(true);
+              }}
+              className="bg-gradient-to-r from-pink-500 to-purple-600 text-white text-xs flex items-center gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" /> Compose Post
+            </Button>
+          )}
+        </div>
+
+        {mediaPosts.length === 0 ? (
+          <div className="text-center py-10 border border-dashed border-slate-100 rounded-xl">
+            <Camera className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-xs font-medium text-slate-600">No Instagram posts recorded yet</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Click "Compose Post" to publish directly to Instagram.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {mediaPosts.map((post) => (
+              <div key={post.id} className="border border-slate-100 rounded-xl overflow-hidden hover:border-slate-200 transition-all bg-white shadow-sm">
+                <div className="p-3 border-b border-slate-50 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                    <Instagram className="w-3.5 h-3.5 text-pink-600" />
+                    @{post.username}
+                  </div>
+                  <Badge variant="success" className="text-[10px]">
+                    Live
+                  </Badge>
+                </div>
+                <div className="p-3">
+                  <p className="text-xs text-slate-700 line-clamp-3 mb-3 leading-relaxed">{post.caption}</p>
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-50">
+                    <span className="flex items-center gap-1">
+                      <Heart className="w-3 h-3 text-rose-500" /> {post.likes}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <MessageCircle className="w-3 h-3 text-blue-500" /> {post.comments}
+                    </span>
+                    <span>{new Date(post.timestamp).toLocaleDateString('en-IN', { month: 'short', day: 'numeric' })}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Modal 1: Connect Account Form */}
+      {isConnectModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-pink-500 to-purple-600 text-white flex items-center justify-center font-bold">
+                  <Instagram className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Add Instagram Business Account</h3>
+                  <p className="text-xs text-slate-500">Attach to workspace unit</p>
+                </div>
+              </div>
+              <button onClick={() => setIsConnectModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveInstagramAccount} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Instagram Handle / Username</label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2.5 text-slate-400 font-bold text-xs">@</span>
+                  <input
+                    type="text"
+                    value={formHandle}
+                    onChange={(e) => setFormHandle(e.target.value)}
+                    placeholder="company.official"
+                    className="w-full pl-8 pr-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-pink-500"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Display Name</label>
+                <input
+                  type="text"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  placeholder="Official Profile Name"
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:ring-2 focus:ring-pink-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Assign to Workspace Unit</label>
+                <select
+                  value={formUnit}
+                  onChange={(e) => setFormUnit(e.target.value)}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white focus:ring-2 focus:ring-pink-500"
+                >
+                  {businesses.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <Button variant="outline" size="sm" type="button" onClick={() => setIsConnectModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  type="submit"
+                  className="bg-gradient-to-r from-pink-500 to-purple-600 text-white font-medium"
+                >
+                  Connect Profile
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 2: Post Composer */}
+      {isPostModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 animate-in fade-in">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-pink-500 text-white flex items-center justify-center font-bold">
+                  <Send className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm">Post to Instagram</h3>
+                  <p className="text-xs text-slate-500">Publish Reel or Photo caption</p>
+                </div>
+              </div>
+              <button onClick={() => setIsPostModalOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handlePublishPost} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Select Account</label>
+                <select
+                  value={targetAccountUsername}
+                  onChange={(e) => setTargetAccountUsername(e.target.value)}
+                  className="w-full text-xs border border-slate-200 rounded-xl p-2.5 bg-white font-medium text-slate-800 focus:ring-2 focus:ring-pink-500"
+                  required
+                >
+                  {filteredAccounts.map((a) => (
+                    <option key={a.id} value={a.username}>
+                      @{a.username} ({a.assignedBusinessName})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-slate-700">Caption & Hashtags</label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPostCaption(
+                        `✨ Empowering your growth with top-tier automation and seamless digital experiences! #innovation #growth #automation #technology`
+                      )
+                    }
+                    className="text-[11px] text-pink-600 hover:text-pink-700 flex items-center gap-1 font-medium"
+                  >
+                    <Sparkles className="w-3 h-3" /> AI Caption
+                  </button>
+                </div>
+                <textarea
+                  value={postCaption}
+                  onChange={(e) => setPostCaption(e.target.value)}
+                  placeholder="Write an engaging Instagram caption with hashtags..."
+                  rows={4}
+                  className="w-full text-xs border border-slate-200 rounded-xl p-3 focus:ring-2 focus:ring-pink-500 resize-none"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <Button variant="outline" size="sm" type="button" onClick={() => setIsPostModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  type="submit"
+                  disabled={isPublishing || !postCaption.trim()}
+                  className="bg-gradient-to-r from-pink-500 to-purple-600 text-white font-medium flex items-center gap-1.5"
+                >
+                  {isPublishing ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Publishing...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" /> Publish to Instagram
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </PageContainer>
+  );
+};

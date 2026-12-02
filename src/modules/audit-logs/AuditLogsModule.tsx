@@ -4,40 +4,14 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { History } from 'lucide-react';
 
-const AUDIT_EVENTS = [
-  {
-    id: 'aud-1',
-    action: 'META_ADS_BUDGET_CHANGED',
-    operator: 'Naman Mishra (Marketing Head)',
-    details: 'Increased daily budget on Contoura Lasik campaign from ₹2,500 to ₹4,000.',
-    timestamp: 'Today, 2:15 PM',
-    status: 'AUTHORIZED',
-  },
-  {
-    id: 'aud-2',
-    action: 'GOOGLE_REVIEW_REPLY_PUBLISHED',
-    operator: 'Pooja Verma (Social Lead)',
-    details: 'Published official hospital response to 5-Star delivery review.',
-    timestamp: 'Today, 11:30 AM',
-    status: 'RECORDED',
-  },
-  {
-    id: 'aud-3',
-    action: 'TASK_SLA_BREACH_ESCALATED',
-    operator: 'System SLA Automation Engine',
-    details: 'Triggered Director email escalation for overdue Bhopal Rural Eye Camp proof.',
-    timestamp: 'Yesterday, 5:01 PM',
-    status: 'CRITICAL_ALERT',
-  },
-  {
-    id: 'aud-4',
-    action: 'USER_ROLE_UPDATED',
-    operator: 'Dr. SBH Director',
-    details: 'Assigned Dr. Neha Sharma as Hospital Superintendent for SBH Eye unit.',
-    timestamp: 'Nov 26, 2026',
-    status: 'AUTHORIZED',
-  },
-];
+const AUDIT_EVENTS: Array<{
+  id: string;
+  action: string;
+  operator: string;
+  details: string;
+  timestamp: string;
+  status: string;
+}> = [];
 
 export const AuditLogsModule: React.FC = () => {
   return (

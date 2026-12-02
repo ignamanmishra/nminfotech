@@ -18,40 +18,7 @@ interface NotificationItem {
 }
 
 export const NotificationsModule: React.FC = () => {
-  const [notifications, setNotifications] = useState<NotificationItem[]>([
-    {
-      id: 'notif-1',
-      title: 'SLA Escalation Alert: Unipole Hoarding Contract Renewal',
-      description: 'The Civil Lines hoarding contract expires in 48 hours. Assigned manager has not uploaded renewal invoice.',
-      type: 'urgent',
-      timestamp: '15 mins ago',
-      isRead: false,
-    },
-    {
-      id: 'notif-2',
-      title: 'High-Priority 1-Star Google Review Received',
-      description: 'A 1-star review was submitted for SBH Eye Hospital. AI draft response has been routed to Director approval queue.',
-      type: 'warning',
-      timestamp: '1 hour ago',
-      isRead: false,
-    },
-    {
-      id: 'notif-3',
-      title: 'Meta Ads Daily Budget Threshold Reached',
-      description: 'Women Hospital Safe Motherhood campaign has reached 90% of daily spend limit with 124 leads.',
-      type: 'info',
-      timestamp: '3 hours ago',
-      isRead: true,
-    },
-    {
-      id: 'notif-4',
-      title: 'WhatsApp Camp Broadcast Successfully Delivered',
-      description: '2,450 WhatsApp messages were delivered to Gorakhpur rural cataract attendees with 98.4% delivery rate.',
-      type: 'success',
-      timestamp: 'Yesterday',
-      isRead: true,
-    },
-  ]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const handleMarkAllRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));

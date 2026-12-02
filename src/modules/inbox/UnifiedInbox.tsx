@@ -3,6 +3,7 @@ import { PageContainer } from '@/layouts/PageContainer';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/hooks/useBusiness';
+import { useAuth } from '@/hooks/useAuth';
 import {
   Instagram,
   Facebook,
@@ -35,91 +36,30 @@ interface InboxMessage {
   escalatedToDirector?: boolean;
 }
 
-const INITIAL_MESSAGES: InboxMessage[] = [
-  {
-    id: 'msg-1',
-    platform: 'google_review',
-    author: 'Rajesh Malviya',
-    businessId: 'sbh-women',
-    businessName: 'SBH Women Hospital',
-    text: 'Visited OPD yesterday for ultrasound. Had to wait 45 minutes past my appointment time without clear communication.',
-    receivedAt: '2 hours ago',
-    sentiment: 'negative',
-    intent: 'complaint',
-    priority: 'high',
-    status: 'unanswered',
-    aiDraftReply:
-      'Dear Rajesh Ji, we sincerely regret the delay experienced during your visit yesterday. Patient comfort and timely care are our highest priorities. Our patient relations desk has escalated this to our OPD coordinator to review scheduling on that shift. Please allow our manager to contact you directly at your convenience.',
-  },
-  {
-    id: 'msg-2',
-    platform: 'instagram',
-    author: '@priya_sharma_92',
-    businessId: 'sbh-eye',
-    businessName: 'SBH Eye Hospital',
-    text: 'What is the recovery time after Contoura Lasik? Can I resume laptop work in 2 days?',
-    receivedAt: '4 hours ago',
-    sentiment: 'neutral',
-    intent: 'appointment',
-    priority: 'normal',
-    status: 'drafted',
-    aiDraftReply:
-      'Hello Priya! Most patients resume normal screen work within 24 to 48 hours following blade-free Contoura Lasik. We invite you for a 30-minute pre-procedure corneal topography scan at SBH Eye Hospital. Call our direct helpline +91 98765 43210 to book your slot!',
-  },
-  {
-    id: 'msg-3',
-    platform: 'facebook',
-    author: 'Sunita Jain',
-    businessId: 'sbh-skin',
-    businessName: 'SBH Skin Clinic',
-    text: 'Do you have laser treatments for acne scars? What is the package price?',
-    receivedAt: '6 hours ago',
-    sentiment: 'neutral',
-    intent: 'pricing',
-    priority: 'normal',
-    status: 'unanswered',
-    aiDraftReply:
-      'Hello Sunita Ji! Yes, SBH Skin Clinic provides US-FDA approved Fractional CO2 & Pico Laser therapies for acne scar resurfacing. Exact treatment sessions are customized following clinical consultation. Our current festive package starts from ₹3,500/session. Please DM your contact number for booking.',
-  },
-  {
-    id: 'msg-4',
-    platform: 'youtube',
-    author: 'Deepak Verma',
-    businessId: 'sbh-eye',
-    businessName: 'SBH Eye Hospital',
-    text: 'Very informative video by Dr. Sharma! My mother had cataract surgery here last month, excellent care.',
-    receivedAt: '1 day ago',
-    sentiment: 'positive',
-    intent: 'appreciation',
-    priority: 'low',
-    status: 'resolved',
-    finalReply: 'Thank you Deepak Ji! Wishing your mother continued good health and clear vision.',
-  },
-  {
-    id: 'msg-5',
-    platform: 'instagram',
-    author: '@anita_raipur_mom',
-    businessId: 'sbh-women',
-    businessName: 'SBH Women Hospital',
-    text: 'Do you offer painless normal delivery with epidural 24 hours? What are the charges under Ayushman card?',
-    receivedAt: '35 mins ago',
-    sentiment: 'neutral',
-    intent: 'appointment',
-    priority: 'normal',
-    status: 'unanswered',
-    aiDraftReply:
-      'Namaste Anita Ji! Yes, SBH Women Hospital has 24/7 dedicated senior anesthesiologists for painless normal delivery (epidural analgesia). Normal delivery is fully covered under the Ayushman Bharat scheme with zero out-of-pocket expenses for eligible families. Please call our 24/7 maternity desk at +91 98765 43210 for priority bed booking.',
-  },
-];
-
 export const UnifiedInbox: React.FC = () => {
   const { selectedBusinessId, isAllBusinesses } = useBusiness();
+  const { user } = useAuth();
+  const effectiveOrgId =
+    (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
+    user?.organizationId ||
+    'default';
 
-  const [messages, setMessages] = useState<InboxMessage[]>(INITIAL_MESSAGES);
-  const [selectedMessage, setSelectedMessage] = useState<InboxMessage | null>(INITIAL_MESSAGES[0]);
+  const [messages, setMessages] = useState<InboxMessage[]>(() => {
+    try {
+      const saved = localStorage.getItem(`nm_unified_inbox_${effectiveOrgId}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [selectedMessage, setSelectedMessage] = useState<InboxMessage | null>(messages[0] || null);
   const [filterSentiment, setFilterSentiment] = useState('all');
   const [filterPlatform, setFilterPlatform] = useState('all');
-  const [replyText, setReplyText] = useState(INITIAL_MESSAGES[0]?.aiDraftReply || '');
+  const [replyText, setReplyText] = useState(messages[0]?.aiDraftReply || '');
   const [autoReplyMode, setAutoReplyMode] = useState<boolean>(true);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
@@ -377,7 +317,7 @@ export const UnifiedInbox: React.FC = () => {
                   {/* Original Message Box */}
                   <div className="p-4 rounded-2xl bg-[#f8fafc] border border-[#f0f1f8] space-y-2">
                     <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                      Patient / User Comment
+                      Customer / User Comment
                     </span>
                     <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
                       "{selectedMessage.text}"
@@ -406,7 +346,7 @@ export const UnifiedInbox: React.FC = () => {
                   {/* Reply Editor */}
                   <div className="space-y-2 pt-2">
                     <label className="text-xs font-bold text-slate-700">
-                      Official Hospital Response (Direct Publish to {selectedMessage.platform})
+                      Official Company Response (Direct Publish to {selectedMessage.platform})
                     </label>
                     <textarea
                       rows={5}
