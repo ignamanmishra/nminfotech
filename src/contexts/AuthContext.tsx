@@ -59,16 +59,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             .eq('id', session.user.id)
             .single();
 
+          const isFounderEmail = (session.user.email || '').trim().toLowerCase() === 'naman@namanmishra.in';
           if (dbProfile) {
             setUser({
               id: dbProfile.id,
               email: dbProfile.email || session.user.email || '',
-              fullName: dbProfile.full_name || 'Healthcare Operator',
-              title: dbProfile.title || 'Director',
-              role: (dbProfile.role as any) || 'director',
+              fullName: dbProfile.full_name || (isFounderEmail ? 'Naman Mishra' : 'Company Operator'),
+              title: dbProfile.title || (isFounderEmail ? 'Founder & Super Administrator' : 'Director'),
+              role: isFounderEmail ? 'super_admin' : ((dbProfile.role as any) || 'director'),
+              isSuperAdmin: isFounderEmail || dbProfile.role === 'super_admin',
               assignedBusinessIds: dbProfile.assigned_business_ids || ['all'],
+              organizationId: isFounderEmail ? 'master-nm-infotech' : dbProfile.organization_id,
               avatarUrl: dbProfile.avatar_url,
               phone: dbProfile.phone,
+            });
+          } else if (isFounderEmail) {
+            setUser({
+              id: session.user.id,
+              email: session.user.email || 'naman@namanmishra.in',
+              fullName: 'Naman Mishra',
+              title: 'Founder & Super Administrator',
+              role: 'super_admin',
+              isSuperAdmin: true,
+              isCompanyAdmin: true,
+              assignedBusinessIds: ['all'],
+              organizationId: 'master-nm-infotech',
             });
           }
         }

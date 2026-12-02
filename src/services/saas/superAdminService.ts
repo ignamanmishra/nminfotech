@@ -39,7 +39,7 @@ const ORGANIZATIONS_STORAGE_KEY = 'nm_saas_organizations_list';
 export const SUPER_ADMIN_IDENTITY = {
   id: 'super-admin-naman',
   name: 'Naman Mishra',
-  email: 'naman@nminfotech.com',
+  email: 'naman@namanmishra.in',
   role: 'super_admin' as const,
   title: 'Founder & Super Administrator',
 };
@@ -147,7 +147,13 @@ export async function getAllOrganizations(): Promise<RegisteredOrganization[]> {
     // ignore
   }
 
-  const LEGACY_DUMMY_ORG_IDS = new Set(['org-sbh-group', 'org-apex-health', 'org-growth-agency']);
+  const LEGACY_DUMMY_ORG_IDS = new Set([
+    'org-sbh-group',
+    'org-apex-health',
+    'org-growth-agency',
+    'fad56284-9cc8-4158-a8a0-0bed8bae9139',
+  ]);
+  const LEGACY_DUMMY_SLUGS = new Set(['sbh-group']);
   let deletedIds = new Set<string>();
   try {
     const rawDel = localStorage.getItem('nm_deleted_org_ids');
@@ -157,7 +163,7 @@ export async function getAllOrganizations(): Promise<RegisteredOrganization[]> {
   }
 
   const list = Array.from(mergedMap.values()).filter(
-    (o) => !LEGACY_DUMMY_ORG_IDS.has(o.id) && !deletedIds.has(o.id)
+    (o) => !LEGACY_DUMMY_ORG_IDS.has(o.id) && !LEGACY_DUMMY_SLUGS.has(o.slug) && !deletedIds.has(o.id)
   );
   // Persist cleaned list back to localStorage so legacy dummy companies never reappear
   try {
@@ -267,6 +273,23 @@ export async function registerNewCompany(data: {
       });
     } catch {
       // ignore
+    }
+
+    // 1b. Also register Company Admin in Supabase Auth so credentials live in Supabase database
+    try {
+      await supabase.auth.signUp({
+        email: newOrg.ownerEmail,
+        password: data.password,
+        options: {
+          data: {
+            full_name: newOrg.ownerName,
+            organization_id: newOrg.id,
+            role: 'business_manager',
+          },
+        },
+      });
+    } catch {
+      // ignore if signUp already exists or email rate-limited
     }
 
     // 2. Persist to localStorage

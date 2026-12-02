@@ -189,23 +189,24 @@ export async function authenticateSaaSUser(
 }> {
   const cleanEmail = email.trim().toLowerCase();
 
-  // 1. Check Super Admin (Naman Mishra) — verify master password if configured
-  if (cleanEmail === 'naman@nminfotech.com' || cleanEmail === 'admin@nminfotech.com') {
-    try {
-      const rawCreds = localStorage.getItem('nm_super_admin_credentials');
-      if (rawCreds) {
-        const creds = JSON.parse(rawCreds);
-        if (creds?.passwordHash && creds.passwordHash !== btoa(pass)) {
-          return { success: false, error: 'Incorrect Super Admin password.' };
-        }
-      }
-    } catch {
-      // ignore
+  // 1. Authenticate Super Admin (Naman Mishra) directly via Supabase Auth database (zero hardcoded passwords)
+  if (cleanEmail === 'naman@namanmishra.in') {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password: pass,
+    });
+    if (error || !data.user) {
+      return {
+        success: false,
+        error:
+          error?.message ||
+          'Invalid Super Admin credentials. Please check your password in Supabase Auth (naman@namanmishra.in).',
+      };
     }
     return {
       success: true,
       user: {
-        id: 'super-admin-naman',
+        id: data.user.id,
         organizationId: 'master-nm-infotech',
         fullName: 'Naman Mishra',
         email: cleanEmail,
@@ -306,7 +307,21 @@ export async function authenticateSaaSUser(
     }
 
     if (matchedOrg) {
-      if (matchedOrg.passwordHash && matchedOrg.passwordHash !== btoa(pass)) {
+      let passwordVerified = Boolean(matchedOrg.passwordHash && matchedOrg.passwordHash === btoa(pass));
+      if (!passwordVerified) {
+        try {
+          const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password: pass,
+          });
+          if (!authErr && authData.user) {
+            passwordVerified = true;
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (!passwordVerified) {
         return {
           success: false,
           error: 'Incorrect password for this company account.',
