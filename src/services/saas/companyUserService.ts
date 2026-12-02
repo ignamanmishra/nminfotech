@@ -18,9 +18,23 @@ export interface CompanySubUser {
 }
 
 /**
- * Loads all sub-users under a specific customer company
+ * Loads all sub-users under a specific customer company from Supabase (`organizations.settings.subUsers` + `profiles`)
  */
 export async function getCompanySubUsers(organizationId: string): Promise<CompanySubUser[]> {
+  try {
+    const { data: orgRow } = await supabase
+      .from('organizations')
+      .select('settings')
+      .eq('id', organizationId)
+      .maybeSingle();
+    const s = (orgRow?.settings && typeof orgRow.settings === 'object' ? orgRow.settings : {}) as Record<string, any>;
+    if (Array.isArray(s.subUsers)) {
+      return s.subUsers as CompanySubUser[];
+    }
+  } catch {
+    // ignore
+  }
+
   try {
     const { data, error } = await supabase
       .from('profiles')
@@ -46,23 +60,32 @@ export async function getCompanySubUsers(organizationId: string): Promise<Compan
     // ignore
   }
 
-  // Fallback to company-scoped local storage
-  try {
-    const key = `nm_company_users_${organizationId}`;
-    const saved = localStorage.getItem(key);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore
-  }
-
   return [];
 }
 
+async function saveSubUsersToSupabase(organizationId: string, subUsers: CompanySubUser[]): Promise<boolean> {
+  try {
+    const { data: orgRow } = await supabase
+      .from('organizations')
+      .select('settings')
+      .eq('id', organizationId)
+      .maybeSingle();
+    const currentSettings =
+      orgRow?.settings && typeof orgRow.settings === 'object'
+        ? (orgRow.settings as Record<string, unknown>)
+        : {};
+    const { error } = await supabase
+      .from('organizations')
+      .update({ settings: { ...currentSettings, subUsers, usersCount: subUsers.length + 1 } })
+      .eq('id', organizationId);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Creates a new Sub-User under a company (by the Company Admin)
+ * Creates a new Sub-User under a company (persisted in Supabase, never localStorage)
  */
 export async function createCompanySubUser(
   organizationId: string,
@@ -85,7 +108,7 @@ export async function createCompanySubUser(
     }
 
     const newUser: CompanySubUser = {
-      id: `usr-${Date.now()}`,
+      id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `usr-${Date.now()}`,
       organizationId,
       email: cleanEmail,
       passwordHash: btoa(data.password),
@@ -98,25 +121,21 @@ export async function createCompanySubUser(
       createdAt: new Date().toISOString(),
     };
 
-    // 1. Try writing to Supabase profiles
     try {
-      await supabase.from('profiles').insert({
-        id: newUser.id,
-        organization_id: organizationId,
-        email: newUser.email,
-        full_name: newUser.fullName,
-        title: newUser.title,
-        role: newUser.role,
-        assigned_business_ids: newUser.assignedBusinessIds,
+      await supabase.auth.signUp({
+        email: cleanEmail,
+        password: data.password,
+        options: { data: { full_name: data.fullName, organization_id: organizationId, role: data.role } },
       });
     } catch {
       // ignore
     }
 
-    // 2. Persist to company local storage
-    const key = `nm_company_users_${organizationId}`;
     const updated = [newUser, ...existing];
-    localStorage.setItem(key, JSON.stringify(updated));
+    const ok = await saveSubUsersToSupabase(organizationId, updated);
+    if (!ok) {
+      return { success: false, error: 'Could not save sub-user to Supabase database.' };
+    }
 
     return { success: true, user: newUser };
   } catch (err: unknown) {
@@ -126,28 +145,20 @@ export async function createCompanySubUser(
 }
 
 /**
- * Deletes a sub-user from the company
+ * Deletes a sub-user from Supabase
  */
 export async function deleteCompanySubUser(organizationId: string, userId: string): Promise<boolean> {
   try {
-    await supabase.from('profiles').delete().eq('id', userId);
-  } catch {
-    // ignore
-  }
-
-  try {
-    const key = `nm_company_users_${organizationId}`;
     const existing = await getCompanySubUsers(organizationId);
     const updated = existing.filter((u) => u.id !== userId);
-    localStorage.setItem(key, JSON.stringify(updated));
-    return true;
+    return await saveSubUsersToSupabase(organizationId, updated);
   } catch {
     return false;
   }
 }
 
 /**
- * Updates permissions for a specific company sub-user
+ * Updates permissions for a specific company sub-user in Supabase
  */
 export async function updateCompanySubUserPermissions(
   organizationId: string,
@@ -155,11 +166,9 @@ export async function updateCompanySubUserPermissions(
   permissions: PermissionKey[]
 ): Promise<boolean> {
   try {
-    const key = `nm_company_users_${organizationId}`;
     const existing = await getCompanySubUsers(organizationId);
     const updated = existing.map((u) => (u.id === userId ? { ...u, customPermissions: permissions } : u));
-    localStorage.setItem(key, JSON.stringify(updated));
-    return true;
+    return await saveSubUsersToSupabase(organizationId, updated);
   } catch {
     return false;
   }
@@ -191,186 +200,160 @@ export async function authenticateSaaSUser(
 
   // 1. Authenticate Super Admin (Naman Mishra) directly via Supabase Auth database (zero hardcoded passwords)
   if (cleanEmail === 'naman@namanmishra.in') {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
-      password: pass,
-    });
-    if (error || !data.user) {
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: pass,
+      });
+      if (error || !data.user) {
+        const msg = error?.message || 'Invalid Super Admin credentials.';
+        if (msg.toLowerCase().includes('failed to fetch')) {
+          return {
+            success: false,
+            error:
+              'Network error: Could not reach Supabase Auth. Restart `npm run dev` if .env changed, or check VPN/AdBlocker/DNS.',
+          };
+        }
+        return {
+          success: false,
+          error: msg,
+        };
+      }
+      return {
+        success: true,
+        user: {
+          id: data.user.id,
+          organizationId: 'master-nm-infotech',
+          fullName: 'Naman Mishra',
+          email: cleanEmail,
+          title: 'Founder & Super Administrator',
+          role: 'super_admin',
+          isSuperAdmin: true,
+          isCompanyAdmin: true,
+          assignedBusinessIds: ['all'],
+        },
+      };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Network error';
       return {
         success: false,
-        error:
-          error?.message ||
-          'Invalid Super Admin credentials. Please check your password in Supabase Auth (naman@namanmishra.in).',
+        error: msg.toLowerCase().includes('failed to fetch')
+          ? 'Network error: Could not reach Supabase Auth. Restart `npm run dev` or check DNS/AdBlocker.'
+          : msg,
       };
     }
-    return {
-      success: true,
-      user: {
-        id: data.user.id,
-        organizationId: 'master-nm-infotech',
-        fullName: 'Naman Mishra',
-        email: cleanEmail,
-        title: 'Founder & Super Administrator',
-        role: 'super_admin',
-        isSuperAdmin: true,
-        isCompanyAdmin: true,
-        assignedBusinessIds: ['all'],
-      },
-    };
   }
 
-  // 2. Search across registered companies and their sub-users
-  for (let i = 0; i < localStorage.length; i++) {
-    const storageKey = localStorage.key(i);
-    if (!storageKey?.startsWith('nm_company_users_')) continue;
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (!raw) continue;
-      const users: CompanySubUser[] = JSON.parse(raw);
-      if (!Array.isArray(users)) continue;
-      const found = users.find((u) => u?.email?.trim().toLowerCase() === cleanEmail);
-      if (found) {
-        // Verify password if hash stored
-        if (found.passwordHash && found.passwordHash !== btoa(pass)) {
-          return { success: false, error: 'Incorrect password for this company account.' };
+  // 2. Check live Supabase `organizations` FIRST so approved status & passwordHash always override stale localStorage
+  try {
+    const { data: sbOrgs, error: sbErr } = await supabase
+      .from('organizations')
+      .select('id,name,slug,settings,created_at')
+      .order('created_at', { ascending: false });
+
+    if (!sbErr && Array.isArray(sbOrgs)) {
+      const sbOrg = sbOrgs.find(
+        (o: any) => o?.settings?.ownerEmail?.trim().toLowerCase() === cleanEmail
+      );
+      if (sbOrg) {
+        const s = (sbOrg.settings && typeof sbOrg.settings === 'object' ? sbOrg.settings : {}) as Record<string, any>;
+        const status = s.status || 'ACTIVE';
+        if (status === 'PENDING_APPROVAL') {
+          return {
+            success: false,
+            error: 'Your company registration is pending approval by Founder Naman Mishra. You will receive access once approved.',
+          };
+        }
+        if (status === 'SUSPENDED' || status === 'CANCELLED') {
+          return {
+            success: false,
+            error: 'This company account has been suspended. Please contact platform support.',
+          };
         }
 
-        // Check organization approval status
-        try {
-          const orgsRaw = localStorage.getItem('nm_saas_organizations_list');
-          if (orgsRaw) {
-            const orgs = JSON.parse(orgsRaw);
-            const companyOrg = orgs.find((o: any) => o.id === found.organizationId);
-            if (companyOrg && companyOrg.status === 'PENDING_APPROVAL') {
-              return {
-                success: false,
-                error: 'Your company registration is pending approval by Founder Naman Mishra. You will receive access once approved.',
-              };
+        let passwordVerified = Boolean(s.passwordHash && s.passwordHash === btoa(pass));
+        if (!passwordVerified) {
+          try {
+            const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
+              email: cleanEmail,
+              password: pass,
+            });
+            if (!authErr && authData.user) {
+              passwordVerified = true;
             }
-            if (companyOrg && companyOrg.status === 'SUSPENDED') {
-              return {
-                success: false,
-                error: 'This company account has been suspended. Please contact platform support.',
-              };
-            }
+          } catch {
+            // ignore
           }
-        } catch {
-          // ignore
+        }
+        if (!passwordVerified) {
+          return {
+            success: false,
+            error: 'Incorrect password for this company account.',
+          };
         }
 
         return {
           success: true,
           user: {
-            id: found.id,
-            organizationId: found.organizationId,
-            fullName: found.fullName,
-            email: found.email,
-            title: found.title,
-            role: found.role,
+            id: `usr-${sbOrg.id}`,
+            organizationId: sbOrg.id,
+            fullName: s.ownerName || sbOrg.name || 'Company Admin',
+            email: cleanEmail,
+            title: 'Company Administrator',
+            role: 'business_manager',
             isSuperAdmin: false,
-            isCompanyAdmin: found.isCompanyAdmin,
-            assignedBusinessIds: found.assignedBusinessIds,
-            customPermissions: found.customPermissions,
+            isCompanyAdmin: true,
+            assignedBusinessIds: ['all'],
           },
         };
       }
-    } catch {
-      // skip malformed storage entry and continue searching
-    }
-  }
 
-  // 3. Fallback: check organizations registry (in case nm_company_users_{orgId} was cleared or created from Supabase)
-  try {
-    const orgsRaw = localStorage.getItem('nm_saas_organizations_list');
-    const orgs = orgsRaw ? JSON.parse(orgsRaw) : [];
-    let matchedOrg = orgs.find((o: any) => o?.ownerEmail?.trim().toLowerCase() === cleanEmail);
-
-    if (!matchedOrg) {
-      const { data: sbOrgs } = await supabase
-        .from('organizations')
-        .select('id,name,slug,settings,created_at')
-        .order('created_at', { ascending: false });
-      const sbOrg = Array.isArray(sbOrgs)
-        ? sbOrgs.find((o: any) => o?.settings?.ownerEmail?.trim().toLowerCase() === cleanEmail)
-        : null;
-      if (sbOrg) {
-        const s = (sbOrg.settings && typeof sbOrg.settings === 'object' ? sbOrg.settings : {}) as Record<string, any>;
-        matchedOrg = {
-          id: sbOrg.id,
-          name: sbOrg.name,
-          ownerName: s.ownerName || sbOrg.name,
-          ownerEmail: s.ownerEmail || cleanEmail,
-          status: s.status || 'ACTIVE',
-          passwordHash: s.passwordHash,
-        };
-      }
-    }
-
-    if (matchedOrg) {
-      let passwordVerified = Boolean(matchedOrg.passwordHash && matchedOrg.passwordHash === btoa(pass));
-      if (!passwordVerified) {
-        try {
-          const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
-            email: cleanEmail,
-            password: pass,
-          });
-          if (!authErr && authData.user) {
-            passwordVerified = true;
+      // Check sub-users inside Supabase `organizations.settings.subUsers`
+      for (const orgRow of sbOrgs) {
+        const s = (orgRow?.settings && typeof orgRow.settings === 'object' ? orgRow.settings : {}) as Record<string, any>;
+        const subUsers: CompanySubUser[] = Array.isArray(s.subUsers) ? s.subUsers : [];
+        const sub = subUsers.find((u) => u?.email?.trim().toLowerCase() === cleanEmail);
+        if (sub) {
+          const status = s.status || 'ACTIVE';
+          if (status === 'PENDING_APPROVAL') {
+            return {
+              success: false,
+              error: 'Your company registration is pending approval by Founder Naman Mishra.',
+            };
           }
-        } catch {
-          // ignore
+          if (status === 'SUSPENDED' || status === 'CANCELLED') {
+            return {
+              success: false,
+              error: 'This company account has been suspended. Please contact platform support.',
+            };
+          }
+          if (sub.passwordHash && sub.passwordHash !== btoa(pass)) {
+            return { success: false, error: 'Incorrect password for this account.' };
+          }
+          return {
+            success: true,
+            user: {
+              id: sub.id,
+              organizationId: orgRow.id,
+              fullName: sub.fullName,
+              email: sub.email,
+              title: sub.title,
+              role: sub.role,
+              isSuperAdmin: false,
+              isCompanyAdmin: sub.isCompanyAdmin,
+              assignedBusinessIds: sub.assignedBusinessIds,
+              customPermissions: sub.customPermissions,
+            },
+          };
         }
       }
-      if (!passwordVerified) {
-        return {
-          success: false,
-          error: 'Incorrect password for this company account.',
-        };
-      }
-      if (matchedOrg.status === 'PENDING_APPROVAL') {
-        return {
-          success: false,
-          error: 'Your company registration is pending approval by Founder Naman Mishra.',
-        };
-      }
-      if (matchedOrg.status === 'SUSPENDED') {
-        return {
-          success: false,
-          error: 'This company account has been suspended. Please contact platform support.',
-        };
-      }
-      // Provision missing admin record with the provided password if none existed yet
-      const provisionedAdmin: CompanySubUser = {
-        id: `usr-${Date.now()}`,
-        organizationId: matchedOrg.id,
-        email: cleanEmail,
-        passwordHash: btoa(pass),
-        fullName: matchedOrg.ownerName || matchedOrg.name || 'Company Admin',
-        title: 'Company Administrator',
-        role: 'business_manager',
-        isCompanyAdmin: true,
-        assignedBusinessIds: ['all'],
-        createdAt: new Date().toISOString(),
-      };
-      localStorage.setItem(`nm_company_users_${matchedOrg.id}`, JSON.stringify([provisionedAdmin]));
-      return {
-        success: true,
-        user: {
-          id: provisionedAdmin.id,
-          organizationId: provisionedAdmin.organizationId,
-          fullName: provisionedAdmin.fullName,
-          email: provisionedAdmin.email,
-          title: provisionedAdmin.title,
-          role: provisionedAdmin.role,
-          isSuperAdmin: false,
-          isCompanyAdmin: true,
-          assignedBusinessIds: ['all'],
-        },
-      };
     }
   } catch {
-    // ignore
+    return {
+      success: false,
+      error: 'Network error connecting to Supabase database. Please check your connection.',
+    };
   }
 
-  return { success: false, error: 'No account found with this email. Please register or contact your Company Admin.' };
+  return { success: false, error: 'No account found with this email in database. Please register or contact your Company Admin.' };
 }

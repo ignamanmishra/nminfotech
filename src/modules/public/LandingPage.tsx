@@ -2,7 +2,6 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sparkles,
-  Zap,
   ShieldCheck,
   BarChart3,
   Globe2,
@@ -34,9 +33,11 @@ export const LandingPage: React.FC = () => {
       <nav className="sticky top-0 z-50 backdrop-blur-xl bg-white/90 border-b border-emerald-100 px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-orange-500 flex items-center justify-center shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-              <Zap className="w-5 h-5 text-white" />
-            </div>
+            <img
+              src="/nm-logo.jpg"
+              alt="NM Infotech"
+              className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 border border-emerald-100 shadow-md shadow-emerald-500/15 group-hover:scale-105 transition-transform"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-lg text-slate-900 tracking-tight">NM INFOTECH</span>
@@ -358,12 +359,14 @@ export const LandingPage: React.FC = () => {
       <footer className="mt-auto border-t border-slate-200 bg-white py-12 px-6">
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-orange-500 flex items-center justify-center text-white font-black text-sm">
-              NM
-            </div>
+            <img
+              src="/nm-logo.jpg"
+              alt="NM Infotech"
+              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 border border-slate-200"
+            />
             <div>
               <p className="text-xs font-bold text-slate-900">NM Infotech Automation Cloud</p>
-              <p className="text-[11px] text-slate-500">Founded by Naman Mishra. Commercial Multi-Tenant Platform.</p>
+              <p className="text-[11px] text-slate-500">NM Infotech • Commercial Multi-Tenant Platform.</p>
             </div>
           </div>
 

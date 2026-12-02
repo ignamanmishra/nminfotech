@@ -135,15 +135,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         {/* Modern Brand Header */}
         <div className="flex h-16 items-center justify-between px-6 border-b border-slate-100 bg-white">
           <Link to="/dashboard" className="flex items-center gap-2.5 group">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-orange-500 text-white flex items-center justify-center font-black text-sm tracking-tighter shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
-              NM
-            </div>
+            <img
+              src="/nm-logo.jpg"
+              alt="NM Infotech"
+              className="w-9 h-9 rounded-xl object-contain bg-white p-0.5 border border-slate-200 shadow-xs group-hover:scale-105 transition-transform"
+            />
             <div>
               <span className="font-extrabold text-base tracking-tight text-slate-900 block leading-tight">
-                NM CLOUD
+                NM INFOTECH
               </span>
               <span className="text-[9px] text-emerald-600 font-bold uppercase tracking-wider block">
-                Automation Platform
+                Automation Cloud
               </span>
             </div>
           </Link>

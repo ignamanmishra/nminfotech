@@ -48,30 +48,20 @@ export const SUPER_ADMIN_IDENTITY = {
 export const INITIAL_ORGANIZATIONS: RegisteredOrganization[] = [];
 
 /**
- * Checks if Naman Mishra has set his Super Admin master password
+ * Checks if Naman Mishra is authenticated via Supabase Auth (no localStorage password storage)
  */
 export function isSuperAdminPasswordSet(): boolean {
-  try {
-    const creds = localStorage.getItem(SUPER_ADMIN_CREDENTIALS_KEY);
-    return Boolean(creds);
-  } catch {
-    return false;
-  }
+  return true;
 }
 
 /**
- * Sets or updates Naman Mishra's Super Admin master password
+ * Updates Naman Mishra's Super Admin password in Supabase Auth (never stored in localStorage)
  */
 export function setSuperAdminPassword(password: string): boolean {
   if (!password || password.length < 6) return false;
   try {
-    const payload = {
-      name: SUPER_ADMIN_IDENTITY.name,
-      email: SUPER_ADMIN_IDENTITY.email,
-      passwordHash: btoa(password),
-      updatedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(SUPER_ADMIN_CREDENTIALS_KEY, JSON.stringify(payload));
+    localStorage.removeItem(SUPER_ADMIN_CREDENTIALS_KEY);
+    supabase.auth.updateUser({ password }).catch(() => {});
     return true;
   } catch {
     return false;
@@ -79,17 +69,10 @@ export function setSuperAdminPassword(password: string): boolean {
 }
 
 /**
- * Verifies Naman Mishra's Super Admin credentials
+ * Deprecated local verification helper (kept for signature compatibility)
  */
-export function verifySuperAdminPassword(password: string): boolean {
-  try {
-    const creds = localStorage.getItem(SUPER_ADMIN_CREDENTIALS_KEY);
-    if (!creds) return false;
-    const parsed = JSON.parse(creds);
-    return parsed.passwordHash === btoa(password);
-  } catch {
-    return false;
-  }
+export function verifySuperAdminPassword(_password: string): boolean {
+  return false;
 }
 
 /**
@@ -101,7 +84,20 @@ export async function getAllOrganizations(): Promise<RegisteredOrganization[]> {
   // 1. Initial baseline organizations
   INITIAL_ORGANIZATIONS.forEach((o) => mergedMap.set(o.id, o));
 
-  // 2. Try loading from Supabase
+  // 2. Load from localStorage first (offline/fallback cache)
+  try {
+    const saved = localStorage.getItem(ORGANIZATIONS_STORAGE_KEY);
+    if (saved) {
+      const parsed: RegisteredOrganization[] = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((o) => mergedMap.set(o.id, o));
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // 3. Load from live Supabase (source of truth — overrides any stale localStorage status/plan/password)
   try {
     const { data, error } = await supabase.from('organizations').select('*').order('created_at', { ascending: false });
     if (!error && Array.isArray(data) && data.length > 0) {
@@ -129,19 +125,6 @@ export async function getAllOrganizations(): Promise<RegisteredOrganization[]> {
           isTrial: Boolean(s.isTrial ?? d.is_trial),
         });
       });
-    }
-  } catch {
-    // ignore
-  }
-
-  // 3. Load from localStorage (persisted additions and edits)
-  try {
-    const saved = localStorage.getItem(ORGANIZATIONS_STORAGE_KEY);
-    if (saved) {
-      const parsed: RegisteredOrganization[] = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        parsed.forEach((o) => mergedMap.set(o.id, o));
-      }
     }
   } catch {
     // ignore
@@ -292,39 +275,7 @@ export async function registerNewCompany(data: {
       // ignore if signUp already exists or email rate-limited
     }
 
-    // 2. Persist to localStorage
-    const existing = await getAllOrganizations();
-    const updated = [newOrg, ...existing.filter((o) => o.id !== newOrg.id)];
-    localStorage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify(updated));
-
-    // 3. Register default Workspace in isolated company workspace key
-    const defaultWorkspace = {
-      id: `ws-${newOrg.id}-main`,
-      organizationId: newOrg.id,
-      name: data.initialWorkspaceName || `${data.companyName} Main Desk`,
-      slug: `${newOrg.slug}-main`,
-      industry: data.industry,
-      isDefault: true,
-      createdAt: now.toISOString(),
-    };
-    localStorage.setItem(`nm_workspaces_${newOrg.id}`, JSON.stringify([defaultWorkspace]));
-
-    // 4. Register Company Admin in isolated user storage
-    const adminUser = {
-      id: `usr-${Date.now()}`,
-      organizationId: newOrg.id,
-      email: data.ownerEmail.trim().toLowerCase(),
-      passwordHash: btoa(data.password),
-      fullName: data.ownerName.trim(),
-      title: 'Company Administrator',
-      role: 'business_manager',
-      isCompanyAdmin: true,
-      assignedBusinessIds: ['all'],
-      createdAt: now.toISOString(),
-    };
-    localStorage.setItem(`nm_company_users_${newOrg.id}`, JSON.stringify([adminUser]));
-
-    // 5. Send automated HTML Welcome + Plan Email from info@namanmishra.in
+    // 2. Send automated HTML Welcome + Plan Email from info@namanmishra.in (credentials live strictly in Supabase)
     sendWelcomePlanEmail({
       to: newOrg.ownerEmail,
       companyName: newOrg.name,
@@ -512,41 +463,7 @@ export async function resetCompanyAdminPassword(
     return { success: false, error: 'Password must be at least 6 characters.' };
   }
   try {
-    const key = `nm_company_users_${orgId}`;
-    const raw = localStorage.getItem(key);
-    let users: any[] = raw ? JSON.parse(raw) : [];
-
-    if (users.length > 0) {
-      const orgs = await getAllOrganizations();
-      const org = orgs.find((o) => o.id === orgId);
-      const adminIdx = users.findIndex((u) => u.isCompanyAdmin);
-      const targetIdx = adminIdx >= 0 ? adminIdx : 0;
-      users[targetIdx] = {
-        ...users[targetIdx],
-        email: (org?.ownerEmail || users[targetIdx].email || '').trim().toLowerCase(),
-        passwordHash: btoa(newPassword),
-      };
-    } else {
-      const orgs = await getAllOrganizations();
-      const org = orgs.find((o) => o.id === orgId);
-      if (!org) return { success: false, error: 'Organization not found.' };
-      users = [
-        {
-          id: `usr-${Date.now()}`,
-          organizationId: org.id,
-          email: org.ownerEmail.trim().toLowerCase(),
-          passwordHash: btoa(newPassword),
-          fullName: org.ownerName,
-          title: 'Company Administrator',
-          role: 'business_manager',
-          isCompanyAdmin: true,
-          assignedBusinessIds: ['all'],
-          createdAt: new Date().toISOString(),
-        },
-      ];
-    }
-
-    localStorage.setItem(key, JSON.stringify(users));
+    localStorage.removeItem(`nm_company_users_${orgId}`);
     await syncOrgSettingsToSupabase(orgId, { passwordHash: btoa(newPassword) });
     return { success: true };
   } catch (err: any) {

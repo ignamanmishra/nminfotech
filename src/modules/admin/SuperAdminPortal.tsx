@@ -1,13 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { supabase } from '@/services/supabase/client';
 import {
-  Building2,
   Users,
-  DollarSign,
   Search,
   Plus,
   CheckCircle2,
   ExternalLink,
-  Sliders,
   Tag,
   KeyRound,
   Trash2,
@@ -99,6 +97,27 @@ export const SuperAdminPortal: React.FC = () => {
 
   useEffect(() => {
     loadData();
+
+    // Real-time subscription: newly registered companies appear immediately without page refresh
+    const channel = supabase
+      .channel('super-admin-orgs-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'organizations' },
+        () => {
+          loadData();
+        }
+      )
+      .subscribe();
+
+    const pollInterval = setInterval(() => {
+      loadData();
+    }, 15000);
+
+    return () => {
+      clearInterval(pollInterval);
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const handleCreateCompany = async (e: React.FormEvent) => {
@@ -248,23 +267,21 @@ export const SuperAdminPortal: React.FC = () => {
   const pendingApprovals = organizations.filter((o) => o.status === 'PENDING_APPROVAL');
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50/50 via-white to-orange-50/60 text-slate-900 font-sans p-4 md:p-8 space-y-6 relative overflow-hidden">
-      {/* Background Fluid Aura Gradients (White Canvas + Green Fluid & Orange Fluid) */}
-      <div className="absolute -top-24 left-1/4 w-[28rem] h-[28rem] bg-emerald-300/25 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute top-1/3 -right-16 w-[28rem] h-[28rem] bg-orange-300/25 rounded-full blur-3xl pointer-events-none -z-10" />
-
-      {/* Top Fluid Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-6 bg-white/95 border border-emerald-200/80 rounded-3xl shadow-sm backdrop-blur-xl relative">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-orange-500 text-white flex items-center justify-center font-black text-2xl shadow-md shadow-emerald-500/20">
-            NM
-          </div>
+    <div className="min-h-screen bg-[#f5f7fb] text-slate-900 font-sans p-4 md:p-6 space-y-5 relative">
+      {/* Top Clean Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 bg-white border border-slate-200/80 rounded-2xl shadow-2xs relative">
+        <div className="flex items-center gap-3.5">
+          <img
+            src="/nm-logo.jpg"
+            alt="NM Infotech"
+            className="w-12 h-12 rounded-xl object-contain bg-white p-1 border border-slate-200 shadow-2xs"
+          />
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl md:text-2xl font-black text-slate-900 tracking-tight">
+              <h1 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 NM Infotech Automation Cloud
               </h1>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-100 to-orange-100 text-emerald-800 border border-emerald-200">
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                 SUPER ADMIN CONTROL
               </span>
             </div>
@@ -371,70 +388,69 @@ export const SuperAdminPortal: React.FC = () => {
         </div>
       )}
 
-      {/* VIBRANT FLUID METRIC CARDS (Matching Dashboard Colourful Matrix Boxes) */}
+      {/* XELORO-STYLE CLEAN METRIC CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Monthly Recurring Revenue (MRR) - Fluid Green Gradient */}
-        <div className="p-5 bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-500 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-emerald-500/20 fluent-card-hover">
-          <div className="flex items-center justify-between text-emerald-50 text-xs font-bold uppercase tracking-wider">
-            <span>Monthly Revenue (MRR)</span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
-              <DollarSign size={18} />
-            </div>
+        <div className="p-5 bg-white border border-slate-200/80 rounded-xl shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-600">Monthly Revenue (MRR)</span>
+            <span className="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 text-[10px] font-bold">Monthly</span>
           </div>
-          <div className="text-3xl font-black text-white font-mono">
-            ₹{stats.totalMrr.toLocaleString('en-IN')}
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-slate-900 tracking-tight">
+              ₹{stats.totalMrr.toLocaleString('en-IN')}
+            </span>
+            <span className="text-[11px] font-semibold text-emerald-600">{stats.activeSubscriptions} active</span>
           </div>
-          <div className="text-[11px] text-emerald-50/90 font-medium flex items-center justify-between">
-            <span>{stats.activeSubscriptions} active billing plans</span>
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white font-bold text-[10px]">100% Live</span>
-          </div>
-        </div>
-
-        {/* Client Companies - Fluid Orange Gradient */}
-        <div className="p-5 bg-gradient-to-br from-orange-500 via-amber-500 to-orange-400 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-orange-500/20 fluent-card-hover">
-          <div className="flex items-center justify-between text-orange-50 text-xs font-bold uppercase tracking-wider">
-            <span>Client Companies</span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
-              <Building2 size={18} />
-            </div>
-          </div>
-          <div className="text-3xl font-black text-white font-mono">
-            {stats.totalOrganizations}
-          </div>
-          <div className="text-[11px] text-orange-50/90 font-medium">
-            Multi-Tenant isolated customer accounts
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-full w-3/4 rounded-full bg-sky-500" />
           </div>
         </div>
 
-        {/* Workspaces - Fluid Teal/Cyan Gradient */}
-        <div className="p-5 bg-gradient-to-br from-teal-500 via-cyan-500 to-sky-500 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-teal-500/20 fluent-card-hover">
-          <div className="flex items-center justify-between text-teal-50 text-xs font-bold uppercase tracking-wider">
-            <span>Active Workspaces</span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
-              <Sliders size={18} />
-            </div>
+        <div className="p-5 bg-white border border-slate-200/80 rounded-xl shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-600">Client Companies</span>
+            <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">Live</span>
           </div>
-          <div className="text-3xl font-black text-white font-mono">
-            {stats.totalWorkspaces}
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-slate-900 tracking-tight">
+              {stats.totalOrganizations}
+            </span>
+            <span className="text-[11px] font-medium text-slate-500">Isolated tenants</span>
           </div>
-          <div className="text-[11px] text-teal-50/90 font-medium">
-            Brands, clinics & business units
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-full w-2/3 rounded-full bg-rose-500" />
           </div>
         </div>
 
-        {/* Managed Users - Fluid Indigo/Purple Gradient */}
-        <div className="p-5 bg-gradient-to-br from-indigo-500 via-purple-500 to-violet-500 text-white rounded-2xl space-y-3 relative overflow-hidden shadow-md shadow-indigo-500/20 fluent-card-hover">
-          <div className="flex items-center justify-between text-indigo-50 text-xs font-bold uppercase tracking-wider">
-            <span>Sub-Users Managed</span>
-            <div className="w-8 h-8 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-white">
-              <Users size={18} />
-            </div>
+        <div className="p-5 bg-white border border-slate-200/80 rounded-xl shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-600">Active Workspaces</span>
+            <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">Units</span>
           </div>
-          <div className="text-3xl font-black text-white font-mono">
-            {stats.totalUsers}
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-slate-900 tracking-tight">
+              {stats.totalWorkspaces}
+            </span>
+            <span className="text-[11px] font-medium text-slate-500">Business units</span>
           </div>
-          <div className="text-[11px] text-indigo-50/90 font-medium">
-            Company operators & specialists
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-full w-4/5 rounded-full bg-amber-500" />
+          </div>
+        </div>
+
+        <div className="p-5 bg-white border border-slate-200/80 rounded-xl shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-600">Sub-Users Managed</span>
+            <span className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[10px] font-bold">All Time</span>
+          </div>
+          <div className="flex items-baseline justify-between">
+            <span className="text-2xl font-bold text-slate-900 tracking-tight">
+              {stats.totalUsers}
+            </span>
+            <span className="text-[11px] font-medium text-slate-500">Team operators</span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div className="h-full w-1/2 rounded-full bg-emerald-500" />
           </div>
         </div>
       </div>
@@ -664,24 +680,25 @@ export const SuperAdminPortal: React.FC = () => {
         </div>
       </div>
 
-      {/* INSPECTION DRAWER: Full Company Details, Users, Units & Expiry */}
+      {/* CENTERED MODAL POPUP: Full Company Details, Users, Units & Governance */}
       {selectedOrgForInspection && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-end animate-in fade-in">
-          <div className="w-full max-w-xl h-full bg-white border-l border-emerald-200 p-6 overflow-y-auto space-y-6 shadow-2xl animate-in slide-in-from-right duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="w-full max-w-2xl max-h-[90vh] bg-white border border-slate-200 rounded-2xl p-6 overflow-y-auto space-y-5 shadow-2xl">
             {/* Header */}
             <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center font-black text-xl shadow-md">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
                   {selectedOrgForInspection.name.charAt(0)}
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-900">{selectedOrgForInspection.name}</h3>
-                  <p className="text-xs text-slate-500">{selectedOrgForInspection.industry}</p>
+                  <h3 className="text-lg font-bold text-slate-900 leading-snug">{selectedOrgForInspection.name}</h3>
+                  <p className="text-xs text-slate-500 font-medium">{selectedOrgForInspection.industry}</p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedOrgForInspection(null)}
-                className="p-1.5 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-900 transition-colors"
+                className="p-2 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer"
               >
                 <X size={18} />
               </button>

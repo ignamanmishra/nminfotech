@@ -33,9 +33,14 @@ export const GmbAccountsPage: React.FC = () => {
   const [isConnecting, setIsConnecting] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  // Storage keys per organization
-  const locStorageKey = `nm_gmb_locations_${user?.organizationId || 'default'}`;
-  const revStorageKey = `nm_gmb_reviews_${user?.organizationId || 'default'}`;
+  const effectiveOrgId =
+    (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
+    user?.organizationId ||
+    'default';
+
+  // Storage keys strictly isolated per effective organization
+  const locStorageKey = `nm_gmb_locations_${effectiveOrgId}`;
+  const revStorageKey = `nm_gmb_reviews_${effectiveOrgId}`;
 
   // Locations state (Strictly isolated per organizationId — zero hardcoded company data)
   const [locations, setLocations] = useState<GmbLocation[]>(() => {
@@ -195,14 +200,14 @@ export const GmbAccountsPage: React.FC = () => {
 
   // Auto-sync live GMB reviews on mount and poll every 60s when Google OAuth token is present for THIS org
   useEffect(() => {
-    const token = getOrgGoogleToken(user?.organizationId);
+    const token = getOrgGoogleToken(effectiveOrgId);
     if (!token) return;
     const hasApiLocs = locations.some((l) => l.externalLocationId.startsWith('accounts/'));
     if (!hasApiLocs) return;
 
     syncReviewsForLocations(locations, token);
     const interval = setInterval(() => {
-      const latestToken = getOrgGoogleToken(user?.organizationId);
+      const latestToken = getOrgGoogleToken(effectiveOrgId);
       if (latestToken) {
         syncReviewsForLocations(locations, latestToken);
       }
@@ -210,14 +215,14 @@ export const GmbAccountsPage: React.FC = () => {
 
     return () => clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locations.length, user?.organizationId]);
+  }, [locations.length, effectiveOrgId]);
 
   // Handle Google OAuth
   const handleLaunchGoogleLogin = async (customId?: string) => {
     setIsConnecting(true);
     const activeClientId = customId || import.meta.env.VITE_GOOGLE_CLIENT_ID || googleClientIdInput || '';
     try {
-      const res = await launchGoogleLogin(activeClientId, user?.organizationId);
+      const res = await launchGoogleLogin(activeClientId, effectiveOrgId);
       if (res.error === 'GOOGLE_CLIENT_ID_REQUIRED' && !activeClientId) {
         setIsGoogleOAuthHelpOpen(true);
         return;
@@ -443,7 +448,30 @@ export const GmbAccountsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {(locations.length > 0 || reviews.length > 0) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!confirm('Disconnect all Google Business Profiles & clear cached GMB reviews for this workspace?')) return;
+                setLocations([]);
+                setReviews([]);
+                try {
+                  localStorage.removeItem(locStorageKey);
+                  localStorage.removeItem(revStorageKey);
+                  localStorage.removeItem(`nm_google_access_token_${effectiveOrgId}`);
+                } catch {
+                  // ignore
+                }
+                setSuccessToast('Cleared all GMB profiles and reviews from this workspace.');
+                setTimeout(() => setSuccessToast(null), 4000);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Disconnect All GMB</span>
+            </button>
+          )}
           <Button
             onClick={() => handleLaunchGoogleLogin()}
             isLoading={isConnecting}

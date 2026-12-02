@@ -35,6 +35,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  // Purge any legacy localStorage account/password keys so credentials live strictly in Supabase
+  useEffect(() => {
+    try {
+      localStorage.removeItem('nm_super_admin_credentials');
+      localStorage.removeItem('nm_saas_organizations_list');
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k?.startsWith('nm_company_users_')) keysToRemove.push(k);
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Synchronize active user state to persistent storage
   useEffect(() => {
     if (user) {
