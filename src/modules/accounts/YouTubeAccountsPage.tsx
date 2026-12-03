@@ -1,11 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import { launchGoogleLogin, getOrgGoogleToken, YouTubeDiscoveredChannel } from '@/services/integrations/googleAuth';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Cell,
+} from 'recharts';
 import {
   CheckCircle2,
   ExternalLink,
@@ -15,6 +26,7 @@ import {
   Youtube,
   Play,
   X,
+  TrendingUp,
 } from 'lucide-react';
 
 export interface YouTubeChannelItem {
@@ -88,6 +100,88 @@ export const YouTubeAccountsPage: React.FC = () => {
   const [isSelectorModalOpen, setIsSelectorModalOpen] = useState(false);
   const [youtubeApiError, setYoutubeApiError] = useState<string | null>(null);
   const [isSyncingStats, setIsSyncingStats] = useState(false);
+  const [recentVideos, setRecentVideos] = useState<
+    Array<{ id: string; title: string; views: number; likes: number; publishedAt: string; isShort: boolean }>
+  >([]);
+  const { setPageDataLoading } = useNavigationLoading();
+
+  useEffect(() => {
+    setPageDataLoading(isSyncingStats || isConnecting);
+    return () => setPageDataLoading(false);
+  }, [isSyncingStats, isConnecting, setPageDataLoading]);
+
+  const fetchYouTubeVideos = useCallback(async () => {
+    const token = getOrgGoogleToken(user?.organizationId);
+    if (!token || filteredChannels.length === 0) {
+      setRecentVideos([]);
+      return;
+    }
+    const items: Array<{
+      id: string;
+      title: string;
+      views: number;
+      likes: number;
+      publishedAt: string;
+      isShort: boolean;
+    }> = [];
+    for (const ch of filteredChannels) {
+      try {
+        const chRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/channels?part=contentDetails&id=${encodeURIComponent(ch.id)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const chJson = await chRes.json();
+        const uploadsId = chJson?.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+        if (!uploadsId) continue;
+        const plRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&playlistId=${encodeURIComponent(
+            uploadsId
+          )}&maxResults=25`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const plJson = await plRes.json();
+        const ids = (plJson?.items || []).map((i: any) => i?.contentDetails?.videoId).filter(Boolean);
+        if (ids.length === 0) continue;
+        const vidRes = await fetch(
+          `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=${ids.join(',')}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const vidJson = await vidRes.json();
+        for (const v of vidJson?.items || []) {
+          const dur = String(v?.contentDetails?.duration || '');
+          const isShort =
+            /^PT(\d+S|1M0S)$/i.test(dur) ||
+            (v?.snippet?.title || '').toLowerCase().includes('#short');
+          items.push({
+            id: v.id,
+            title: v?.snippet?.title || 'YouTube Video',
+            views: Number(v?.statistics?.viewCount || 0),
+            likes: Number(v?.statistics?.likeCount || 0),
+            publishedAt: v?.snippet?.publishedAt || new Date().toISOString(),
+            isShort,
+          });
+        }
+      } catch {
+        // ignore per-channel error
+      }
+    }
+    items.sort((a, b) => new Date(a.publishedAt).getTime() - new Date(b.publishedAt).getTime());
+    setRecentVideos(items);
+  }, [filteredChannels.length, user?.organizationId]);
+
+  useEffect(() => {
+    fetchYouTubeVideos();
+  }, [fetchYouTubeVideos]);
+
+  const videoTrendData = useMemo(() => {
+    return recentVideos.slice(-15).map((v, idx, arr) => ({
+      label: new Date(v.publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+      title: v.title,
+      views: v.views,
+      likes: v.likes,
+      isUp: idx === 0 ? true : v.views >= arr[idx - 1].views,
+    }));
+  }, [recentVideos]);
 
   const handleLaunchGoogleLogin = async () => {
     setIsConnecting(true);
@@ -301,6 +395,47 @@ export const YouTubeAccountsPage: React.FC = () => {
           </div>
           <div className="text-[11px] text-indigo-50/90 mt-1">Cumulative video views</div>
         </div>
+      </div>
+
+      {/* YouTube Views & Uploads Up-Down Live Graph */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3 mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-red-600" />
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+              YouTube Video &amp; Shorts Performance Up-Down Graph (Live API)
+            </h3>
+          </div>
+          <span className="text-[11px] font-bold text-slate-500">
+            {recentVideos.length} Recent Uploads • {recentVideos.filter((v) => v.isShort).length} Shorts
+          </span>
+        </div>
+        {videoTrendData.length === 0 ? (
+          <div className="py-8 text-center text-xs text-slate-400">
+            Connect your YouTube channel or click <b>Sync Stats</b> to load live video &amp; shorts view trends.
+          </div>
+        ) : (
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={videoTrendData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} />
+                <Tooltip
+                  formatter={(value: any, _name: any, props: any) => [
+                    `${Number(value).toLocaleString('en-IN')} views (Likes: ${props?.payload?.likes || 0})`,
+                    props?.payload?.title || 'Video',
+                  ]}
+                />
+                <Bar dataKey="views" radius={[5, 5, 0, 0]}>
+                  {videoTrendData.map((entry, idx) => (
+                    <Cell key={`yt-cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {youtubeApiError && (

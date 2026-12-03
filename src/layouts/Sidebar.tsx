@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Link } from 'react-router-dom';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import {
   LayoutDashboard,
   Megaphone,
@@ -114,6 +115,12 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { hasPermission, user } = useAuth();
   const [isUpgradeDismissed, setIsUpgradeDismissed] = useState(false);
+  const { startNavigation } = useNavigationLoading();
+
+  const handleMenuClick = (href: string) => {
+    startNavigation(href);
+    if (window.innerWidth < 1024) onClose();
+  };
 
   return (
     <>
@@ -190,9 +197,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
                     <NavLink
                       key={item.href}
                       to={item.href}
-                      onClick={() => {
-                        if (window.innerWidth < 1024) onClose();
-                      }}
+                      onClick={() => handleMenuClick(item.href)}
                       className={({ isActive }) =>
                         cn(
                           'flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 relative group',
@@ -253,6 +258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
             </p>
             <Link
               to="/pricing"
+              onClick={() => handleMenuClick('/pricing')}
               className="block w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-center text-xs font-bold transition-all shadow-xs"
             >
               Upgrade now
@@ -265,6 +271,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
           <div className="px-3.5 pb-2">
             <Link
               to="/admin"
+              onClick={() => handleMenuClick('/admin')}
               className="flex items-center justify-between p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100/70 transition-colors text-xs font-bold"
             >
               <div className="flex items-center gap-1.5">

@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/Badge';
 import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useBusiness } from '@/contexts/BusinessContext';
-import { launchGoogleLogin, fetchGmbReviews, getOrgGoogleToken } from '@/services/integrations/googleAuth';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
+import { launchGoogleLogin, fetchGmbReviews } from '@/services/integrations/googleAuth';
 import { getOrgGmbStateFromSupabase, saveOrgGmbStateToSupabase } from '@/services/saas/superAdminService';
 import {
   GmbLocation,
@@ -50,9 +51,17 @@ export const GmbAccountsPage: React.FC = () => {
   // Locations state (Loaded strictly from Supabase organizations.settings — zero localStorage cross-company leaks)
   const [locations, setLocations] = useState<GmbLocation[]>([]);
   const [reviews, setReviews] = useState<GmbReview[]>([]);
+  const [isLoadingLocations, setIsLoadingLocations] = useState(true);
+  const { setPageDataLoading } = useNavigationLoading();
+
+  useEffect(() => {
+    setPageDataLoading(isLoadingLocations || isConnecting);
+    return () => setPageDataLoading(false);
+  }, [isLoadingLocations, isConnecting, setPageDataLoading]);
 
   useEffect(() => {
     let cancelled = false;
+    setIsLoadingLocations(true);
     (async () => {
       try {
         localStorage.removeItem(locStorageKey);
@@ -60,9 +69,15 @@ export const GmbAccountsPage: React.FC = () => {
       } catch {
         // ignore
       }
-      const sbState = await getOrgGmbStateFromSupabase(effectiveOrgId);
-      if (!cancelled) {
-        setLocations(sbState.gmbLocations as GmbLocation[]);
+      try {
+        const sbState = await getOrgGmbStateFromSupabase(effectiveOrgId);
+        if (!cancelled) {
+          setLocations(sbState.gmbLocations as GmbLocation[]);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingLocations(false);
+        }
       }
     })();
     return () => {
@@ -185,24 +200,8 @@ export const GmbAccountsPage: React.FC = () => {
     }
   };
 
-  // Auto-sync live GMB reviews on mount and poll every 60s when Google OAuth token is present for THIS org
-  useEffect(() => {
-    const token = getOrgGoogleToken(effectiveOrgId);
-    if (!token) return;
-    const hasApiLocs = locations.some((l) => l.externalLocationId.startsWith('accounts/'));
-    if (!hasApiLocs) return;
-
-    syncReviewsForLocations(locations, token);
-    const interval = setInterval(() => {
-      const latestToken = getOrgGoogleToken(effectiveOrgId);
-      if (latestToken) {
-        syncReviewsForLocations(locations, latestToken);
-      }
-    }, 60000);
-
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locations.length, effectiveOrgId]);
+  // Skip heavy 1000-review pagination on /accounts/gmb so profile linking loads instantaneously;
+  // full historical review sync runs on /reviews (GoogleReviews.tsx).
 
   // Handle Google OAuth
   const handleLaunchGoogleLogin = async (customId?: string) => {
@@ -373,7 +372,7 @@ export const GmbAccountsPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
           {(locations.length > 0 || reviews.length > 0) && (
             <button
               type="button"
@@ -392,77 +391,73 @@ export const GmbAccountsPage: React.FC = () => {
                 setSuccessToast('Cleared all GMB profiles and reviews from this workspace.');
                 setTimeout(() => setSuccessToast(null), 4000);
               }}
-              className="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Disconnect All GMB</span>
+              <Trash2 className="w-3 h-3" />
+              <span>Disconnect All</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => navigate('/reviews')}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+            className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Reviews Dashboard</span>
+            <ExternalLink className="w-3 h-3 text-emerald-600" />
+            <span>Reviews</span>
           </button>
           <button
             type="button"
             onClick={() => setIsSettingsModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+            className="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
           >
-            <Settings className="w-3.5 h-3.5" />
-            <span>Settings & Escalation</span>
+            <Settings className="w-3 h-3" />
+            <span>Settings</span>
           </button>
           <Button
             onClick={() => handleLaunchGoogleLogin()}
             isLoading={isConnecting}
-            className="bg-gradient-to-r from-emerald-600 via-teal-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white flex items-center gap-2 text-xs font-black shadow-md shadow-emerald-500/20 px-5 py-2.5 rounded-xl"
+            className="bg-gradient-to-r from-emerald-600 via-teal-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white inline-flex items-center gap-1.5 text-[11px] font-bold shadow-sm px-3 py-1.5 rounded-lg whitespace-nowrap"
           >
-            {!isConnecting && <Plus className="w-4 h-4" />}
-            {isConnecting ? 'Connecting Google...' : 'Connect GMB Listing'}
+            {!isConnecting && <Plus className="w-3.5 h-3.5" />}
+            {isConnecting ? 'Connecting...' : 'Connect GMB'}
           </Button>
         </div>
       </div>
 
-      {/* Vibrant Colourful Matrix KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      {/* Crisp Profile-Management KPI Cards (Instant Load — No Heavy Review Pagination) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-500/20 fluent-card-hover">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-50">Connected GMB Pages</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-50">Linked GMB Profiles</div>
           <div className="text-3xl font-black font-mono mt-1">{locations.filter((l) => l.isLinked).length}</div>
-          <div className="text-[11px] text-emerald-50/90 mt-1">{locations.length} total discovered</div>
+          <div className="text-[11px] text-emerald-50/90 mt-1">{locations.length} total discovered on Google</div>
         </div>
         <div className="p-5 rounded-2xl bg-gradient-to-br from-orange-500 via-amber-500 to-orange-400 text-white shadow-md shadow-orange-500/20 fluent-card-hover">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-orange-50">Average Google Rating</div>
-          <div className="text-3xl font-black font-mono mt-1 flex items-center gap-1.5">
-            {reviews.length > 0 ? (reviews.reduce((s, r) => s + r.starRating, 0) / reviews.length).toFixed(1) : '0.0'}
-            <Star className="w-5 h-5 fill-white text-white" />
+          <div className="text-[11px] font-bold uppercase tracking-wider text-orange-50">Business Units Covered</div>
+          <div className="text-3xl font-black font-mono mt-1">
+            {new Set(locations.filter((l) => l.isLinked).map((l) => (l as GmbLocation & { assignedBusinessId?: string }).assignedBusinessId || 'all')).size}
           </div>
-          <div className="text-[11px] text-orange-50/90 mt-1">Across all linked pages</div>
-        </div>
-        <div className="p-5 rounded-2xl bg-gradient-to-br from-teal-500 via-cyan-500 to-sky-500 text-white shadow-md shadow-teal-500/20 fluent-card-hover">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-teal-50">Live Synced Reviews</div>
-          <div className="text-3xl font-black font-mono mt-1">{reviews.length}</div>
-          <div className="text-[11px] text-teal-50/90 mt-1">{reviews.filter((r) => r.starRating === 5).length} five-star reviews</div>
+          <div className="text-[11px] text-orange-50/90 mt-1">Strictly company &amp; unit isolated</div>
         </div>
         <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-violet-500 text-white shadow-md shadow-indigo-500/20 fluent-card-hover">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-50">Published AI Replies</div>
-          <div className="text-3xl font-black font-mono mt-1">{reviews.filter((r) => r.replyStatus === 'PUBLISHED').length}</div>
-          <div className="text-[11px] text-indigo-50/90 mt-1">{reviews.filter((r) => r.replyStatus !== 'PUBLISHED').length} awaiting reply</div>
+          <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-50">Auto-Reply &amp; 1-2★ Gate</div>
+          <div className="text-3xl font-black font-mono mt-1">
+            {locations.filter((l) => l.isLinked && l.settings?.autoReplyPositive).length} Active
+          </div>
+          <div className="text-[11px] text-indigo-50/90 mt-1">1★ &amp; 2★ gated for manual send + escalation</div>
         </div>
       </div>
 
-      {/* Section 1: Verify GMB Listing Connection Selection */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm mb-6">
-        <div className="flex items-center justify-between mb-4">
+      {/* Section 1: Connected Google Business Profiles */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs mb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
           <div>
-            <h3 className="font-bold text-slate-900 text-base">Verify GMB Listing Connection Selection</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Select which Google My Business verified locations are active for automatic synchronization and review auto-pilot.
+            <h3 className="font-bold text-slate-900 text-sm">Connected Google Business Profiles</h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Assign Business Units, toggle Active/Paused status, or configure Auto-Reply &amp; Escalation settings.
             </p>
           </div>
-          <Badge variant="default" className="text-xs">
-            {locations.filter((l) => l.isLinked).length} Linked Locations
+          <Badge variant="success" className="text-[11px] self-start sm:self-center">
+            {locations.filter((l) => l.isLinked).length} Active / {locations.length} Total
           </Badge>
         </div>
 
@@ -471,34 +466,22 @@ export const GmbAccountsPage: React.FC = () => {
             <Building className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-xs font-semibold text-slate-700">No Google Business Locations Connected</p>
             <p className="text-[11px] text-slate-400 mt-0.5 mb-4">
-              Connect your verified Google Business Profile to enable automatic review replies and QR standee flyers.
+              Click <b>+ Connect GMB</b> above to select your verified Google Business Profiles.
             </p>
             <Button onClick={() => handleLaunchGoogleLogin()} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs">
               <Plus className="w-4 h-4 mr-1" /> Connect Google Account
             </Button>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="max-h-[420px] overflow-y-auto pr-1 divide-y divide-slate-100">
             {locations.map((loc, idx) => {
-              const isSelected = selectedLocId === loc.id;
+              const assignedUnit = (loc as GmbLocation & { assignedBusinessId?: string }).assignedBusinessId || businesses[0]?.id || 'all';
               return (
                 <div
                   key={loc.id}
-                  className={`rounded-2xl p-4 sm:p-5 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 border fluent-card-hover ${
-                    loc.isLinked
-                      ? isSelected
-                        ? 'border-emerald-400 bg-gradient-to-r from-emerald-50/70 via-white to-orange-50/40 shadow-sm'
-                        : 'border-emerald-200/80 bg-white'
-                      : 'border-slate-200 bg-slate-50/60 opacity-70'
-                  }`}
+                  className="py-3.5 px-2 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/70 rounded-xl transition-colors"
                 >
-                  <div className="flex items-start gap-3.5">
-                    <input
-                      type="checkbox"
-                      checked={loc.isLinked}
-                      onChange={() => handleToggleLinked(loc.id)}
-                      className="mt-1.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-                    />
+                  <div className="flex items-start gap-3 min-w-0">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-white text-sm shrink-0 shadow-xs ${
                       idx % 2 === 0
                         ? 'bg-gradient-to-tr from-emerald-500 to-teal-500'
@@ -506,49 +489,77 @@ export const GmbAccountsPage: React.FC = () => {
                     }`}>
                       {loc.locationName.charAt(0).toUpperCase()}
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="font-black text-slate-900 text-sm tracking-tight">{loc.locationName}</h4>
+                        <h4 className="font-bold text-slate-900 text-sm truncate">{loc.locationName}</h4>
                         {loc.isVerified && (
-                          <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
-                            <CheckCircle2 className="w-2.5 h-2.5" /> Google Verified
+                          <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
+                            <CheckCircle2 className="w-2.5 h-2.5" /> Verified
                           </span>
                         )}
+                        <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                          {loc.category}
+                        </span>
                       </div>
-                      <span className="text-[10px] font-bold text-orange-600 uppercase tracking-wider block mt-0.5">
-                        {loc.category}
-                      </span>
-                      <p className="text-xs text-slate-600 flex items-center gap-1.5 mt-1">
-                        <MapPin className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                        <span>{loc.address}</span>
-                      </p>
-                      <p className="text-[10px] text-slate-400 font-mono mt-1 bg-slate-100 inline-block px-2 py-0.5 rounded">
-                        {loc.externalLocationId}
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 truncate">
+                        <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <span className="truncate">{loc.address}</span>
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
+                    <select
+                      value={assignedUnit}
+                      onChange={(e) => {
+                        const nextUnit = e.target.value;
+                        const updated = locations.map((item) =>
+                          item.id === loc.id ? ({ ...item, assignedBusinessId: nextUnit } as GmbLocation) : item
+                        );
+                        setLocations(updated);
+                        persistGmbToSupabase(updated);
+                        setSuccessToast(`Unit updated for ${loc.locationName}`);
+                        setTimeout(() => setSuccessToast(null), 2500);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700"
+                    >
+                      {businesses.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+
                     <button
+                      type="button"
+                      onClick={() => handleToggleLinked(loc.id)}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        loc.isLinked
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                      }`}
+                    >
+                      {loc.isLinked ? 'Active' : 'Paused'}
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => {
                         setSelectedLocId(loc.id);
                         setIsSettingsModalOpen(true);
                       }}
-                      className={`text-xs px-3.5 py-2 rounded-xl font-bold border transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-gradient-to-r from-emerald-600 to-orange-500 text-white border-transparent shadow-sm'
-                          : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40'
-                      }`}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer"
                     >
-                      {isSelected ? 'Settings & Auto-Reply' : 'Configure Auto-Reply'}
+                      Settings
                     </button>
+
                     <button
                       type="button"
                       onClick={() => handleRemoveLocationFromPanel(loc)}
-                      className="p-2 rounded-xl text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
-                      title="Remove from panel only"
+                      className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-slate-200 transition-colors cursor-pointer"
+                      title="Remove profile"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
@@ -936,7 +947,7 @@ export const GmbAccountsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="max-h-[420px] overflow-y-auto pr-1 space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Google Client ID (from Google Cloud Console)

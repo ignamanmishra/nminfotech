@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/Badge';
 import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import { useBusiness } from '@/hooks/useBusiness';
 import { useAuth } from '@/hooks/useAuth';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import {
   ResponsiveContainer,
   BarChart,
@@ -72,6 +73,12 @@ export const GoogleReviews: React.FC = () => {
   const [reviews, setReviews] = useState<GoogleReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSyncingGmb, setIsSyncingGmb] = useState(false);
+  const { setPageDataLoading } = useNavigationLoading();
+
+  useEffect(() => {
+    setPageDataLoading(loading || isSyncingGmb);
+    return () => setPageDataLoading(false);
+  }, [loading, isSyncingGmb, setPageDataLoading]);
   const [isRunningAutoReply, setIsRunningAutoReply] = useState(false);
   const [autoReplyToast, setAutoReplyToast] = useState<string | null>(null);
   const [gmbSyncError, setGmbSyncError] = useState<string | null>(null);

@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import { MetaAd } from '@/types/meta';
 import {
   startFacebookOAuthPopup,
@@ -71,8 +72,18 @@ export const MetaAdsModule: React.FC = () => {
   });
 
   const [ads, setAds] = useState<MetaAd[]>([]);
-  const [isSyncing, setIsSyncing] = useState(false);
+  const [dailyAdInsights, setDailyAdInsights] = useState<
+    Array<{ date: string; label: string; spend: number; leads: number }>
+  >([]);
+  const [adsChartRange, setAdsChartRange] = useState<'today' | 'yesterday' | '7d' | '30d'>('30d');
+  const [isSyncing, setIsSyncing] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const { setPageDataLoading } = useNavigationLoading();
+
+  useEffect(() => {
+    setPageDataLoading(isSyncing);
+    return () => setPageDataLoading(false);
+  }, [isSyncing, setPageDataLoading]);
 
   // Ad Account Discovery & Unit Assignment Modal
   const [isAdPickerOpen, setIsAdPickerOpen] = useState(false);
@@ -164,6 +175,50 @@ export const MetaAdsModule: React.FC = () => {
           }
         }
         setAds(fetchedAds);
+
+        // Fetch Daily Ad Account Spend & Leads Insights (last 30 days)
+        const dailyMap = new Map<string, { spend: number; leads: number }>();
+        for (const acc of list) {
+          const cleanId = acc.adAccountId.startsWith('act_')
+            ? acc.adAccountId
+            : `act_${acc.adAccountId}`;
+          try {
+            const insRes = await fetch(
+              `https://graph.facebook.com/v21.0/${cleanId}/insights?fields=spend,actions,date_start&time_increment=1&date_preset=last_30d&limit=35&access_token=${encodeURIComponent(
+                token
+              )}`
+            );
+            const insJson = await insRes.json();
+            if (Array.isArray(insJson?.data)) {
+              for (const row of insJson.data) {
+                const dk = row.date_start;
+                if (!dk) continue;
+                const spend = Math.round(Number(row.spend || 0));
+                const leadsVal =
+                  row.actions?.find(
+                    (act: any) =>
+                      act.action_type?.includes('lead') || act.action_type?.includes('messaging')
+                  )?.value || 0;
+                const prev = dailyMap.get(dk) || { spend: 0, leads: 0 };
+                dailyMap.set(dk, {
+                  spend: prev.spend + spend,
+                  leads: prev.leads + Number(leadsVal || 0),
+                });
+              }
+            }
+          } catch {
+            // ignore per-account insight error
+          }
+        }
+        const dailyArr = Array.from(dailyMap.entries())
+          .sort((a, b) => a[0].localeCompare(b[0]))
+          .map(([date, val]) => ({
+            date,
+            label: new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+            spend: val.spend,
+            leads: val.leads,
+          }));
+        setDailyAdInsights(dailyArr);
       } catch {
         // ignore transient network error
       } finally {
@@ -274,6 +329,21 @@ export const MetaAdsModule: React.FC = () => {
     setTimeout(() => setToast(null), 5000);
     await syncLiveAds(merged, pendingAdsToken || undefined);
   };
+
+  const dailyChartSeries = useMemo(() => {
+    const slice =
+      adsChartRange === 'today'
+        ? dailyAdInsights.slice(-1)
+        : adsChartRange === 'yesterday'
+        ? dailyAdInsights.slice(-2)
+        : adsChartRange === '7d'
+        ? dailyAdInsights.slice(-7)
+        : dailyAdInsights;
+    return slice.map((d, idx) => ({
+      ...d,
+      isUp: idx === 0 ? true : d.leads >= slice[idx - 1].leads,
+    }));
+  }, [dailyAdInsights, adsChartRange]);
 
   const handleDisconnectAdAccount = (adAccountId: string) => {
     if (!confirm(`Remove Ad Account ${adAccountId} from this workspace?`)) return;
@@ -506,6 +576,67 @@ export const MetaAdsModule: React.FC = () => {
             </div>
           )}
         </div>
+      </div>
+
+      {/* Daily Spend & Leads Up-Down Graph */}
+      <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Daily Meta Ads Spend (₹) &amp; Leads Up-Down Trend
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Live day-by-day ad spend &amp; lead velocity (Green = Up/Equal Leads, Red = Down)
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: 'today', label: 'Today' },
+              { id: 'yesterday', label: 'Yesterday' },
+              { id: '7d', label: '7 Days' },
+              { id: '30d', label: 'Last 30 Days' },
+            ].map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setAdsChartRange(r.id as any)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                  adsChartRange === r.id
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {dailyChartSeries.length === 0 ? (
+          <div className="h-48 flex items-center justify-center text-xs text-slate-400">
+            Connect a Meta Ad Account and sync live ads to view daily spend &amp; leads trends.
+          </div>
+        ) : (
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={dailyChartSeries} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} />
+                <Tooltip
+                  formatter={(value: any, _name: any, props: any) => [
+                    `₹${Number(value).toLocaleString('en-IN')} (Leads: ${props?.payload?.leads || 0})`,
+                    'Daily Spend',
+                  ]}
+                />
+                <Bar dataKey="spend" radius={[5, 5, 0, 0]}>
+                  {dailyChartSeries.map((entry, idx) => (
+                    <Cell key={`ad-day-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {/* Tabs & Search */}

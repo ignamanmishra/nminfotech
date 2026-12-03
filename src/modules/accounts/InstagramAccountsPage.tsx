@@ -1,10 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Cell,
+} from 'recharts';
 import {
   startFacebookOAuthPopup,
   fetchFacebookUserAndPages,
@@ -23,6 +34,7 @@ import {
   MessageCircle,
   X,
   Camera,
+  TrendingUp,
 } from 'lucide-react';
 
 export interface InstagramAccountItem {
@@ -57,7 +69,18 @@ export const InstagramAccountsPage: React.FC = () => {
 
   const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isSyncingInsights, setIsSyncingInsights] = useState(true);
+  const [growthRange, setGrowthRange] = useState<'today' | 'yesterday' | '7d' | '30d'>('30d');
+  const [dailyFollowerStats, setDailyFollowerStats] = useState<
+    Array<{ dateKey: string; label: string; newFollowers: number; reach: number }>
+  >([]);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const { setPageDataLoading } = useNavigationLoading();
+
+  useEffect(() => {
+    setPageDataLoading(isSyncingInsights || isConnecting);
+    return () => setPageDataLoading(false);
+  }, [isSyncingInsights, isConnecting, setPageDataLoading]);
 
   const effectiveOrgId =
     (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
@@ -130,6 +153,128 @@ export const InstagramAccountsPage: React.FC = () => {
     if (unitFilter === 'all') return true;
     return a.assignedBusinessId === unitFilter;
   });
+
+  const syncInstagramLiveStats = useCallback(async () => {
+    if (filteredAccounts.length === 0) {
+      setDailyFollowerStats([]);
+      return;
+    }
+    const fallbackToken =
+      localStorage.getItem(`nm_meta_user_token_${effectiveOrgId}`) ||
+      localStorage.getItem(`nm_meta_ads_token_${effectiveOrgId}`) ||
+      localStorage.getItem('sbh_meta_user_token') ||
+      '';
+
+    setIsSyncingInsights(true);
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const sinceSec = nowSec - 30 * 24 * 60 * 60;
+      const dayMap = new Map<string, { newFollowers: number; reach: number }>();
+
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+        const key = d.toISOString().slice(0, 10);
+        dayMap.set(key, { newFollowers: 0, reach: 0 });
+      }
+
+      const updatedFollowerCounts: Record<string, { followers: number; media: number }> = {};
+
+      for (const acc of filteredAccounts) {
+        const token = (acc as any).accessToken || fallbackToken;
+        if (!token) continue;
+
+        try {
+          const profRes = await fetch(
+            `https://graph.facebook.com/v21.0/${acc.id}?fields=followers_count,media_count&access_token=${encodeURIComponent(
+              token
+            )}`
+          );
+          const profJson = await profRes.json();
+          if (typeof profJson?.followers_count === 'number') {
+            updatedFollowerCounts[acc.id] = {
+              followers: profJson.followers_count,
+              media: Number(profJson.media_count || acc.mediaCount || 0),
+            };
+          }
+
+          const insRes = await fetch(
+            `https://graph.facebook.com/v21.0/${acc.id}/insights?metric=follower_count,reach&period=day&since=${sinceSec}&until=${nowSec}&access_token=${encodeURIComponent(
+              token
+            )}`
+          );
+          const insJson = await insRes.json();
+          if (Array.isArray(insJson?.data)) {
+            for (const metricObj of insJson.data) {
+              for (const val of metricObj?.values || []) {
+                const key = String(val?.end_time || '').slice(0, 10);
+                if (!key || !dayMap.has(key)) continue;
+                const entry = dayMap.get(key)!;
+                if (metricObj.name === 'follower_count') {
+                  entry.newFollowers += Number(val.value || 0);
+                } else if (metricObj.name === 'reach') {
+                  entry.reach += Number(val.value || 0);
+                }
+              }
+            }
+          }
+        } catch {
+          // ignore per-account error
+        }
+      }
+
+      if (Object.keys(updatedFollowerCounts).length > 0) {
+        setAccounts((prev) =>
+          prev.map((a) =>
+            updatedFollowerCounts[a.id]
+              ? {
+                  ...a,
+                  followersCount: updatedFollowerCounts[a.id].followers,
+                  mediaCount: updatedFollowerCounts[a.id].media,
+                  lastSyncedAt: new Date().toISOString(),
+                }
+              : a
+          )
+        );
+      }
+
+      const series = Array.from(dayMap.entries()).map(([dateKey, vals]) => ({
+        dateKey,
+        label: new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+        newFollowers: vals.newFollowers,
+        reach: vals.reach,
+      }));
+      setDailyFollowerStats(series);
+    } finally {
+      setIsSyncingInsights(false);
+    }
+  }, [effectiveOrgId, filteredAccounts.length]);
+
+  useEffect(() => {
+    syncInstagramLiveStats();
+  }, [syncInstagramLiveStats]);
+
+  const totalFollowers = filteredAccounts.reduce((s, a) => s + Number(a.followersCount || 0), 0);
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const yesterdayKey = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const todayNewFollowers = dailyFollowerStats.find((d) => d.dateKey === todayKey)?.newFollowers || 0;
+  const yesterdayNewFollowers =
+    dailyFollowerStats.find((d) => d.dateKey === yesterdayKey)?.newFollowers || 0;
+  const monthNewFollowers = dailyFollowerStats.reduce((s, d) => s + d.newFollowers, 0);
+
+  const visibleFollowerChart = useMemo(() => {
+    const slice =
+      growthRange === 'today'
+        ? dailyFollowerStats.slice(-1)
+        : growthRange === 'yesterday'
+        ? dailyFollowerStats.slice(-2)
+        : growthRange === '7d'
+        ? dailyFollowerStats.slice(-7)
+        : dailyFollowerStats;
+    return slice.map((d, idx) => ({
+      ...d,
+      isUp: idx === 0 ? d.newFollowers >= 0 : d.newFollowers >= slice[idx - 1].newFollowers,
+    }));
+  }, [dailyFollowerStats, growthRange]);
 
   const handleStartMetaOAuth = async () => {
     setIsConnecting(true);
@@ -314,6 +459,86 @@ export const InstagramAccountsPage: React.FC = () => {
               </>
             )}
           </Button>
+        </div>
+      </div>
+
+      {/* Instagram Follower Growth KPIs & Up-Down Live Graph */}
+      <div className="space-y-4 mb-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-pink-500 via-rose-500 to-purple-600 text-white shadow-md">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-pink-50">Total Followers</div>
+            <div className="text-2xl font-black font-mono mt-1">{totalFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-[11px] text-pink-50/90 mt-0.5">{filteredAccounts.length} Connected Profile(s)</div>
+          </div>
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-50">Today New Followers</div>
+            <div className="text-2xl font-black font-mono mt-1">+{todayNewFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-[11px] text-emerald-50/90 mt-0.5">Live Graph API Sync</div>
+          </div>
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-50">Yesterday New Followers</div>
+            <div className="text-2xl font-black font-mono mt-1">+{yesterdayNewFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-[11px] text-amber-50/90 mt-0.5">Previous 24 Hours</div>
+          </div>
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-50">Last 30 Days Gained</div>
+            <div className="text-2xl font-black font-mono mt-1">+{monthNewFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-[11px] text-indigo-50/90 mt-0.5">Monthly Follower Velocity</div>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-pink-600" />
+              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                Instagram Daily Follower Growth Up-Down Graph
+              </h3>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {[
+                { id: 'today', label: 'Today' },
+                { id: 'yesterday', label: 'Yesterday' },
+                { id: '7d', label: '7 Days' },
+                { id: '30d', label: 'Last 30 Days' },
+              ].map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setGrowthRange(r.id as any)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                    growthRange === r.id
+                      ? 'bg-pink-600 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={visibleFollowerChart} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b' }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} />
+                <Tooltip
+                  formatter={(value: any, name: any, props: any) => {
+                    if (name === 'newFollowers') {
+                      return [`+${value} followers (Reach: ${props?.payload?.reach?.toLocaleString('en-IN') || 0})`, 'New Followers'];
+                    }
+                    return [value, name];
+                  }}
+                />
+                <Bar dataKey="newFollowers" radius={[5, 5, 0, 0]}>
+                  {visibleFollowerChart.map((entry, idx) => (
+                    <Cell key={`ig-cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       </div>
 

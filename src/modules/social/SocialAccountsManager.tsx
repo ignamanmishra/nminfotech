@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
+import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import { launchGoogleLogin, getOrgGoogleToken } from '@/services/integrations/googleAuth';
 import {
   startFacebookOAuthPopup,
@@ -89,10 +90,16 @@ export const SocialAccountsManager: React.FC = () => {
   const [posts, setPosts] = useState<LiveSocialPost[]>([]);
   const [fbReachTotal, setFbReachTotal] = useState<number>(0);
   const [igReachTotal, setIgReachTotal] = useState<number>(0);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const { setPageDataLoading } = useNavigationLoading();
+
+  useEffect(() => {
+    setPageDataLoading(isLoading);
+    return () => setPageDataLoading(false);
+  }, [isLoading, setPageDataLoading]);
 
   useEffect(() => {
     setUnitFilter(selectedBusinessId || 'all');
@@ -128,7 +135,12 @@ export const SocialAccountsManager: React.FC = () => {
         liveUrl: `https://facebook.com/${p.id}`,
       });
 
-      const fbToken = p.accessToken || localStorage.getItem('sbh_meta_user_token') || '';
+      const globalMetaToken =
+        localStorage.getItem(`nm_meta_user_token_${effectiveOrgId}`) ||
+        localStorage.getItem(`nm_meta_ads_token_${effectiveOrgId}`) ||
+        localStorage.getItem('sbh_meta_user_token') ||
+        '';
+      const fbToken = p.accessToken || globalMetaToken;
       if (fbToken) {
         try {
           const postsRes = await fetch(
@@ -247,7 +259,12 @@ export const SocialAccountsManager: React.FC = () => {
         liveUrl: `https://instagram.com/${ig.username || ''}`,
       });
 
-      const igToken = ig.accessToken || localStorage.getItem('sbh_meta_user_token') || '';
+      const globalIgMetaToken =
+        localStorage.getItem(`nm_meta_user_token_${effectiveOrgId}`) ||
+        localStorage.getItem(`nm_meta_ads_token_${effectiveOrgId}`) ||
+        localStorage.getItem('sbh_meta_user_token') ||
+        '';
+      const igToken = ig.accessToken || globalIgMetaToken;
       if (igToken) {
         try {
           const mediaRes = await fetch(
@@ -396,6 +413,74 @@ export const SocialAccountsManager: React.FC = () => {
       }
     } catch {
       // ignore
+    }
+
+    // 3b. Merge any cached FB/IG posts saved from FacebookAccountsPage / InstagramAccountsPage if not already fetched live
+    try {
+      const seenPostIds = new Set(livePosts.map((lp) => lp.id));
+      const rawFbPosts =
+        localStorage.getItem(`nm_facebook_posts_${effectiveOrgId}`) ||
+        localStorage.getItem(`nm_fb_posts_${effectiveOrgId}`);
+      if (rawFbPosts) {
+        const parsed = JSON.parse(rawFbPosts);
+        if (Array.isArray(parsed)) {
+          for (const fp of parsed) {
+            const id = `fb-post-${fp.id}`;
+            if (seenPostIds.has(id)) continue;
+            seenPostIds.add(id);
+            const matchedAcc = mergedAccounts.find((a) => a.platform === 'facebook_page' && (a.externalId === fp.pageId || a.name === fp.pageName));
+            livePosts.push({
+              id,
+              platform: 'facebook',
+              kind: fp.isReel ? 'reel' : 'post',
+              accountName: fp.pageName || matchedAcc?.name || 'Facebook Page',
+              assignedBusinessId: matchedAcc?.assignedBusinessId || 'all',
+              caption: fp.message || fp.caption || 'Facebook Post',
+              mediaUrl: fp.imageUrl || fp.full_picture,
+              permalink: fp.permalink || `https://facebook.com/${fp.pageId || ''}`,
+              publishedAt: fp.createdAt || fp.timestamp || new Date().toISOString(),
+              likes: Number(fp.likes || 0),
+              commentsCount: Number(fp.comments || 0),
+              shares: Number(fp.shares || 0),
+              reach: Number(fp.reach || 0),
+              latestComments: [],
+            });
+          }
+        }
+      }
+
+      const rawIgPosts =
+        localStorage.getItem(`nm_ig_posts_${effectiveOrgId}`) ||
+        localStorage.getItem(`nm_ig_posts_${user?.organizationId || 'default'}`);
+      if (rawIgPosts) {
+        const parsed = JSON.parse(rawIgPosts);
+        if (Array.isArray(parsed)) {
+          for (const ip of parsed) {
+            const id = `ig-post-${ip.id}`;
+            if (seenPostIds.has(id)) continue;
+            seenPostIds.add(id);
+            const matchedAcc = mergedAccounts.find((a) => a.platform === 'instagram' && a.externalId === ip.accountId);
+            livePosts.push({
+              id,
+              platform: 'instagram',
+              kind: ip.mediaType === 'VIDEO' ? 'reel' : 'post',
+              accountName: `@${ip.username || 'instagram'}`,
+              assignedBusinessId: matchedAcc?.assignedBusinessId || 'all',
+              caption: ip.caption || 'Instagram Post',
+              mediaUrl: ip.mediaUrl,
+              permalink: `https://instagram.com/${ip.username || ''}`,
+              publishedAt: ip.timestamp || new Date().toISOString(),
+              likes: Number(ip.likes || 0),
+              commentsCount: Number(ip.comments || 0),
+              shares: 0,
+              reach: Number(ip.likes || 0) * 5 + Number(ip.comments || 0) * 8,
+              latestComments: [],
+            });
+          }
+        }
+      }
+    } catch {
+      // ignore cache parse errors
     }
 
     // 4. Load GMB Locations strictly from Supabase
