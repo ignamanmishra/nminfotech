@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase/client';
+import { gmbApi } from '@/services/api/gmb';
 
 export interface EscalationEvent {
   id: string;
@@ -92,41 +93,20 @@ export async function getCompanyEscalationConfig(
   return { ...DEFAULT_ESCALATION_CONFIG };
 }
 
+/** Saved by the server, for directors only. Throws with the reason when it is not saved. */
 export async function saveCompanyEscalationConfig(
   organizationId: string,
   config: CompanyEscalationConfig
 ): Promise<boolean> {
   if (!organizationId || organizationId === 'default') return false;
 
-  try {
-    const { data } = await supabase
-      .from('organizations')
-      .select('settings')
-      .eq('id', organizationId)
-      .maybeSingle();
-
-    const currentSettings =
-      data?.settings && typeof data.settings === 'object'
-        ? (data.settings as Record<string, any>)
-        : {};
-
-    const nextSettings = {
-      ...currentSettings,
-      escalationConfig: {
-        ...config,
-        escalationLog: (config.escalationLog || []).slice(0, 50),
-      },
-    };
-
-    const { error } = await supabase
-      .from('organizations')
-      .update({ settings: nextSettings })
-      .eq('id', organizationId);
-
-    return !error;
-  } catch {
-    return false;
-  }
+  await gmbApi.saveAlerts(organizationId, {
+    recipientEmails: config.recipientEmails,
+    escalateLowStarGmb: config.escalateLowStarGmb,
+    escalateNegativeComments: config.escalateNegativeComments,
+    escalateInactivity2Days: config.escalateInactivity2Days,
+  });
+  return true;
 }
 
 function escapeHtml(str: string): string {
@@ -309,7 +289,7 @@ export async function dispatchEscalationAlert(params: {
   await saveCompanyEscalationConfig(params.organizationId, {
     ...cfg,
     escalationLog: [event, ...(cfg.escalationLog || [])].slice(0, 50),
-  });
+  }).catch(() => false);
 
   return { sentViaGmail, recipients, error: sendError };
 }

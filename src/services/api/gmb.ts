@@ -196,6 +196,10 @@ export const gmbApi = {
   startSenderVerification: (organizationId: string, redirectUri: string) =>
     invoke<{ authUrl: string }>('google-oauth-start', { organizationId, redirectUri, purpose: 'gmail' }),
   reviewLink: (organizationId: string, id: string) => manage<{ url: string | null }>(organizationId, 'review_link', { id }),
+  saveAlerts: (
+    organizationId: string,
+    alerts: { recipientEmails: string[]; escalateLowStarGmb: boolean; escalateNegativeComments: boolean; escalateInactivity2Days: boolean }
+  ) => manage<{ recipientEmails: string[] }>(organizationId, 'save_alerts', alerts),
   emailSender: (organizationId: string) => manage<{ email: string | null }>(organizationId, 'email_sender'),
   startGoogleConnect: (organizationId: string, redirectUri: string) =>
     invoke<{ authUrl: string }>('google-oauth-start', { organizationId, redirectUri }),

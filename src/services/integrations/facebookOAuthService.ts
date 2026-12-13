@@ -41,7 +41,36 @@ export interface FacebookOAuthSessionResult {
   };
   accessToken?: string;
   pages: DiscoveredFacebookPage[];
+  /** Permissions Facebook did not give this app. Empty when granted or unknown. */
+  missingPermissions?: string[];
   error?: string;
+}
+
+const PERMISSION_HELP =
+  'Add it in Meta for Developers, your app, Use cases, Customize. Then click "Load live data" and allow it.';
+
+export function missingPermissionMessage(missing: string[]): string {
+  return `Facebook did not give this app the permission "${missing.join('", "')}", so followers and posts cannot be read. ${PERMISSION_HELP}`;
+}
+
+/** Meta's permission errors (#10, #200) say nothing a business owner can act on. */
+export function friendlyMetaError(error: { code?: number; message?: string }): string {
+  const message = error.message || 'Facebook returned an error.';
+  if (error.code !== 10 && error.code !== 200) return message;
+  const named = message.match(/pages_[a-z_]+|instagram_[a-z_]+/)?.[0];
+  return named ? missingPermissionMessage([named]) : `${message} ${PERMISSION_HELP}`;
+}
+
+async function findMissingPermissions(accessToken: string): Promise<string[]> {
+  try {
+    const res = await fetch(`https://graph.facebook.com/v21.0/me/permissions?access_token=${encodeURIComponent(accessToken)}`);
+    const json: { data?: Array<{ permission: string; status: string }> } = await res.json();
+    if (!json.data) return [];
+    const granted = new Set(json.data.filter((p) => p.status === 'granted').map((p) => p.permission));
+    return ['pages_show_list', 'pages_read_engagement'].filter((p) => !granted.has(p));
+  } catch {
+    return [];
+  }
 }
 
 export const META_APP_ID = import.meta.env.VITE_META_APP_ID || '1734699647553879';
@@ -191,6 +220,7 @@ export async function fetchFacebookUserAndPages(
       },
       accessToken,
       pages,
+      missingPermissions: await findMissingPermissions(accessToken),
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Meta Graph API query error';

@@ -1,6 +1,29 @@
 import { getValidGoogleAccessToken } from '../_shared/google-token.ts';
 import { authorizeOrg, corsFor, json } from '../_shared/gmb-http.ts';
 
+async function readGoogleError(res: Response): Promise<string> {
+  const text = await res.text();
+  try {
+    const { error } = JSON.parse(text);
+    const reasons = (error?.details || [])
+      .flatMap((d: { reason?: string; errorDetails?: Array<{ message?: string }> }) => [d.reason, ...(d.errorDetails || []).map((e) => e.message)])
+      .filter(Boolean);
+    return [error?.message || error?.status, ...reasons].filter(Boolean).join(' | ') || text.slice(0, 300);
+  } catch {
+    return text.slice(0, 300);
+  }
+}
+
+function explain(status: number, failure: string): string {
+  if (status === 404) return 'This review is no longer on Google (it was deleted or removed), so it cannot be replied to.';
+  if (status === 429) return 'Google is limiting requests right now. Please try again after a minute.';
+  if (status >= 500) return 'Google did not respond. Please try again after a minute.';
+  if (status === 401 || status === 403) {
+    return `Google did not allow this reply. Check that this Business Profile is verified and the connected Google account is its owner or manager. Google says: ${failure}`;
+  }
+  return `Google did not accept the reply. Google says: ${failure}`;
+}
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = corsFor(req);
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -82,21 +105,35 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const gRes = await fetch(`https://mybusiness.googleapis.com/v4/${targetReviewName}/reply`, {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ comment }),
-    });
+    const putReply = () =>
+      fetch(`https://mybusiness.googleapis.com/v4/${targetReviewName}/reply`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ comment }),
+      });
+
+    let gRes = await putReply();
+    // Google's short outages and per-minute limits usually pass on a second try.
+    if (gRes.status === 429 || gRes.status >= 500) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      gRes = await putReply();
+    }
 
     if (!gRes.ok) {
-      const errText = await gRes.text();
-      return new Response(JSON.stringify({ error: `Google reply failed: ${gRes.status}`, details: errText }), {
-        status: 502,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      const failure = await readGoogleError(gRes);
+      console.error('gbp-publish-reply', gRes.status, failure);
+      await supabaseAdmin.from('gmb_sync_logs').insert({
+        organization_id: organizationId,
+        location_id: reviewRow.location_id,
+        operation: 'reply_published',
+        status: 'failed',
+        safe_error_code: `google_${gRes.status}`,
+        error_description: failure.slice(0, 500),
       });
+      return json(req, { error: explain(gRes.status, failure) }, gRes.status === 429 || gRes.status >= 500 ? 502 : 422);
     }
 
     const nowIso = new Date().toISOString();

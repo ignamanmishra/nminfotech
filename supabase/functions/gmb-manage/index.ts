@@ -1,5 +1,6 @@
 // Server-side source of truth for the GMB screens. Every action is authorized with is_org_member()
 // and scoped by organization_id before the service role touches data.
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { authorizeOrg, corsFor, json, readOrgSettings, updateOrgSettings, UUID_RE } from '../_shared/gmb-http.ts';
 import { escalateReview } from '../_shared/gmb-escalation.ts';
@@ -248,6 +249,34 @@ Deno.serve(async (req: Request) => {
           s.gmbAutoPilot = body.value === true;
         });
         return json(req, { ok: true });
+      }
+
+      case 'save_alerts': {
+        // The browser may not update organizations (only platform admins can), so it is saved here.
+        const userClient = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUPABASE_ANON_KEY') || '', {
+          global: { headers: { Authorization: req.headers.get('Authorization') || '' } },
+        });
+        const { data: isDirector } = await userClient.rpc('is_org_director', { target_org_id: organizationId });
+        if (isDirector !== true) return json(req, { error: 'Only the director can change alert settings.' }, 403);
+
+        const recipientEmails = [
+          ...new Set(
+            (Array.isArray(body.recipientEmails) ? body.recipientEmails : [])
+              .filter((e: unknown): e is string => typeof e === 'string')
+              .map((e: string) => e.trim().toLowerCase())
+              .filter((e: string) => /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(e))
+          ),
+        ].slice(0, 20);
+        await updateOrgSettings(admin, organizationId, (s) => {
+          s.escalationConfig = {
+            ...(s.escalationConfig || {}),
+            recipientEmails,
+            escalateLowStarGmb: body.escalateLowStarGmb === true,
+            escalateNegativeComments: body.escalateNegativeComments === true,
+            escalateInactivity2Days: body.escalateInactivity2Days === true,
+          };
+        });
+        return json(req, { recipientEmails });
       }
 
       case 'email_sender': {

@@ -7,7 +7,7 @@ import { ConfirmDialog, ConnectedDialog, ConnectedSummary, SelectAccountsDialog,
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
 import { SocialPlatform, removeSocialAccount, saveSocialAccounts, useSocialAccounts } from '@/services/api/connectedSocial';
-import { DiscoveredFacebookPage, fetchFacebookUserAndPages, startFacebookOAuthPopup } from '@/services/integrations/facebookOAuthService';
+import { DiscoveredFacebookPage, fetchFacebookUserAndPages, startFacebookOAuthPopup, missingPermissionMessage } from '@/services/integrations/facebookOAuthService';
 import { metaSessionVersion, metaToken, rememberMetaTokens } from '@/services/integrations/metaSession';
 
 export interface MetaPost {
@@ -104,6 +104,7 @@ export const MetaAccountsView: React.FC<Props> = ({ platform, load, chart }) => 
       throw new Error('None of your Pages has an Instagram professional account linked. In Instagram switch to Business or Creator, then link it to your Facebook Page.');
     }
     setOptions(list);
+    if (found.missingPermissions?.length) setProblem(missingPermissionMessage(found.missingPermissions));
   };
 
   const run = async (action: () => Promise<void>) => {

@@ -157,6 +157,14 @@ export async function publishAutoReplies(admin: SupabaseClient, organizationId: 
         : null;
 
       if (!res?.ok) {
+        await admin.from('gmb_sync_logs').insert({
+          organization_id: organizationId,
+          location_id: profile.id,
+          operation: 'auto_reply_published',
+          status: 'failed',
+          safe_error_code: res ? `google_${res.status}` : 'google_token',
+          error_description: res ? (await res.text()).slice(0, 500) : null,
+        });
         await admin.from('gmb_sync_jobs').delete().eq('id', claim.id);
         continue;
       }

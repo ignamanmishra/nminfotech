@@ -109,12 +109,11 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
     setIsSaving(true);
     setStatusMsg(null);
     try {
-      const ok = await saveCompanyEscalationConfig(organizationId, config);
-      setStatusMsg(
-        ok
-          ? 'Alert settings saved.'
-          : 'Could not save. Check your internet connection and try again.'
-      );
+      await saveCompanyEscalationConfig(organizationId, config);
+      setConfig(await getCompanyEscalationConfig(organizationId));
+      setStatusMsg('Alert settings saved.');
+    } catch (err) {
+      setStatusMsg(`Not saved: ${err instanceof Error ? err.message : 'please try again.'}`);
     } finally {
       setIsSaving(false);
     }
@@ -191,8 +190,8 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
             </div>
 
             {statusMsg && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div role="status" className={`px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${statusMsg.endsWith('saved.') ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>{statusMsg}</span>
               </div>
             )}

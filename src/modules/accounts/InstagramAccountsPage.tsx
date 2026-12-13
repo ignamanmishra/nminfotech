@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { LiveData, LiveLoader, MetaAccountsView, MetaPost } from './MetaAccountsView';
+import { friendlyMetaError } from '@/services/integrations/facebookOAuthService';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
@@ -22,7 +23,7 @@ const syncInstagramMedia: LiveLoader = async (accounts) => {
     const token = encodeURIComponent(account.token);
     const profile = await (await fetch(`${GRAPH}/${account.id}?fields=followers_count&access_token=${token}`)).json();
     if (profile.error) {
-      data.problem = `${account.name}: ${profile.error.message}`;
+      data.problem = `${account.name}: ${friendlyMetaError(profile.error)}`;
       continue;
     }
     data.followers[account.id] = Number(profile.followers_count ?? 0);
@@ -31,7 +32,7 @@ const syncInstagramMedia: LiveLoader = async (accounts) => {
         `${GRAPH}/${account.id}/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count&limit=25&access_token=${token}`
       )
     ).json();
-    if (media.error) data.problem = `${account.name}: ${media.error.message}`;
+    if (media.error) data.problem = `${account.name}: ${friendlyMetaError(media.error)}`;
     data.posts.push(
       ...((media.data ?? []) as GraphMedia[]).map(
         (item): MetaPost => ({
