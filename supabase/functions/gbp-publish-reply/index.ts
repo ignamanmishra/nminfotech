@@ -133,6 +133,20 @@ Deno.serve(async (req: Request) => {
         safe_error_code: `google_${gRes.status}`,
         error_description: failure.slice(0, 500),
       });
+      if (gRes.status === 404) {
+        // Remembered for a day, so the card says so instead of offering the same failing button.
+        await supabaseAdmin.from('gmb_sync_jobs').upsert(
+          {
+            organization_id: organizationId,
+            location_id: reviewRow.location_id,
+            job_type: 'reply_refused',
+            status: 'completed',
+            idempotency_key: `noreply:${reviewRow.id}`,
+            created_at: new Date().toISOString(),
+          },
+          { onConflict: 'idempotency_key' }
+        );
+      }
       return json(req, { error: explain(gRes.status, failure) }, gRes.status === 429 || gRes.status >= 500 ? 502 : 422);
     }
 

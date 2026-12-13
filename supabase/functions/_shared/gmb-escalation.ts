@@ -1,13 +1,14 @@
 import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { readOrgSettings, updateOrgSettings } from './gmb-http.ts';
 import { getGmailSender, sendViaGmail } from './gmail-sender.ts';
+import { findMobile } from './phone.ts';
 
 export const STAR_VALUE: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 const SENDER_ADDRESS = 'info@namanmishra.in';
 const AUTO_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const AUTO_BATCH = 10;
 
-export type EscalationKind = 'department' | 'director';
+export type EscalationKind = 'department' | 'director' | 'phone';
 
 export interface ReviewRow {
   id: string;
@@ -46,6 +47,10 @@ function formatDate(iso: string | null): string {
 
 function buildHtml(businessName: string, review: ReviewRow): string {
   const rating = STAR_VALUE[review.star_rating] || 1;
+  const mobile = findMobile(review.comment);
+  const callBack = mobile
+    ? `<p style="margin:16px 0 0;font-size:15px;font-weight:800;color:#B91C1C;">Customer shared a mobile number: <a href="tel:+91${mobile}" style="color:#B91C1C;">${mobile}</a></p>`
+    : '';
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"/></head>
 <body style="margin:0;padding:24px 12px;background:#F1F5F9;font-family:'Segoe UI',Arial,sans-serif;">
 <table role="presentation" width="600" align="center" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
@@ -57,7 +62,7 @@ function buildHtml(businessName: string, review: ReviewRow): string {
 <div style="font-size:13px;color:#475569;"><strong style="color:#0F172A;">${escapeHtml(review.reviewer_name || 'Google User')}</strong> &middot; ${formatDate(review.review_create_time)}</div>
 <div style="margin-top:8px;"><span style="color:#F59E0B;font-size:18px;letter-spacing:2px;">${'★'.repeat(rating)}${'☆'.repeat(5 - rating)}</span>
 <span style="display:inline-block;margin-left:8px;background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;">${rating} / 5 Stars</span></div>
-<blockquote style="margin:16px 0 0;padding:16px;background:#FFF1F2;border-left:4px solid #E11D48;border-radius:10px;font-size:14px;line-height:1.6;color:#1E293B;font-style:italic;">&ldquo;${escapeHtml(review.comment || '(No written comment)')}&rdquo;</blockquote>
+<blockquote style="margin:16px 0 0;padding:16px;background:#FFF1F2;border-left:4px solid #E11D48;border-radius:10px;font-size:14px;line-height:1.6;color:#1E293B;font-style:italic;">&ldquo;${escapeHtml(review.comment || '(No written comment)')}&rdquo;</blockquote>${callBack}
 <p style="font-size:13px;color:#334155;">Please contact this customer for resolution.</p>
 </td></tr>
 <tr><td style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:14px 24px;text-align:center;font-size:11px;color:#64748B;font-weight:600;">This is an automated reminder by NM Infotech</td></tr>
@@ -117,7 +122,8 @@ export async function escalateReview(
 
   const rating = STAR_VALUE[review.star_rating] || 1;
   const displayName = businessName.replace(/[<>",]/g, '').trim() || 'Business Alerts';
-  const subject = `[${rating}★ Escalation] ${review.reviewer_name || 'Google User'} — ${businessName}`.slice(0, 200);
+  const mobile = findMobile(review.comment);
+  const subject = `[${rating}★ Escalation${mobile ? ` · Call ${mobile}` : ''}] ${review.reviewer_name || 'Google User'} — ${businessName}`.slice(0, 200);
   const html = buildHtml(businessName, review);
 
   // Sent from the company's verified Gmail; the platform address is only the fallback.
@@ -219,7 +225,6 @@ export async function escalateNewLowStarReviews(admin: SupabaseClient, organizat
     .limit(100);
 
   const pending = (reviews || []).filter((r) => !settings.gmbDeptEscalations?.[r.id]).slice(0, AUTO_BATCH);
-  if (pending.length === 0) return 0;
 
   const { data: locations } = await admin
     .from('gmb_locations')
@@ -227,15 +232,51 @@ export async function escalateNewLowStarReviews(admin: SupabaseClient, organizat
     .eq('organization_id', organizationId);
   const names = new Map((locations || []).map((l) => [l.id, l.location_name]));
 
-  let sent = 0;
-  for (const review of pending) {
+  const send = async (review: ReviewRow, kind: EscalationKind) => {
     const result = await escalateReview(admin, {
       organizationId,
       review,
       businessName: names.get(review.location_id as string) || 'Google Business Profile',
-      kind: 'department',
+      kind,
     });
-    if (result.sent && !result.alreadySent) sent++;
+    return result.sent && !result.alreadySent ? 1 : 0;
+  };
+
+  let sent = 0;
+  for (const review of pending) sent += await send(review, 'department');
+  return sent + (await escalateSharedNumbers(admin, organizationId, send));
+}
+
+/**
+ * A customer can only answer a reply by editing their review. When an edited low-star review now
+ * carries a mobile number, the team gets one more alert, even if the review was already answered.
+ */
+async function escalateSharedNumbers(
+  admin: SupabaseClient,
+  organizationId: string,
+  send: (review: ReviewRow, kind: EscalationKind) => Promise<number>
+): Promise<number> {
+  const { data: edited } = await admin
+    .from('google_reviews')
+    .select('id, location_id, reviewer_name, star_rating, comment, review_create_time, review_update_time, reply_comment')
+    .eq('organization_id', organizationId)
+    .in('star_rating', ['ONE', 'TWO', 'THREE'])
+    .gte('review_update_time', new Date(Date.now() - AUTO_WINDOW_MS).toISOString())
+    .order('review_update_time', { ascending: false })
+    .limit(100);
+
+  let sent = 0;
+  for (const review of ((edited || []) as ReviewRow[]).filter((r) => findMobile(r.comment))) {
+    if (sent >= AUTO_BATCH) break;
+    const { data: earlier } = await admin
+      .from('gmb_sync_jobs')
+      .select('completed_at')
+      .in('idempotency_key', [`escalation:department:${review.id}`, `escalation:director:${review.id}`])
+      .eq('status', 'completed');
+    // An alert sent after this version of the review already showed the number.
+    const updated = Date.parse(review.review_update_time || '');
+    if ((earlier || []).some((job) => Date.parse(job.completed_at) >= updated)) continue;
+    sent += await send(review, 'phone');
   }
   return sent;
 }

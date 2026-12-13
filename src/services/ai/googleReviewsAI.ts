@@ -18,10 +18,35 @@ export interface AIReviewAnalysis {
   urgencyLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 }
 
+/** Details the business entered in its profile settings; only these may be named in a reply. */
+export interface ReplyFacts {
+  services?: string[];
+  keywords?: string[];
+  serviceAreas?: string[];
+  phone?: string;
+}
+
+const TITLES = /^(dr|mr|mrs|ms|miss|prof|shri|smt)\.?$/i;
+
+/** "dr mridula" stays "Dr Mridula" instead of just "Dr". */
+function greetingName(reviewerName: string): string {
+  const words = (reviewerName || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'there';
+  return words
+    .slice(0, TITLES.test(words[0]) ? 2 : 1)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+/** Placeholders older settings were saved with; they are not real services or places. */
+const FILLERS = new Set(['local city', 'primary service', 'customer care', 'quality service']);
+
+const joinList = (items: string[]) =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
 /**
- * Universal, context-aware, human-like Google Review reply generator.
- * Reads the reviewer's first name, star rating, location name, and actual comment topics
- * so no two reviews receive identical robotic templates.
+ * Builds a full public reply. It never states the star rating, never confirms anyone was a patient
+ * and names only the services, keywords and areas the business entered itself.
  */
 export function generateHumanLikeReviewReply(params: {
   reviewId: string;
@@ -29,169 +54,89 @@ export function generateHumanLikeReviewReply(params: {
   rating: number;
   comment: string;
   locationName: string;
-  tone?: 'Professional' | 'Friendly' | 'Empathetic' | string;
+  facts?: ReplyFacts;
   length?: 'Short' | 'Medium' | 'Long' | string;
   variationSeed?: number;
 }): string {
-  const {
-    reviewId,
-    reviewerName,
-    rating,
-    comment,
-    locationName,
-    tone = 'Friendly',
-    length = 'Medium',
-    variationSeed = 0,
-  } = params;
+  const { reviewId, reviewerName, rating, comment, locationName, facts = {}, length = 'Medium', variationSeed = 0 } = params;
 
-  const firstName = (reviewerName || 'there').trim().split(/\s+/)[0];
-  const shortLoc = (locationName || 'our team').split('|')[0].trim();
-  const cleanComment = (comment || '').trim();
-  const isNoComment = !cleanComment || cleanComment === '(No written comment)';
-  const lower = cleanComment.toLowerCase();
+  const name = greetingName(reviewerName);
+  const business = (locationName || 'our team').split('|')[0].trim();
+  const text = (comment || '').trim() === '(No written comment)' ? '' : (comment || '').trim();
 
-  // Stable hash from reviewId + reviewerName + variationSeed so consecutive reviews pick different phrasing
   let hash = variationSeed * 31;
-  const seedStr = `${reviewId}-${reviewerName}`;
-  for (let i = 0; i < seedStr.length; i++) {
-    hash = (hash * 33 + seedStr.charCodeAt(i)) >>> 0;
-  }
-  const pick = <T,>(arr: T[], offset = 0): T => arr[(hash + offset) % arr.length];
+  for (const ch of `${reviewId}-${reviewerName}`) hash = (hash * 33 + ch.charCodeAt(0)) >>> 0;
+  const pick = (options: string[], offset = 0) => options[(hash + offset) % options.length];
 
-  const hasHindiScript = /[\u0900-\u097F]/.test(cleanComment);
-  const hasHinglish = /\b(accha|achha|badhiya|mast|bura|kharab|bahut|dhanyawad|shukriya|bhi|tha|thi|hai|kare|gaya)\b/i.test(cleanComment);
+  // The business name is already in the reply, so it is not repeated as a "service".
+  const real = (list: string[] = []) =>
+    list.map((v) => v.trim()).filter((v) => v && !FILLERS.has(v.toLowerCase()) && !locationName.toLowerCase().includes(v.toLowerCase()));
+  const offers = [...new Set(real([...(facts.services ?? []), ...(facts.keywords ?? [])]))].slice(0, 3);
+  const area = real(facts.serviceAreas)[0];
+  const phone = facts.phone?.trim();
 
-  // 1. Hindi / Hinglish replies
-  if (hasHindiScript) {
-    if (rating >= 4) {
-      return pick([
-        `नमस्ते ${firstName} जी, आपके प्यार और ${rating}-स्टार रेटिंग के लिए दिल से धन्यवाद! ${shortLoc} में आपका अनुभव अच्छा रहा, यह जानकर बहुत खुशी हुई।`,
-        `धन्यवाद ${firstName} जी! ${shortLoc} पर भरोसा जताने के लिए आभार। हमारी पूरी टीम हमेशा आपकी सेवा में तत्पर है।`,
-      ]);
-    }
-    return `नमस्ते ${firstName} जी, ${shortLoc} में आपको हुई समस्या से हम बेहद निराश और क्षमाप्रार्थी हैं। आपकी समस्या का समाधान करने और आपको और बेहतर सेवा देने के लिए कृपया अपना संपर्क नंबर साझा करें, ताकि हमारी टीम आपसे तुरंत बात कर सके। धन्यवाद!`;
-  }
-
-  if (hasHinglish) {
-    if (rating >= 4) {
-      return pick([
-        `Shukriya ${firstName} ji! Aapko ${shortLoc} ki service pasand aayi, ye sun kar bahut accha laga. Phir zaroor aaiye!`,
-        `Thank you so much ${firstName} ji! Aapke ${rating}-star feedback se hamari poori team ko bahut motivation milta hai.`,
-      ]);
-    }
-    return `Namaste ${firstName} ji, ${shortLoc} me aapko hui samasya se hum behad nirash hain. Aapki problem ko turant solve karne aur aapko behtar seva dene ke liye kripya apna contact number share karein taaki humari team aapse sampark kar sake. Thank you!`;
-  }
-
-  // 2. Negative / Low Rating (1-3 stars) — check for Star-Text Mismatch (e.g. 1★ + "Good") first
-  const positiveShortWords = /\b(good|nice|great|best|ok|okay|fine|super|awesome|excellent|happy|satisfied)\b/i;
-  const negativeWords = /\b(bad|worst|poor|pathetic|rude|fraud|loot|delay|wait|dirty|problem|issue|not good|unhappy|slow|horrible|terrible|waste)\b/i;
-  const isStarTextMismatch =
-    rating <= 2 &&
-    !isNoComment &&
-    positiveShortWords.test(lower) &&
-    !negativeWords.test(lower);
-
-  if (isStarTextMismatch) {
-    return pick([
-      `Hi ${firstName}, thank you for your kind feedback ("${cleanComment}")! We noticed a ${rating}-star rating was selected for ${shortLoc} — if anything didn't go as expected or if the rating was tapped by mistake, please share your contact number so our team can connect and help right away.`,
-      `Dear ${firstName}, we appreciate you writing "${cleanComment}" for ${shortLoc}, though we noticed the ${rating}-star rating. If there was any inconvenience during your visit, please share your phone number so our management team can reach out and make it right.`,
-    ]);
-  }
+  const hindi = /[\u0900-\u097F]/.test(text);
+  const hinglish = !hindi && /\b(accha|achha|badhiya|mast|bura|kharab|bahut|dhanyawad|shukriya|bhi|tha|thi|hai|kare|gaya)\b/i.test(text);
 
   if (rating <= 3) {
-    let specificConcern = 'your recent visit';
-    if (/(wait|delay|late|time|slow|queue)/i.test(lower)) specificConcern = 'the wait time during your visit';
-    else if (/(staff|rude|behavior|behaviour|attitude|reception)/i.test(lower)) specificConcern = 'your interaction with our team';
-    else if (/(bill|price|cost|money|charge|expensive|tpa)/i.test(lower)) specificConcern = 'the billing and pricing concerns you raised';
-    else if (/(clean|hygiene|dirty|washroom)/i.test(lower)) specificConcern = 'the cleanliness standards you experienced';
-
-    return pick([
-      `Hi ${firstName}, we are truly sorry to hear about ${specificConcern} at ${shortLoc}. Please share your contact number so our management team can reach out right away, resolve your concern, and serve you much better. Thank you!`,
-      `Dear ${firstName}, we sincerely regret the inconvenience regarding ${specificConcern} at ${shortLoc}. Resolving this for you is our priority — kindly share your phone number so our team can connect with you directly and make things right. Thank you!`,
-      `Hi ${firstName}, thank you for bringing ${specificConcern} to our attention. We apologize for falling short at ${shortLoc}. Please share your contact details so we can assist you immediately and improve your experience. Thank you!`,
-    ]);
+    // No services or keywords here: a complaint is not a place for promotion.
+    if (hindi) {
+      return `नमस्ते ${name}, आपको हुई असुविधा के लिए हमें बहुत खेद है। ${business} में हम हर व्यक्ति को अच्छा और सम्मानजनक अनुभव देना चाहते हैं और आपकी बात को गंभीरता से ले रहे हैं। कृपया ${phone ? `हमें ${phone} पर कॉल करें` : 'हमसे सीधे संपर्क करें'}, ताकि हमारी टीम पूरी बात समझकर समाधान कर सके। आपके सुझाव से हमें बेहतर बनने में मदद मिलती है। धन्यवाद, टीम ${business}`;
+    }
+    if (hinglish) {
+      return `Namaste ${name}, aapko jo pareshani hui uske liye hum dil se maafi chahte hain. ${business} me hum har kisi ko accha aur samman wala anubhav dena chahte hain, aur aapki baat ko gambhirta se le rahe hain. Kripya ${phone ? `humein ${phone} par call karein` : 'humse seedha sampark karein'}, taaki hamari team poori baat samajh kar samadhan kar sake. Aapke feedback se humein behtar banne me madad milti hai. Dhanyawad, Team ${business}`;
+    }
+    const concern = /(wait|delay|late|slow|queue)/i.test(text)
+      ? 'the waiting time you described'
+      : /(staff|rude|behaviou?r|attitude|reception)/i.test(text)
+        ? 'the way you felt treated by our team'
+        : /(bill|price|cost|money|charge|expensive|tpa)/i.test(text)
+          ? 'the billing concern you raised'
+          : /(clean|hygiene|dirty|washroom)/i.test(text)
+            ? 'the cleanliness concern you raised'
+            : 'your experience not being what you expected';
+    return `Dear ${name}, we are truly sorry to hear about ${concern}. This is not the experience we want anyone to have at ${business}, and we are taking your feedback seriously. Please ${phone ? `call us on ${phone}` : 'contact us directly'} so that our team can understand exactly what happened and work to set it right. Your feedback helps us improve our service for everyone. Thank you, Team ${business}`;
   }
 
-  // 3. Rating-only reviews (No written comment)
-  if (isNoComment) {
-    const ratingOnlyReplies = [
-      `Thanks a ton for the ${rating}-star rating, ${firstName}! Really appreciate your support — hope to see you again soon at ${shortLoc}.`,
-      `Hi ${firstName}, thank you so much for rating ${shortLoc} ${rating} stars! It truly means a lot to our entire team.`,
-      `So glad you had a ${rating}-star experience with us, ${firstName}! Thank you for taking a moment to support ${shortLoc}.`,
-      `Much appreciated, ${firstName}! Thanks for the ${rating} stars — we look forward to welcoming you back anytime.`,
-      `Hey ${firstName}, thanks for the awesome ${rating}-star review! Your support keeps everyone at ${shortLoc} smiling.`,
-    ];
-    return pick(ratingOnlyReplies);
+  const service = offers.length ? joinList(offers) : '';
+  if (hindi) {
+    return `नमस्ते ${name}, आपके अच्छे शब्दों और भरोसे के लिए दिल से धन्यवाद! यह जानकर बहुत खुशी हुई कि ${business} में आपका अनुभव अच्छा रहा। हमारी पूरी टीम ${service ? `${service} में ` : ''}${area ? `${area} के लोगों को ` : ''}साफ़-सुथरा माहौल, विनम्र व्यवहार और भरोसेमंद सेवा देने के लिए हमेशा प्रयास करती है। आपकी प्रतिक्रिया हमारा उत्साह बढ़ाती है। हम आपका फिर से स्वागत करने के लिए उत्सुक हैं। शुभकामनाओं सहित, टीम ${business}`;
+  }
+  if (hinglish) {
+    return `Namaste ${name}, aapke pyaare shabdon aur bharose ke liye dil se shukriya! Ye jaan kar bahut khushi hui ki ${business} me aapka anubhav accha raha. Hamari poori team ${service ? `${service} me ` : ''}${area ? `${area} ke logon ko ` : ''}saaf mahaul, vinamra vyavhaar aur bharosemand seva dene ki koshish karti hai. Aapka feedback humara utsaah badhata hai. Aapka phir se swagat karne ka intezaar rahega. Warm regards, Team ${business}`;
   }
 
-  // 4. Topic-aware positive replies (4-5 stars with comment)
-  const openings =
-    tone === 'Professional'
-      ? [
-          `Thank you, ${firstName}, for sharing your kind review of ${shortLoc}.`,
-          `We truly appreciate your ${rating}-star feedback, ${firstName}.`,
-          `Thank you for taking the time to write about your visit, ${firstName}.`,
-        ]
-      : [
-          `Thanks so much, ${firstName}!`,
-          `Hi ${firstName}, really appreciate your kind words!`,
-          `So glad to read this, ${firstName}!`,
-          `Thank you from all of us at ${shortLoc}, ${firstName}!`,
-          `You just made our day, ${firstName}!`,
-        ];
+  const opening = pick([
+    `Dear ${name}, thank you so much for your kind words and for taking the time to share your experience with ${business}.`,
+    `Hello ${name}, thank you for your wonderful feedback about ${business}. It truly means a lot to all of us.`,
+    `Dear ${name}, we are grateful for your appreciation and for the trust you have placed in ${business}.`,
+  ]);
+  const middle = /(staff|team|doctor|nurse|reception|helpful|polite|friendly|kind)/i.test(text)
+    ? 'We will happily pass your appreciation on to our team, who work hard to make every visitor feel welcome, heard and well guided.'
+    : /(clean|hygiene|ambience|atmosphere|environment|neat)/i.test(text)
+      ? 'We take real care to keep our premises clean, calm and comfortable, so it is lovely to know that it shows.'
+      : pick([
+          'It is wonderful to know that you were happy with your visit, and messages like yours encourage our whole team.',
+          'We are delighted that your experience was a pleasant one, and your encouragement motivates everyone here.',
+        ], 3);
+  const about = service
+    ? `At ${business}, we are committed to offering dependable ${service}${area ? ` to people in ${area}` : ''}, with personal attention, clear guidance and a comfortable environment.`
+    : `At ${business}, we are committed to giving every visitor${area ? ` in ${area}` : ''} personal attention, clear guidance and dependable service in a comfortable environment.`;
+  const closing = pick([
+    'We look forward to welcoming you again. Warm regards,',
+    'Please visit us again whenever you need us. Best wishes,',
+  ], 7);
 
-  let topicMiddle = '';
-  if (/(salon|hair|skin|beauty|facial|spa|makeup|grooming|stylist)/i.test(lower)) {
-    topicMiddle = pick([
-      `We're thrilled you loved your salon experience with us — our stylists and wellness team pour their heart into every session.`,
-      `Hearing that you enjoy coming to ${shortLoc} for your care and styling means the world to our crew.`,
-      `Nothing beats knowing our guests leave feeling refreshed and confident!`,
-    ], 1);
-  } else if (/(staff|team|doctor|dr\.|nurse|reception|helpful|polite|friendly|kind)/i.test(lower)) {
-    topicMiddle = pick([
-      `I'll be sure to pass your kind words along to our staff — they work hard to make every person feel comfortable and heard.`,
-      `It's wonderful to know our team's warmth and care stood out during your visit to ${shortLoc}.`,
-      `Hearing that our staff took great care of you really motivates everyone here.`,
-    ], 2);
-  } else if (/(treatment|surgery|lasik|cataract|eye|delivery|care|checkup|clinic|hospital|service)/i.test(lower)) {
-    topicMiddle = pick([
-      `Knowing your treatment and care went smoothly is the best feedback we could ask for.`,
-      `We're so glad you felt well looked after throughout your treatment at ${shortLoc}.`,
-      `Your trust in our care team means everything to us.`,
-    ], 3);
-  } else if (/(clean|hygiene|ambience|atmosphere|environment|neat)/i.test(lower)) {
-    topicMiddle = pick([
-      `We put a lot of effort into keeping ${shortLoc} clean, calm, and welcoming, so we're happy you noticed!`,
-      `Glad you liked the ambience and hygiene standards — we never compromise on comfort.`,
-    ], 4);
-  } else {
-    topicMiddle = pick([
-      `We're really happy your visit to ${shortLoc} lived up to expectations.`,
-      `Feedback like yours keeps our whole team energized to deliver our best every single day.`,
-      `It was a pleasure serving you at ${shortLoc}!`,
-    ], 5);
-  }
-
-  const closings = [
-    `Hope to see you again soon!`,
-    `Wishing you all the very best!`,
-    `Thanks again for choosing ${shortLoc}.`,
-    `Always here whenever you need us!`,
-  ];
-
-  if (length === 'Short') {
-    return `${pick(openings)} ${topicMiddle}`;
-  }
-
-  return `${pick(openings)} ${topicMiddle} ${pick(closings, 7)}`;
+  return length === 'Short' ? `${opening} ${middle}` : `${opening} ${middle} ${about} ${closing} Team ${business}`;
 }
 export function analyzeReviewAndGenerateReply(params: {
   reviewerName: string;
   rating: number;
   text: string;
   businessName: string;
+  facts?: ReplyFacts;
 }): AIReviewAnalysis {
-  const { reviewerName, rating, text, businessName } = params;
+  const { reviewerName, rating, text, businessName, facts } = params;
   const lowerText = text.toLowerCase();
 
   // Language detection (check for Devanagari script or typical Hinglish words)
@@ -237,7 +182,7 @@ export function analyzeReviewAndGenerateReply(params: {
     rating,
     comment: text,
     locationName: businessName,
-    tone: isNegative ? 'Empathetic' : 'Friendly',
+    facts,
     length: 'Medium',
   });
 

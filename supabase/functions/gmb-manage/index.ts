@@ -105,11 +105,16 @@ Deno.serve(async (req: Request) => {
 
     switch (action) {
       case 'state': {
-        const [locations, reviews, settings, connections] = await Promise.all([
+        const [locations, reviews, settings, connections, refused] = await Promise.all([
           own('gmb_locations').select(LOCATION_COLUMNS).eq('organization_id', organizationId).order('location_name'),
           allReviews(admin, organizationId),
           readOrgSettings(admin, organizationId),
           own('google_oauth_connections').select('id, connection_status').eq('organization_id', organizationId),
+          own('gmb_sync_jobs')
+            .select('idempotency_key')
+            .eq('organization_id', organizationId)
+            .eq('job_type', 'reply_refused')
+            .gt('created_at', new Date(Date.now() - 24 * 3600_000).toISOString()),
         ]);
         if (locations.error) throw new Error('Could not load profiles');
         return json(req, {
@@ -119,6 +124,7 @@ Deno.serve(async (req: Request) => {
           escalatedIds: settings.gmbEscalatedIds || {},
           deptEscalations: settings.gmbDeptEscalations || {},
           connections: connections.data || [],
+          replyRefusedIds: (refused.data || []).map((job) => String(job.idempotency_key).replace('noreply:', '')),
         });
       }
 
