@@ -376,7 +376,7 @@ export const GoogleReviews: React.FC = () => {
       return true;
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to publish the reply', 'error');
-      // Picks up the server's note when Google refused this review.
+      // A review Google no longer has drops off the list.
       void refresh();
       return false;
     } finally {
@@ -950,16 +950,7 @@ export const GoogleReviews: React.FC = () => {
                 )}
 
                 {/* Unanswered Controls */}
-                {rev.status === 'unanswered' && gmb?.replyRefusedIds.includes(rev.id) && (
-                  <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>
-                      <strong>Google is not accepting a reply to this review.</strong> Google answers that it cannot find it, usually because it was removed or hidden there. The reply button returns after a day.
-                    </span>
-                  </div>
-                )}
-
-                {rev.status === 'unanswered' && !gmb?.replyRefusedIds.includes(rev.id) && (
+                {rev.status === 'unanswered' && (
                   <div className="pt-2 border-t border-[#EFF1F7] space-y-3">
                     {aiDrafts[rev.id] !== undefined && activeReplyId !== rev.id && (
                       <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">

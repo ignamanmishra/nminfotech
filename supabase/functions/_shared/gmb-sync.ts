@@ -2,6 +2,7 @@ import { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getValidGoogleAccessToken } from './google-token.ts';
 import { escalateNewLowStarReviews } from './gmb-escalation.ts';
 import { publishAutoReplies } from './gmb-autoreply.ts';
+import { markReviewGone } from './gmb-gone.ts';
 
 /** Pulls a company's reviews from Google, then runs its alerts and any auto-publish it switched on. */
 export async function syncOrganizationReviews(
@@ -45,6 +46,8 @@ export async function syncOrganizationReviews(
       let pages = 0;
       let syncError: string | null = null;
       const liveIds: string[] = [];
+      const unanswered: Array<{ id: string; name: string }> = [];
+      let googleTotal: number | null = null;
       do {
         const url = new URL(`https://mybusiness.googleapis.com/v4/${resourceName}/reviews`);
         url.searchParams.set('pageSize', '50');
@@ -60,6 +63,7 @@ export async function syncOrganizationReviews(
         const gJson = await gRes.json();
         const reviews = Array.isArray(gJson.reviews) ? gJson.reviews : [];
         if (pages === 0) {
+          googleTotal = typeof gJson.totalReviewCount === 'number' ? gJson.totalReviewCount : null;
           seen.push(`google_total=${gJson.totalReviewCount ?? reviews.length}; newest=${reviews[0]?.updateTime || 'none'}`);
         }
 
@@ -91,6 +95,11 @@ export async function syncOrganizationReviews(
             break;
           }
           totalUpserted += rows.length;
+          unanswered.push(
+            ...rows
+              .filter((r: any) => !r.reply_comment && r.google_review_name)
+              .map((r: any) => ({ id: r.external_review_id, name: r.google_review_name }))
+          );
           liveIds.push(...rows.map((r: { external_review_id: string }) => r.external_review_id));
         }
 
@@ -109,6 +118,25 @@ export async function syncOrganizationReviews(
         const live = new Set(liveIds);
         const gone = (stored || []).filter((r) => !live.has(r.external_review_id)).map((r) => r.id);
         if (gone.length > 0) await supabaseAdmin.from('google_reviews').delete().in('id', gone);
+      }
+
+      // Google sometimes keeps listing a deleted review: the list is then longer than its own total.
+      // Asking for each unanswered one by name finds it.
+      if (!syncError && !pageToken && googleTotal !== null && liveIds.length > googleTotal) {
+        for (const ghost of unanswered.slice(0, 20)) {
+          const res = await fetch(`https://mybusiness.googleapis.com/v4/${ghost.name}`, {
+            headers: { Authorization: `Bearer ${tokenRes.accessToken}` },
+          });
+          if (res.status !== 404) continue;
+          const { data: row } = await supabaseAdmin
+            .from('google_reviews')
+            .select('id')
+            .eq('organization_id', organizationId)
+            .eq('location_id', loc.id)
+            .eq('external_review_id', ghost.id)
+            .maybeSingle();
+          if (row) await markReviewGone(supabaseAdmin, organizationId, loc.id, row.id);
+        }
       }
 
       await supabaseAdmin

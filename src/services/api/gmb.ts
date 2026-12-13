@@ -84,7 +84,6 @@ const stateSchema = z.object({
   escalatedIds: z.record(z.boolean()),
   deptEscalations: z.record(z.object({ sentAt: z.string(), email: z.string() })),
   connections: z.array(z.object({ id: z.string(), connection_status: z.string() })),
-  replyRefusedIds: z.array(z.string()).default([]),
 });
 
 export interface GmbState {
@@ -95,8 +94,6 @@ export interface GmbState {
   deptEscalations: Record<string, { sentAt: string; email: string }>;
   isConnected: boolean;
   needsReconnect: boolean;
-  /** Reviews Google has refused a reply for in the last day. */
-  replyRefusedIds: string[];
 }
 
 async function invoke<T>(fn: string, body: Record<string, unknown>): Promise<T> {
@@ -150,7 +147,6 @@ export function parseGmbState(raw: unknown): GmbState {
     deptEscalations: data.deptEscalations,
     isConnected,
     needsReconnect: !isConnected && locations.length > 0,
-    replyRefusedIds: data.replyRefusedIds,
   };
 }
 

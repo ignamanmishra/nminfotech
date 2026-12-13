@@ -117,14 +117,15 @@ Deno.serve(async (req: Request) => {
             .gt('created_at', new Date(Date.now() - 24 * 3600_000).toISOString()),
         ]);
         if (locations.error) throw new Error('Could not load profiles');
+        // Reviews Google answers "not found" for are no longer live, so they are not shown.
+        const gone = new Set((refused.data || []).map((job) => String(job.idempotency_key).replace('noreply:', '')));
         return json(req, {
           locations: locations.data || [],
-          reviews,
+          reviews: reviews.filter((r: { id: string }) => !gone.has(r.id)),
           autoPilot: settings.gmbAutoPilot !== false,
           escalatedIds: settings.gmbEscalatedIds || {},
           deptEscalations: settings.gmbDeptEscalations || {},
           connections: connections.data || [],
-          replyRefusedIds: (refused.data || []).map((job) => String(job.idempotency_key).replace('noreply:', '')),
         });
       }
 
