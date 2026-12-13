@@ -23,6 +23,9 @@ interface CompanyEscalationModalProps {
   organizationId: string;
   children?: React.ReactNode;
   title?: string;
+  subtitle?: string;
+  /** Extra sections shown before the email alerts. */
+  tabs?: Array<{ id: string; label: string; content: React.ReactNode }>;
 }
 
 export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
@@ -31,7 +34,10 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
   organizationId,
   children,
   title = 'Settings, Auto-Reply & Escalation Engine',
+  subtitle = 'Sender email, who receives alerts, and when.',
+  tabs = [],
 }) => {
+  const [tab, setTab] = useState('');
   const [config, setConfig] = useState<CompanyEscalationConfig>(DEFAULT_ESCALATION_CONFIG);
   const [newEmail, setNewEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -61,6 +67,8 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
   }, [isOpen, organizationId]);
 
   if (!isOpen) return null;
+
+  const activeTab = tab || tabs[0]?.id || 'alerts';
 
   const handleAddEmail = () => {
     const clean = newEmail.trim().toLowerCase();
@@ -104,8 +112,8 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
       const ok = await saveCompanyEscalationConfig(organizationId, config);
       setStatusMsg(
         ok
-          ? 'Escalation & Notification settings saved to Supabase!'
-          : 'Saved locally (Supabase sync unavailable for current org).'
+          ? 'Alert settings saved.'
+          : 'Could not save. Check your internet connection and try again.'
       );
     } finally {
       setIsSaving(false);
@@ -113,35 +121,47 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="relative shrink-0 overflow-hidden bg-[#0B1026] text-white px-5 sm:px-7 pt-5 pb-4">
+          <div className="absolute -top-20 -right-10 w-64 h-64 rounded-full bg-[#8B5CF6]/60 blur-[70px] pointer-events-none" />
+          <div className="absolute -bottom-24 left-10 w-56 h-56 rounded-full bg-[#EC4899]/35 blur-[70px] pointer-events-none" />
+          <div className="relative flex items-start gap-3">
+            <span className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
               <BellRing className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-lg font-bold leading-tight">{title}</h3>
+              <p className="text-sm text-white/75 mt-0.5 break-words">{subtitle}</p>
             </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900">{title}</h3>
-              <p className="text-xs text-slate-500">
-                Sender email, who receives alerts, and when.
-              </p>
-            </div>
+            <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {tabs.length > 0 && (
+            <div role="tablist" className="relative mt-4 flex gap-2 overflow-x-auto">
+              {[...tabs, { id: 'alerts', label: 'Email alerts' }].map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`shrink-0 min-h-[38px] px-4 rounded-full text-sm font-bold cursor-pointer ${activeTab === item.id ? 'bg-white text-[#0B1026]' : 'bg-white/10 text-white hover:bg-white/20'}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="p-6 overflow-y-auto space-y-6">
-          {/* Optional GMB QR / Auto-Reply Settings passed as children */}
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-6">
           {children}
+          {tabs.find((item) => item.id === activeTab)?.content}
 
           {/* Company Escalation & Email Engine */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 space-y-5">
+          <div hidden={activeTab !== 'alerts'} className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 space-y-5">
             <div
               className={`rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 text-white bg-gradient-to-r ${
                 senderEmail ? 'from-emerald-600 to-teal-500' : 'from-[#3730a3] to-[#8b5cf6]'

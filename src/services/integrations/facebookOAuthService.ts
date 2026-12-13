@@ -51,6 +51,8 @@ export const META_PERMISSIONS = [
   'pages_show_list',
   'pages_read_engagement',
   'instagram_basic',
+  // Pages owned by a Business portfolio are only listed with this.
+  'business_management',
   'ads_read',
 ].join(',');
 
@@ -69,7 +71,7 @@ export function startFacebookOAuthPopup(): Promise<{ success: boolean; accessTok
 
     const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(
       META_PERMISSIONS
-    )}&response_type=token&state=${state}`;
+    )}&response_type=token&auth_type=rerequest&state=${state}`;
 
     const width = 640;
     const height = 720;
@@ -141,7 +143,7 @@ export async function fetchFacebookUserAndPages(
 
     // 2. Fetch all Pages user has permissions on
     const accountsRes = await fetch(
-      `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,access_token,tasks,fan_count,instagram_business_account{id,username,profile_picture_url}&access_token=${accessToken}`
+      `https://graph.facebook.com/v21.0/me/accounts?limit=100&fields=id,name,category,access_token,tasks,fan_count,instagram_business_account{id,username,profile_picture_url}&access_token=${accessToken}`
     );
     const accountsJson = await accountsRes.json();
 
@@ -149,7 +151,20 @@ export async function fetchFacebookUserAndPages(
       throw new Error(accountsJson.error.message || 'Failed to fetch authorized Pages');
     }
 
-    const pages: DiscoveredFacebookPage[] = (accountsJson.data || []).map((p: any) => ({
+    const raw: any[] = [...(accountsJson.data || [])];
+    if (raw.length === 0) {
+      // Pages that belong to a Business portfolio can be missing from /me/accounts.
+      const fields = 'id,name,category,access_token,fan_count,instagram_business_account{id,username,profile_picture_url}';
+      const bizRes = await fetch(
+        `https://graph.facebook.com/v21.0/me/businesses?fields=owned_pages{${fields}},client_pages{${fields}}&access_token=${accessToken}`
+      );
+      const bizJson = await bizRes.json();
+      for (const business of bizJson?.data || []) {
+        raw.push(...(business.owned_pages?.data || []), ...(business.client_pages?.data || []));
+      }
+    }
+
+    const pages: DiscoveredFacebookPage[] = raw.map((p: any) => ({
       id: p.id,
       name: p.name,
       category: p.category || 'Hospital Page',

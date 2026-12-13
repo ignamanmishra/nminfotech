@@ -56,7 +56,7 @@ export const SocialStatusCenter: React.FC<{ platform: SocialPlatform }> = ({ pla
       }
       const { data, error: dbErr } = await supabase
         .from('connected_accounts')
-        .select('id, platform, account_name, external_account_id, status, last_synced_at, token_expires_at, last_error')
+        .select('id, platform, account_name, external_id, status, last_sync_at')
         .eq('organization_id', effectiveOrgId)
         .ilike('platform', `%${platform}%`);
 
@@ -69,12 +69,12 @@ export const SocialStatusCenter: React.FC<{ platform: SocialPlatform }> = ({ pla
         (data || []).map((r) => ({
           id: r.id,
           platform: r.platform,
-          accountName: r.account_name || r.external_account_id || 'Account',
-          externalAccountId: r.external_account_id || '',
+          accountName: r.account_name || r.external_id || 'Account',
+          externalAccountId: r.external_id || '',
           status: r.status || 'PENDING_CONFIGURATION',
-          lastSyncedAt: r.last_synced_at || null,
-          tokenExpiresAt: r.token_expires_at || null,
-          lastError: r.last_error || null,
+          lastSyncedAt: r.last_sync_at || null,
+          tokenExpiresAt: null,
+          lastError: null,
         }))
       );
     } finally {

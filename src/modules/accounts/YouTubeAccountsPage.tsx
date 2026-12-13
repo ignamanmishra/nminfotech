@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { removeSocialAccount, saveSocialAccounts, useSocialAccounts } from '@/services/api/connectedSocial';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -59,33 +61,49 @@ export const YouTubeAccountsPage: React.FC = () => {
     user?.organizationId ||
     'default';
 
-  const storageKey = `nm_youtube_channels_${effectiveOrgId}`;
-  const [channels, setChannels] = useState<YouTubeChannelItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) return JSON.parse(saved);
-    } catch {
-      // fallback
-    }
-    return [];
-  });
+  // The channel list comes from the database; the numbers come live from YouTube.
+  const queryClient = useQueryClient();
+  const saved = useSocialAccounts(effectiveOrgId, 'youtube');
+  const [liveStats, setLiveStats] = useState<Record<string, Partial<YouTubeChannelItem>>>({});
+  const channels = useMemo<YouTubeChannelItem[]>(
+    () =>
+      (saved.data ?? []).map((account) => ({
+        id: account.externalId,
+        channelTitle: account.name,
+        subscriberCount: 0,
+        videoCount: 0,
+        viewCount: 0,
+        assignedBusinessId: account.businessId,
+        assignedBusinessName: businesses.find((b) => b.id === account.businessId)?.name || 'No unit',
+        status: 'CONNECTED' as const,
+        lastSyncedAt: new Date().toISOString(),
+        ...liveStats[account.externalId],
+      })),
+    [saved.data, liveStats, businesses]
+  );
+  const reload = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ['social-accounts', effectiveOrgId, 'youtube'] }),
+    [queryClient, effectiveOrgId]
+  );
 
+  // Channels that were only in this browser are moved to the database once.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      setChannels(saved ? JSON.parse(saved) : []);
-    } catch {
-      setChannels([]);
-    }
-  }, [storageKey]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(channels));
-    } catch {
-      // ignore
-    }
-  }, [channels, storageKey]);
+    const key = `nm_youtube_channels_${effectiveOrgId}`;
+    if (!saved.isSuccess) return;
+    const old = localStorage.getItem(key);
+    if (!old) return;
+    const list = saved.data.length === 0 ? (JSON.parse(old) as YouTubeChannelItem[]) : [];
+    saveSocialAccounts(
+      effectiveOrgId,
+      'youtube',
+      list.map((c) => ({ externalId: c.id, name: c.channelTitle, businessId: c.assignedBusinessId }))
+    )
+      .then(() => {
+        localStorage.removeItem(key);
+        return reload();
+      })
+      .catch((err: Error) => console.warn('Could not move channels to the database:', err.message));
+  }, [saved.isSuccess, saved.data, effectiveOrgId, reload]);
 
   const filteredChannels = channels.filter((c) => {
     if (unitFilter === 'all') return true;
@@ -233,11 +251,14 @@ export const YouTubeAccountsPage: React.FC = () => {
       };
     });
 
-    setChannels((prev) => {
-      const map = new Map(prev.map((c) => [c.id, c]));
-      newItems.forEach((item) => map.set(item.id, item));
-      return Array.from(map.values());
-    });
+    setLiveStats((prev) => ({ ...prev, ...Object.fromEntries(newItems.map((item) => [item.id, item])) }));
+    saveSocialAccounts(
+      effectiveOrgId,
+      'youtube',
+      newItems.map((c) => ({ externalId: c.id, name: c.channelTitle, businessId: c.assignedBusinessId }))
+    )
+      .then(reload)
+      .catch((err: Error) => setYoutubeApiError(`Could not save the channel: ${err.message}`));
 
     setIsSelectorModalOpen(false);
     setConnected({
@@ -266,20 +287,18 @@ export const YouTubeAccountsPage: React.FC = () => {
         return;
       }
       const liveMap = new Map<string, any>((data.items || []).map((it: any) => [it.id, it]));
-      setChannels((prev) =>
-        prev.map((ch) => {
-          const live = liveMap.get(ch.id);
-          if (!live) return ch;
-          return {
-            ...ch,
-            channelTitle: live.snippet?.title || ch.channelTitle,
-            subscriberCount: Number(live.statistics?.subscriberCount || ch.subscriberCount),
-            videoCount: Number(live.statistics?.videoCount || ch.videoCount),
-            viewCount: Number(live.statistics?.viewCount || ch.viewCount),
-            lastSyncedAt: new Date().toISOString(),
+      setLiveStats((prev) => {
+        const next = { ...prev };
+        for (const [id, live] of liveMap) {
+          next[id] = {
+            ...next[id],
+            subscriberCount: Number(live.statistics?.subscriberCount || 0),
+            videoCount: Number(live.statistics?.videoCount || 0),
+            viewCount: Number(live.statistics?.viewCount || 0),
           };
-        })
-      );
+        }
+        return next;
+      });
       setSuccessToast('YouTube channel stats synced live!');
       setTimeout(() => setSuccessToast(null), 3000);
     } finally {
@@ -289,9 +308,13 @@ export const YouTubeAccountsPage: React.FC = () => {
 
   const handleDisconnect = (id: string) => {
     if (!confirm('Disconnect this YouTube Channel from your workspace?')) return;
-    setChannels((prev) => prev.filter((c) => c.id !== id));
-    setSuccessToast('YouTube Channel disconnected.');
-    setTimeout(() => setSuccessToast(null), 3000);
+    removeSocialAccount(effectiveOrgId, 'youtube', id)
+      .then(() => {
+        void reload();
+        setSuccessToast('YouTube Channel disconnected.');
+        setTimeout(() => setSuccessToast(null), 3000);
+      })
+      .catch((err: Error) => setYoutubeApiError(`Could not remove the channel: ${err.message}`));
   };
 
   return (

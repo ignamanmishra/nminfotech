@@ -161,22 +161,22 @@ export const ForgotPasswordPage: React.FC = () => {
           <form onSubmit={onCode} className="space-y-4">
             <div>
               <label htmlFor="otp" className="block text-[13px] font-bold text-slate-700 mb-1.5">
-                Code from the email
+                6-digit code from the email
               </label>
               <input
                 id="otp"
                 autoFocus
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={10}
+                maxLength={6}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="••••••"
                 className="auth-input text-center font-mono font-bold tracking-[0.5em]"
                 style={{ height: '4rem', fontSize: '28px' }}
               />
             </div>
-            <Submit busy={busy} disabled={code.length < 6}>
+            <Submit busy={busy} disabled={code.length !== 6}>
               Verify code
             </Submit>
             <div className="flex items-center justify-between text-[13px]">

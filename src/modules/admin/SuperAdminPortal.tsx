@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { CompanyInspector } from './CompanyInspector';
 import { supabase } from '@/services/supabase/client';
 import {
   Users,
@@ -1093,245 +1094,54 @@ export const SuperAdminPortal: React.FC = () => {
 
       {/* CENTERED MODAL POPUP: Full Company Details, Users, Units & Governance */}
       {selectedOrgForInspection && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
-          <div className="w-full max-w-2xl max-h-[90vh] bg-white border border-slate-200 rounded-2xl p-6 overflow-y-auto space-y-5 shadow-2xl">
-            {/* Header */}
-            <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                  {selectedOrgForInspection.name.charAt(0)}
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-slate-900 leading-snug">{selectedOrgForInspection.name}</h3>
-                  <p className="text-xs text-slate-500 font-medium">{selectedOrgForInspection.industry}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrgForInspection(null)}
-                className="p-2 rounded-xl bg-slate-100 text-slate-500 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Quick Status Pill & Expiry */}
-            <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-orange-50 border border-emerald-200 flex items-center justify-between">
-              <div>
-                <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider block">Subscription Status</span>
-                <span className="text-sm font-bold text-emerald-700 flex items-center gap-1.5 mt-0.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  {selectedOrgForInspection.status}
-                </span>
-              </div>
-              <div className="text-right">
-                <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider block">Plan Expiration</span>
-                <span className="text-xs font-mono font-bold text-orange-600">
-                  {selectedOrgForInspection.subscriptionExpiresAt
-                    ? new Date(selectedOrgForInspection.subscriptionExpiresAt).toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    : 'Auto-Renewing Monthly'}
-                </span>
-              </div>
-            </div>
-
-            {/* Plan & Pricing Overview */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <h4 className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
-                <Tag size={13} className="text-emerald-600" /> Plan & Billing Terms
-              </h4>
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[11px]">Tier</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedOrgForInspection.planName}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[11px]">MRR Rate</span>
-                  <span className="font-mono font-bold text-emerald-700 text-sm">
-                    ₹{selectedOrgForInspection.mrr.toLocaleString('en-IN')} /mo
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[11px]">Billing Cycle</span>
-                  <span className="font-bold text-slate-800 capitalize">{selectedOrgForInspection.billingCycle}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[11px]">Company ID</span>
-                  <span className="font-mono text-[11px] text-slate-500 truncate block">{selectedOrgForInspection.id}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Admin Contact Details */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-              <h4 className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
-                <Users size={13} className="text-orange-500" /> Account Owner & Administrator
-              </h4>
-              <div className="space-y-1.5 pt-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Contact Name:</span>
-                  <span className="font-bold text-slate-900">{selectedOrgForInspection.ownerName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Login Email:</span>
-                  <span className="font-mono text-emerald-700">{selectedOrgForInspection.ownerEmail}</span>
-                </div>
-                {selectedOrgForInspection.ownerPhone && (
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Phone:</span>
-                    <span className="text-slate-700">{selectedOrgForInspection.ownerPhone}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Member Since:</span>
-                  <span className="text-slate-600">
-                    {new Date(selectedOrgForInspection.createdAt).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Quick Actions Panel */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <h4 className="text-xs font-bold uppercase text-slate-500 tracking-wider">
-                Founder Governance Controls
-              </h4>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingPlanOrg(selectedOrgForInspection);
-                    setCustomPlanName(selectedOrgForInspection.planName);
-                    setCustomMrr(selectedOrgForInspection.mrr);
-                    setCustomBillingCycle(selectedOrgForInspection.billingCycle);
-                    setCustomExpiryDate(selectedOrgForInspection.subscriptionExpiresAt?.slice(0, 10) || '');
-                  }}
-                  className="p-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-xs font-bold transition-all text-center cursor-pointer"
-                >
-                  Edit Plan & Price
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleExpireSubscription(selectedOrgForInspection)}
-                  className="p-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all text-center cursor-pointer"
-                >
-                  Expire Subscription
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleToggleStatus(selectedOrgForInspection)}
-                  className="p-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold transition-all text-center cursor-pointer"
-                >
-                  {selectedOrgForInspection.status === 'ACTIVE' ? 'Suspend Access' : 'Activate Access'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDeleteCompany(selectedOrgForInspection)}
-                  className="p-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1"
-                >
-                  <Trash2 size={13} />
-                  <span>Delete Company</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const newPass = prompt(`Enter new login password for "${selectedOrgForInspection.ownerEmail}" (min 6 chars):`);
-                    if (!newPass) return;
-                    const res = await resetCompanyAdminPassword(selectedOrgForInspection.id, newPass);
-                    if (res.success) {
-                      setToastMessage(`🔑 Password updated for "${selectedOrgForInspection.ownerEmail}"!`);
-                    } else {
-                      alert(res.error || 'Failed to update password');
-                    }
-                    setTimeout(() => setToastMessage(null), 4000);
-                  }}
-                  className="col-span-2 p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs font-bold transition-all text-center cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <KeyRound size={13} className="text-orange-500" />
-                  <span>Set / Reset Client Login Password</span>
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  const expiry = selectedOrgForInspection.subscriptionExpiresAt || new Date(Date.now() + 5 * 86400000).toISOString();
-                  const daysLeft = Math.ceil((new Date(expiry).getTime() - Date.now()) / 86400000);
-                  const log = await sendRenewalReminderEmail({
-                    to: selectedOrgForInspection.ownerEmail,
-                    companyName: selectedOrgForInspection.name,
-                    ownerName: selectedOrgForInspection.ownerName,
-                    planName: selectedOrgForInspection.planName,
-                    mrr: selectedOrgForInspection.mrr,
-                    renewalDate: expiry,
-                    daysRemaining: daysLeft,
-                  });
-                  setToastMessage(
-                    log.status === 'SENT_VIA_EDGE'
-                      ? `📧 Renewal Reminder sent from info@namanmishra.in to ${selectedOrgForInspection.ownerEmail}!`
-                      : `📧 Renewal Reminder queued from info@namanmishra.in for ${selectedOrgForInspection.ownerEmail} (Deploy send-saas-email Edge Function for live SMTP/Resend delivery).`
-                  );
-                  setTimeout(() => setToastMessage(null), 5000);
-                }}
-                className="w-full py-2.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 font-bold text-xs transition-all text-center cursor-pointer"
-              >
-                Send Renewal Reminder Email (info@namanmishra.in)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const amountStr = prompt(`Enter WhatsApp Credits to add for "${selectedOrgForInspection.name}":`, '5000');
-                  const addCredits = Number(amountStr);
-                  if (!addCredits || addCredits <= 0) return;
-                  const key = `nm_whatsapp_wallet_credits_${selectedOrgForInspection.id}`;
-                  const current = Number(localStorage.getItem(key) || '0');
-                  localStorage.setItem(key, String(current + addCredits));
-                  setToastMessage(`✅ Added ${addCredits.toLocaleString('en-IN')} WhatsApp Credits to "${selectedOrgForInspection.name}" (New Balance: ${(current + addCredits).toLocaleString('en-IN')})!`);
-                  setTimeout(() => setToastMessage(null), 4000);
-                }}
-                className="w-full py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs transition-all text-center cursor-pointer"
-              >
-                + Add / Recharge WhatsApp Credits
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  localStorage.setItem('sbh_selected_business_id', 'all');
-                  localStorage.setItem('nm_active_desk_org_id', selectedOrgForInspection.id);
-                  localStorage.setItem(
-                    'nm_active_desk_org_meta',
-                    JSON.stringify({
-                      id: selectedOrgForInspection.id,
-                      name: selectedOrgForInspection.name,
-                      ownerName: selectedOrgForInspection.ownerName,
-                      ownerEmail: selectedOrgForInspection.ownerEmail,
-                    })
-                  );
-                  window.dispatchEvent(new Event('nm-desk-org-changed'));
-                  navigate('/dashboard');
-                }}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-bold text-xs transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer mt-2"
-              >
-                <ExternalLink size={14} />
-                <span>Open Command Desk as this Client</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <CompanyInspector
+          org={selectedOrgForInspection}
+          onClose={() => setSelectedOrgForInspection(null)}
+          onEditPlan={() => {
+            setEditingPlanOrg(selectedOrgForInspection);
+            setCustomPlanName(selectedOrgForInspection.planName);
+            setCustomMrr(selectedOrgForInspection.mrr);
+            setCustomBillingCycle(selectedOrgForInspection.billingCycle);
+            setCustomExpiryDate(selectedOrgForInspection.subscriptionExpiresAt?.slice(0, 10) || '');
+          }}
+          onExpire={() => handleExpireSubscription(selectedOrgForInspection)}
+          onToggleStatus={() => handleToggleStatus(selectedOrgForInspection)}
+          onDelete={() => handleDeleteCompany(selectedOrgForInspection)}
+          onResetPassword={async (password) => {
+            const res = await resetCompanyAdminPassword(selectedOrgForInspection.id, password);
+            if (res.success) setToastMessage(`Password updated for ${selectedOrgForInspection.ownerEmail}`);
+            else alert(res.error || 'Failed to update password');
+            setTimeout(() => setToastMessage(null), 4000);
+          }}
+          onSendReminder={async () => {
+            const expiry = selectedOrgForInspection.subscriptionExpiresAt || new Date(Date.now() + 5 * 86400000).toISOString();
+            const log = await sendRenewalReminderEmail({
+              to: selectedOrgForInspection.ownerEmail,
+              companyName: selectedOrgForInspection.name,
+              ownerName: selectedOrgForInspection.ownerName,
+              planName: selectedOrgForInspection.planName,
+              mrr: selectedOrgForInspection.mrr,
+              renewalDate: expiry,
+              daysRemaining: Math.ceil((new Date(expiry).getTime() - Date.now()) / 86400000),
+            });
+            setToastMessage(
+              log.status === 'SENT_VIA_EDGE'
+                ? `Renewal reminder sent to ${selectedOrgForInspection.ownerEmail}`
+                : `The reminder could not be sent to ${selectedOrgForInspection.ownerEmail}.`
+            );
+            setTimeout(() => setToastMessage(null), 5000);
+          }}
+          onOpenDesk={() => {
+            localStorage.setItem('sbh_selected_business_id', 'all');
+            localStorage.setItem('nm_active_desk_org_id', selectedOrgForInspection.id);
+            localStorage.setItem(
+              'nm_active_desk_org_meta',
+              JSON.stringify({ id: selectedOrgForInspection.id, name: selectedOrgForInspection.name })
+            );
+            window.dispatchEvent(new Event('nm-desk-org-changed'));
+            navigate('/dashboard');
+          }}
+        />
       )}
 
       {/* MODAL 1: ADD CLIENT COMPANY DIRECTLY */}

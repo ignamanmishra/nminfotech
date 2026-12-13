@@ -1,12 +1,11 @@
+import { useNavigate } from 'react-router-dom';
+import { fetchSocialAccounts, removeSocialAccount } from '@/services/api/connectedSocial';
+import { metaToken } from '@/services/integrations/metaSession';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
 import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import { launchGoogleLogin, getOrgGoogleToken } from '@/services/integrations/googleAuth';
-import {
-  startFacebookOAuthPopup,
-  fetchFacebookUserAndPages,
-} from '@/services/integrations/facebookOAuthService';
 import { fetchGmbState } from '@/services/api/gmb';
 import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import {
@@ -79,6 +78,7 @@ export const INITIAL_META_LIVE_ASSETS: ConnectedSocialAccount[] = [];
 export const SocialAccountsManager: React.FC = () => {
   const { user } = useAuth();
   const { businesses, selectedBusinessId } = useBusiness();
+  const navigate = useNavigate();
 
   const effectiveOrgId =
     (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
@@ -92,7 +92,7 @@ export const SocialAccountsManager: React.FC = () => {
   const [fbReachTotal, setFbReachTotal] = useState<number>(0);
   const [igReachTotal, setIgReachTotal] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isConnecting, setIsConnecting] = useState<boolean>(false);
+  const isConnecting = false;
   const [notice, setNotice] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const { setPageDataLoading } = useNavigationLoading();
@@ -113,15 +113,15 @@ export const SocialAccountsManager: React.FC = () => {
     let totalFbReach = 0;
     let totalIgReach = 0;
 
-    // 1. Load Facebook Pages for this company
-    let fbPages: any[] = [];
-    try {
-      const rawFb = localStorage.getItem(`nm_facebook_pages_${effectiveOrgId}`);
-      fbPages = rawFb ? JSON.parse(rawFb) : [];
-      if (!Array.isArray(fbPages)) fbPages = [];
-    } catch {
-      fbPages = [];
-    }
+    // 1. Facebook Pages this company added (database), with the access key held by this tab if signed in.
+    const saved = async (platform: 'facebook' | 'instagram') =>
+      fetchSocialAccounts(effectiveOrgId, platform).catch(() => []);
+    const fbPages: any[] = (await saved('facebook')).map((a) => ({
+      id: a.externalId,
+      name: a.name,
+      assignedBusinessId: a.businessId,
+      accessToken: metaToken(effectiveOrgId, a.externalId),
+    }));
 
     for (const p of fbPages) {
       mergedAccounts.push({
@@ -130,18 +130,13 @@ export const SocialAccountsManager: React.FC = () => {
         externalId: p.id,
         name: p.name,
         details: p.category || 'Facebook Page',
-        metrics: `${Number(p.fanCount || 0).toLocaleString('en-IN')} Followers`,
+        metrics: p.accessToken ? 'Connected · live' : 'Sign in on Facebook Pages for live data',
         assignedBusinessId: p.assignedBusinessId || 'all',
         accessToken: p.accessToken,
         liveUrl: `https://facebook.com/${p.id}`,
       });
 
-      const globalMetaToken =
-        localStorage.getItem(`nm_meta_user_token_${effectiveOrgId}`) ||
-        localStorage.getItem(`nm_meta_ads_token_${effectiveOrgId}`) ||
-        localStorage.getItem('sbh_meta_user_token') ||
-        '';
-      const fbToken = p.accessToken || globalMetaToken;
+      const fbToken = p.accessToken;
       if (fbToken) {
         try {
           const postsRes = await fetch(
@@ -183,7 +178,7 @@ export const SocialAccountsManager: React.FC = () => {
                 likes,
                 commentsCount,
                 shares,
-                reach: Number(p.fanCount || 0) > 0 ? Math.max(likes * 4 + commentsCount * 6, 0) : 0,
+                reach: 0,
                 latestComments: commentsArr,
               });
             }
@@ -237,15 +232,13 @@ export const SocialAccountsManager: React.FC = () => {
       }
     }
 
-    // 2. Load Instagram Business Accounts for this company
-    let igAccounts: any[] = [];
-    try {
-      const rawIg = localStorage.getItem(`nm_instagram_accounts_${effectiveOrgId}`);
-      igAccounts = rawIg ? JSON.parse(rawIg) : [];
-      if (!Array.isArray(igAccounts)) igAccounts = [];
-    } catch {
-      igAccounts = [];
-    }
+    // 2. Instagram accounts this company added.
+    const igAccounts: any[] = (await saved('instagram')).map((a) => ({
+      id: a.externalId,
+      username: a.name.replace(/^@/, ''),
+      assignedBusinessId: a.businessId,
+      accessToken: metaToken(effectiveOrgId, a.externalId),
+    }));
 
     for (const ig of igAccounts) {
       mergedAccounts.push({
@@ -254,18 +247,13 @@ export const SocialAccountsManager: React.FC = () => {
         externalId: ig.id,
         name: `@${ig.username || ig.name}`,
         details: ig.bio || 'Instagram Business',
-        metrics: `${Number(ig.followersCount || 0).toLocaleString('en-IN')} Followers`,
+        metrics: ig.accessToken ? 'Connected · live' : 'Sign in on Instagram Accounts for live data',
         assignedBusinessId: ig.assignedBusinessId || 'all',
         accessToken: ig.accessToken,
         liveUrl: `https://instagram.com/${ig.username || ''}`,
       });
 
-      const globalIgMetaToken =
-        localStorage.getItem(`nm_meta_user_token_${effectiveOrgId}`) ||
-        localStorage.getItem(`nm_meta_ads_token_${effectiveOrgId}`) ||
-        localStorage.getItem('sbh_meta_user_token') ||
-        '';
-      const igToken = ig.accessToken || globalIgMetaToken;
+      const igToken = ig.accessToken;
       if (igToken) {
         try {
           const mediaRes = await fetch(
@@ -301,7 +289,7 @@ export const SocialAccountsManager: React.FC = () => {
                 likes,
                 commentsCount,
                 shares: 0,
-                reach: likes * 5 + commentsCount * 8,
+                reach: 0,
                 latestComments: commentsArr,
               });
             }
@@ -323,10 +311,11 @@ export const SocialAccountsManager: React.FC = () => {
 
     // 3. Load YouTube Channels & Fetch Videos/Shorts for this company
     try {
-      const rawYt =
-        localStorage.getItem(`nm_youtube_channels_${effectiveOrgId}`) ||
-        localStorage.getItem(`nm_youtube_channels_${user?.organizationId || 'default'}`);
-      const ytList = rawYt ? JSON.parse(rawYt) : [];
+      const ytList = (await fetchSocialAccounts(effectiveOrgId, 'youtube')).map((a) => ({
+        id: a.externalId,
+        channelTitle: a.name,
+        assignedBusinessId: a.businessId,
+      }));
       const googleToken =
         getOrgGoogleToken(effectiveOrgId) || getOrgGoogleToken(user?.organizationId);
 
@@ -337,10 +326,10 @@ export const SocialAccountsManager: React.FC = () => {
             platform: 'youtube',
             externalId: c.id,
             name: c.channelTitle || 'YouTube Channel',
-            details: c.customUrl || 'YouTube Data API v3',
-            metrics: `${Number(c.subscriberCount || 0).toLocaleString('en-IN')} Subscribers`,
+            details: 'YouTube channel',
+            metrics: 'Connected',
             assignedBusinessId: c.assignedBusinessId || 'all',
-            liveUrl: `https://youtube.com/${c.customUrl || `channel/${c.id}`}`,
+            liveUrl: `https://youtube.com/channel/${c.id}`,
           });
 
           if (googleToken && c.id) {
@@ -416,74 +405,6 @@ export const SocialAccountsManager: React.FC = () => {
       // ignore
     }
 
-    // 3b. Merge any cached FB/IG posts saved from FacebookAccountsPage / InstagramAccountsPage if not already fetched live
-    try {
-      const seenPostIds = new Set(livePosts.map((lp) => lp.id));
-      const rawFbPosts =
-        localStorage.getItem(`nm_facebook_posts_${effectiveOrgId}`) ||
-        localStorage.getItem(`nm_fb_posts_${effectiveOrgId}`);
-      if (rawFbPosts) {
-        const parsed = JSON.parse(rawFbPosts);
-        if (Array.isArray(parsed)) {
-          for (const fp of parsed) {
-            const id = `fb-post-${fp.id}`;
-            if (seenPostIds.has(id)) continue;
-            seenPostIds.add(id);
-            const matchedAcc = mergedAccounts.find((a) => a.platform === 'facebook_page' && (a.externalId === fp.pageId || a.name === fp.pageName));
-            livePosts.push({
-              id,
-              platform: 'facebook',
-              kind: fp.isReel ? 'reel' : 'post',
-              accountName: fp.pageName || matchedAcc?.name || 'Facebook Page',
-              assignedBusinessId: matchedAcc?.assignedBusinessId || 'all',
-              caption: fp.message || fp.caption || 'Facebook Post',
-              mediaUrl: fp.imageUrl || fp.full_picture,
-              permalink: fp.permalink || `https://facebook.com/${fp.pageId || ''}`,
-              publishedAt: fp.createdAt || fp.timestamp || new Date().toISOString(),
-              likes: Number(fp.likes || 0),
-              commentsCount: Number(fp.comments || 0),
-              shares: Number(fp.shares || 0),
-              reach: Number(fp.reach || 0),
-              latestComments: [],
-            });
-          }
-        }
-      }
-
-      const rawIgPosts =
-        localStorage.getItem(`nm_ig_posts_${effectiveOrgId}`) ||
-        localStorage.getItem(`nm_ig_posts_${user?.organizationId || 'default'}`);
-      if (rawIgPosts) {
-        const parsed = JSON.parse(rawIgPosts);
-        if (Array.isArray(parsed)) {
-          for (const ip of parsed) {
-            const id = `ig-post-${ip.id}`;
-            if (seenPostIds.has(id)) continue;
-            seenPostIds.add(id);
-            const matchedAcc = mergedAccounts.find((a) => a.platform === 'instagram' && a.externalId === ip.accountId);
-            livePosts.push({
-              id,
-              platform: 'instagram',
-              kind: ip.mediaType === 'VIDEO' ? 'reel' : 'post',
-              accountName: `@${ip.username || 'instagram'}`,
-              assignedBusinessId: matchedAcc?.assignedBusinessId || 'all',
-              caption: ip.caption || 'Instagram Post',
-              mediaUrl: ip.mediaUrl,
-              permalink: `https://instagram.com/${ip.username || ''}`,
-              publishedAt: ip.timestamp || new Date().toISOString(),
-              likes: Number(ip.likes || 0),
-              commentsCount: Number(ip.comments || 0),
-              shares: 0,
-              reach: Number(ip.likes || 0) * 5 + Number(ip.comments || 0) * 8,
-              latestComments: [],
-            });
-          }
-        }
-      }
-    } catch {
-      // ignore cache parse errors
-    }
-
     // 4. Load GMB Locations strictly from Supabase
     try {
       const sbGmb = await fetchGmbState(effectiveOrgId);
@@ -524,97 +445,17 @@ export const SocialAccountsManager: React.FC = () => {
     loadConnectedAccountsAndPosts();
   }, [loadConnectedAccountsAndPosts]);
 
-  const handleConnectMeta = async () => {
-    setIsConnecting(true);
-    try {
-      const authRes = await startFacebookOAuthPopup();
-      if (!authRes.success || !authRes.accessToken) {
-        setNotice(authRes.error || 'Facebook login cancelled.');
-        return;
-      }
-      const discovery = await fetchFacebookUserAndPages(authRes.accessToken);
-      if (discovery.success && discovery.pages) {
-        const targetUnit = unitFilter !== 'all' ? unitFilter : businesses[0]?.id || 'all';
-        const targetBiz = businesses.find((b) => b.id === targetUnit);
-
-        const fbItems = discovery.pages.map((p) => ({
-          id: p.id,
-          name: p.name,
-          category: p.category || 'Facebook Page',
-          fanCount: p.fanCount || 0,
-          assignedBusinessId: targetUnit,
-          assignedBusinessName: targetBiz?.name || 'All Units',
-          accessToken: p.accessToken || authRes.accessToken!,
-          status: 'CONNECTED',
-          lastSyncedAt: new Date().toISOString(),
-          igAccount: p.igAccount,
-        }));
-
-        const rawFb = localStorage.getItem(`nm_facebook_pages_${effectiveOrgId}`);
-        const prevFb = rawFb ? JSON.parse(rawFb) : [];
-        const fbIds = new Set(fbItems.map((i) => i.id));
-        localStorage.setItem(
-          `nm_facebook_pages_${effectiveOrgId}`,
-          JSON.stringify([...fbItems, ...(Array.isArray(prevFb) ? prevFb.filter((p: any) => !fbIds.has(p.id)) : [])])
-        );
-
-        const igItems = discovery.pages
-          .filter((p) => p.igAccount?.id)
-          .map((p) => ({
-            id: p.igAccount!.id,
-            username: p.igAccount!.username || p.name,
-            name: p.igAccount!.username || p.name,
-            followersCount: 0,
-            mediaCount: 0,
-            profilePictureUrl: p.igAccount!.profilePictureUrl,
-            bio: `Linked to ${p.name}`,
-            assignedBusinessId: targetUnit,
-            assignedBusinessName: targetBiz?.name || 'All Units',
-            accessToken: p.accessToken || authRes.accessToken!,
-            status: 'CONNECTED',
-            lastSyncedAt: new Date().toISOString(),
-          }));
-
-        if (igItems.length > 0) {
-          const rawIg = localStorage.getItem(`nm_instagram_accounts_${effectiveOrgId}`);
-          const prevIg = rawIg ? JSON.parse(rawIg) : [];
-          const igIds = new Set(igItems.map((i) => i.id));
-          localStorage.setItem(
-            `nm_instagram_accounts_${effectiveOrgId}`,
-            JSON.stringify([...igItems, ...(Array.isArray(prevIg) ? prevIg.filter((a: any) => !igIds.has(a.id)) : [])])
-          );
-        }
-
-        setNotice(`Connected ${fbItems.length} Facebook Page(s) and ${igItems.length} Instagram account(s)!`);
-        await loadConnectedAccountsAndPosts();
-      }
-    } finally {
-      setIsConnecting(false);
-    }
-  };
+  // Adding an account happens on its own page, where the person ticks exactly what to add.
+  const handleConnectMeta = () => navigate('/accounts/facebook');
 
   const handleDisconnectAccount = (acc: ConnectedSocialAccount) => {
     if (!confirm(`Disconnect "${acc.name}" from this workspace?`)) return;
-    if (acc.platform === 'facebook_page') {
-      const prev = JSON.parse(localStorage.getItem(`nm_facebook_pages_${effectiveOrgId}`) || '[]');
-      localStorage.setItem(
-        `nm_facebook_pages_${effectiveOrgId}`,
-        JSON.stringify(prev.filter((p: any) => p.id !== acc.externalId))
-      );
-    } else if (acc.platform === 'instagram') {
-      const prev = JSON.parse(localStorage.getItem(`nm_instagram_accounts_${effectiveOrgId}`) || '[]');
-      localStorage.setItem(
-        `nm_instagram_accounts_${effectiveOrgId}`,
-        JSON.stringify(prev.filter((a: any) => a.id !== acc.externalId))
-      );
-    } else if (acc.platform === 'youtube') {
-      const prev = JSON.parse(localStorage.getItem(`nm_youtube_channels_${effectiveOrgId}`) || '[]');
-      localStorage.setItem(
-        `nm_youtube_channels_${effectiveOrgId}`,
-        JSON.stringify(prev.filter((c: any) => c.id !== acc.externalId))
-      );
-    }
-    loadConnectedAccountsAndPosts();
+    const platform =
+      acc.platform === 'facebook_page' ? 'facebook' : acc.platform === 'google_business' ? null : acc.platform;
+    if (!platform) return navigate('/accounts/gmb');
+    removeSocialAccount(effectiveOrgId, platform, acc.externalId)
+      .then(loadConnectedAccountsAndPosts)
+      .catch((err: Error) => setNotice(`Could not remove it: ${err.message}`));
   };
 
   // Strict Unit Filtering

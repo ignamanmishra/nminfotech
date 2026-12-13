@@ -222,6 +222,27 @@ Deno.serve(async (req: Request) => {
         return json(req, { deleted: ids.length });
       }
 
+      // Google's own "write a review" link, used for the QR standee.
+      case 'review_link': {
+        const id = asUuid(body.id);
+        if (!id) return json(req, { error: 'id is required' }, 400);
+        const { data: loc } = await own('gmb_locations')
+          .select('external_location_id, google_connection_id')
+          .eq('id', id)
+          .eq('organization_id', organizationId)
+          .maybeSingle();
+        if (!loc) return json(req, { error: 'Profile not found' }, 404);
+        if (!loc.google_connection_id) return json(req, { error: 'Connect Google first.' }, 400);
+        const token = await getValidGoogleAccessToken(admin, loc.google_connection_id, organizationId);
+        if ('error' in token) return json(req, { error: token.error }, 400);
+        const name = String(loc.external_location_id).replace(/^accounts\/[^/]+\//, '');
+        const info = await googleGet(
+          `https://mybusinessbusinessinformation.googleapis.com/v1/${name}?readMask=metadata`,
+          token.accessToken
+        );
+        return json(req, { url: info.metadata?.newReviewUri || null });
+      }
+
       case 'set_autopilot': {
         await updateOrgSettings(admin, organizationId, (s) => {
           s.gmbAutoPilot = body.value === true;

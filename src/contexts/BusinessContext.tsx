@@ -51,53 +51,33 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? activeDeskOrg
         : user.organizationId || 'master-nm-infotech';
 
-    const storageKey = `nm_workspaces_${effectiveOrgId}`;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(effectiveOrgId);
 
+    // Units come only from the database, so every device shows the same list.
     const loadWorkspaces = async () => {
-      if (isUuid) {
-        try {
-          const { data, error } = await supabase
-            .from('workspaces')
-            .select('id,name,slug,is_default')
-            .eq('organization_id', effectiveOrgId)
-            .order('created_at', { ascending: true });
-          if (!cancelled && !error && Array.isArray(data) && data.length > 0) {
-            const mapped: Business[] = data.map((w: any) => ({
-              id: w.id,
-              name: w.name,
-              code: (w.name || 'UNIT').slice(0, 3).toUpperCase(),
-              description: w.is_default ? 'Primary Business Unit' : 'Business Unit',
-              color: '#10B981',
-              badgeBg: 'bg-emerald-500/10 border-emerald-500/20',
-              badgeText: 'text-emerald-400',
-              isActive: true,
-            }));
-            setOrgWorkspaces(mapped);
-            localStorage.setItem(storageKey, JSON.stringify(mapped));
-            return;
-          }
-        } catch {
-          // fall back to local cache
-        }
-      }
-
-      try {
-        const saved = localStorage.getItem(storageKey);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (!cancelled && Array.isArray(parsed)) {
-            setOrgWorkspaces(parsed);
-            return;
-          }
-        }
-      } catch {
-        // ignore
-      }
-
-      if (!cancelled) {
+      if (!isUuid) {
         setOrgWorkspaces([]);
+        return;
       }
+      const { data, error } = await supabase
+        .from('workspaces')
+        .select('id,name,slug,is_default')
+        .eq('organization_id', effectiveOrgId)
+        .order('created_at', { ascending: true });
+      if (cancelled) return;
+      if (error) console.warn('Could not load units:', error.message);
+      setOrgWorkspaces(
+        (data ?? []).map((w) => ({
+          id: w.id,
+          name: w.name,
+          code: (w.name || 'UNIT').slice(0, 3).toUpperCase(),
+          description: w.is_default ? 'Primary Business Unit' : 'Business Unit',
+          color: '#10B981',
+          badgeBg: 'bg-emerald-500/10 border-emerald-500/20',
+          badgeText: 'text-emerald-400',
+          isActive: true,
+        }))
+      );
     };
 
     loadWorkspaces();
@@ -127,17 +107,17 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const setSelectedBusinessId = (id: string) => {
     setSelectedBusinessIdState(id);
-    localStorage.setItem(`${STORAGE_KEY}_${effectiveOrgId}`, id);
+    sessionStorage.setItem(`${STORAGE_KEY}_${effectiveOrgId}`, id);
   };
 
   // Always keep one specific unit selected; restore this company's saved choice first.
   useEffect(() => {
     if (accessibleBusinesses.length === 0) return;
     const has = (id: string | null) => Boolean(id) && accessibleBusinesses.some((b) => b.id === id);
-    const saved = localStorage.getItem(`${STORAGE_KEY}_${effectiveOrgId}`);
+    const saved = sessionStorage.getItem(`${STORAGE_KEY}_${effectiveOrgId}`);
     const next = has(saved) ? (saved as string) : has(selectedBusinessId) ? selectedBusinessId : accessibleBusinesses[0].id;
     if (next !== selectedBusinessId) setSelectedBusinessIdState(next);
-    if (next !== saved) localStorage.setItem(`${STORAGE_KEY}_${effectiveOrgId}`, next);
+    if (next !== saved) sessionStorage.setItem(`${STORAGE_KEY}_${effectiveOrgId}`, next);
   }, [effectiveOrgId, accessibleBusinesses, selectedBusinessId]);
 
   const addWorkspace = (data: { name: string; description?: string; color?: string }) => {
@@ -160,34 +140,32 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       badgeText: 'text-blue-400',
       isActive: true,
     };
-    const updated = [...orgWorkspaces, newWs];
-    setOrgWorkspaces(updated);
-    localStorage.setItem(`nm_workspaces_${orgId}`, JSON.stringify(updated));
-    if (isUuid) {
-      supabase
-        .from('workspaces')
-        .insert({
-          id: wsId,
-          organization_id: orgId,
-          name: data.name,
-          slug: `${data.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now().toString(36).slice(-4)}`,
-          is_default: orgWorkspaces.length === 0,
-        })
-        .then(() => {});
-    }
+    if (!isUuid) return;
+    supabase
+      .from('workspaces')
+      .insert({
+        id: wsId,
+        organization_id: orgId,
+        name: data.name,
+        slug: `${data.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${Date.now().toString(36).slice(-4)}`,
+        is_default: orgWorkspaces.length === 0,
+      })
+      .then(({ error }) => {
+        if (error) alert(`Could not add the unit: ${error.message}`);
+        else setOrgWorkspaces((current) => [...current, newWs]);
+      });
   };
 
   const deleteWorkspace = (id: string) => {
     if (!user) return;
-    const activeDeskOrg = localStorage.getItem('nm_active_desk_org_id');
-    const isSuper = Boolean(user.isSuperAdmin || user.role === 'super_admin');
-    const orgId = (isSuper && activeDeskOrg && activeDeskOrg !== 'all') ? activeDeskOrg : (user.organizationId || 'master-nm-infotech');
-    const updated = orgWorkspaces.filter((b) => b.id !== id);
-    setOrgWorkspaces(updated);
-    localStorage.setItem(`nm_workspaces_${orgId}`, JSON.stringify(updated));
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-      supabase.from('workspaces').delete().eq('id', id).then(() => {});
-    }
+    supabase
+      .from('workspaces')
+      .delete()
+      .eq('id', id)
+      .then(({ error }) => {
+        if (error) alert(`Could not remove the unit: ${error.message}`);
+        else setOrgWorkspaces((current) => current.filter((b) => b.id !== id));
+      });
   };
 
   const selectedBusiness =

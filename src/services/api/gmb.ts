@@ -14,10 +14,10 @@ export const DEFAULT_GMB_SETTINGS: GmbSettings = {
   autoReplyNegative: false,
   tone: 'Professional',
   length: 'Medium',
-  keywords: ['Quality Service', 'Customer Care'],
-  products: ['Primary Service'],
-  services: ['Customer Care'],
-  serviceAreas: ['Local City'],
+  keywords: [],
+  products: [],
+  services: [],
+  serviceAreas: [],
   reviewOptionsCount: 2,
 };
 
@@ -195,6 +195,7 @@ export function useGmbState(organizationId: string) {
 export const gmbApi = {
   startSenderVerification: (organizationId: string, redirectUri: string) =>
     invoke<{ authUrl: string }>('google-oauth-start', { organizationId, redirectUri, purpose: 'gmail' }),
+  reviewLink: (organizationId: string, id: string) => manage<{ url: string | null }>(organizationId, 'review_link', { id }),
   emailSender: (organizationId: string) => manage<{ email: string | null }>(organizationId, 'email_sender'),
   startGoogleConnect: (organizationId: string, redirectUri: string) =>
     invoke<{ authUrl: string }>('google-oauth-start', { organizationId, redirectUri }),

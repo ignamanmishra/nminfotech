@@ -120,7 +120,7 @@ const CUSTOMER_NAV_GROUPS: NavGroup[] = [
       { name: 'All Platforms Overview', href: '/social', icon: Share2, badge: 'Live', permission: 'social.view' },
       { name: 'Approval Studio & Queue', href: '/publishing/studio', icon: PenTool, badge: 'New', permission: 'social.create' },
       { name: 'Content Studio & Queue', href: '/publishing', icon: PenTool, permission: 'social.create' },
-      { name: 'Unified Calendar', href: '/calendar', icon: Calendar, permission: 'social.view' },
+      { name: 'Marketing Calendar', href: '/calendar', icon: Calendar, permission: 'social.view' },
       { name: 'Unified Inbox', href: '/inbox', icon: Inbox, permission: 'inbox.view' },
       { name: 'AI Comment Inbox', href: '/social/comments', icon: MessageSquare, permission: 'social.view' },
       { name: 'Media Library', href: '/media-library', icon: Image, permission: 'social.view' },
@@ -200,6 +200,7 @@ const CUSTOMER_NAV_GROUPS: NavGroup[] = [
     icon: ShieldCheck,
     iconBg: 'bg-rose-500',
     items: [
+      { name: 'Plan & Pending Calendar', href: '/calendar', icon: Calendar, badge: 'New', permission: 'approvals.view' },
       { name: 'Director Dashboard', href: '/director-approvals/dashboard', icon: LayoutDashboard, permission: 'approvals.view' },
       { name: 'Director Approval Panel', href: '/approvals/director', icon: ShieldCheck, badge: 'New', permission: 'approvals.view' },
       { name: 'Approval Inbox', href: '/director-approvals/inbox', icon: Inbox, badge: 'Hub', permission: 'approvals.view' },

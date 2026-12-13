@@ -1,12 +1,13 @@
-import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import { supabase } from '@/services/supabase/client';
 
 /**
  * Which Facebook Pages and Instagram accounts a company added, and to which unit.
- * Saved in the database so every user of that company (and only that company) sees the same list.
+ * Saved only in the database, so every user of that company (and only that company) sees the same list.
  * Access tokens are never written here.
  */
-export type SocialPlatform = 'facebook' | 'instagram';
+export type SocialPlatform = 'facebook' | 'instagram' | 'youtube';
 
 export interface SavedSocialAccount {
   externalId: string;
@@ -17,8 +18,16 @@ export interface SavedSocialAccount {
 
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(value);
 
+const rowSchema = z.object({
+  external_id: z.string(),
+  account_name: z.string(),
+  business_id: z.string().nullable(),
+  profile_picture_url: z.string().nullable(),
+});
+
 export async function saveSocialAccounts(orgId: string, platform: SocialPlatform, accounts: SavedSocialAccount[]) {
-  if (!isUuid(orgId) || accounts.length === 0) return;
+  if (!isUuid(orgId)) throw new Error('Choose a company first.');
+  if (accounts.length === 0) return;
   const { error } = await supabase.from('connected_accounts').upsert(
     accounts.map((a) => ({
       organization_id: orgId,
@@ -46,52 +55,31 @@ export async function removeSocialAccount(orgId: string, platform: SocialPlatfor
   if (error) throw new Error(error.message);
 }
 
-/** Replaces the page's list with the saved one, keeping details this browser already holds. */
-export function useSavedSocialAccounts<T extends { id: string; assignedBusinessId: string }>(params: {
-  orgId: string;
-  platform: SocialPlatform;
-  localKey: string;
-  setItems: (items: T[]) => void;
-  toSaved: (item: T) => SavedSocialAccount;
-  fromSaved: (saved: SavedSocialAccount) => T;
-}) {
-  const { orgId, platform, localKey, setItems, toSaved, fromSaved } = params;
+export async function fetchSocialAccounts(orgId: string, platform: SocialPlatform): Promise<SavedSocialAccount[]> {
+  if (!isUuid(orgId)) return [];
+  const { data, error } = await supabase
+    .from('connected_accounts')
+    .select('external_id, account_name, business_id, profile_picture_url')
+    .eq('organization_id', orgId)
+    .eq('platform', platform)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return z
+    .array(rowSchema)
+    .parse(data)
+    .map((row) => ({
+      externalId: row.external_id,
+      name: row.account_name,
+      businessId: row.business_id || '',
+      pictureUrl: row.profile_picture_url || undefined,
+    }));
+}
 
-  useEffect(() => {
-    if (!isUuid(orgId)) return;
-    let active = true;
-    (async () => {
-      const { data, error } = await supabase
-        .from('connected_accounts')
-        .select('external_id, account_name, business_id, profile_picture_url')
-        .eq('organization_id', orgId)
-        .eq('platform', platform);
-      if (error || !data || !active) return;
-
-      const local: T[] = JSON.parse(localStorage.getItem(localKey) || '[]');
-      const uploadedKey = `${localKey}_saved`;
-      // Accounts added before the list moved to the database are uploaded once.
-      if (data.length === 0 && local.length > 0 && !localStorage.getItem(uploadedKey)) {
-        await saveSocialAccounts(orgId, platform, local.map(toSaved));
-        localStorage.setItem(uploadedKey, '1');
-        return;
-      }
-      localStorage.setItem(uploadedKey, '1');
-      setItems(
-        data.map((row) => {
-          const saved: SavedSocialAccount = {
-            externalId: row.external_id,
-            name: row.account_name,
-            businessId: row.business_id || '',
-            pictureUrl: row.profile_picture_url || undefined,
-          };
-          const known = local.find((item) => item.id === saved.externalId);
-          return known ? { ...known, assignedBusinessId: saved.businessId } : fromSaved(saved);
-        })
-      );
-    })().catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [orgId, platform, localKey]);
+export function useSocialAccounts(orgId: string, platform: SocialPlatform) {
+  return useQuery({
+    queryKey: ['social-accounts', orgId, platform],
+    enabled: isUuid(orgId),
+    refetchInterval: 30_000,
+    queryFn: () => fetchSocialAccounts(orgId, platform),
+  });
 }

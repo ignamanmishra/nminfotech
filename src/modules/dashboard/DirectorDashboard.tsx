@@ -32,6 +32,7 @@ import {
   type DirectorPostRecord,
 } from '@/services/saas/directorDashboardService';
 import { PageHero } from '@/components/ui/PageHero';
+import { PlanAlerts } from '@/modules/calendar/PlanAlerts';
 
 const EMPTY_METRICS: DirectorMetricsSummary = {
   marketingSpend: 0,
@@ -169,6 +170,8 @@ export const DirectorDashboard: React.FC = () => {
           </>
         }
       />
+
+      <PlanAlerts />
 
       {loadState === 'error' && (
         <div className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between">

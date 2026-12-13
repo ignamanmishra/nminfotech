@@ -1,609 +1,328 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, ExternalLink, Plus, Trash2, X } from 'lucide-react';
+import { PageContainer } from '@/layouts/PageContainer';
+import { PageHero } from '@/components/ui/PageHero';
+import { ConfirmDialog } from '@/components/ui/AccountDialogs';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
-import {
-  CalendarScheduleRecord,
-  fetchCalendarItems,
-  createCalendarItem,
-} from '@/services/saas/publishingService';
-import {
-  Calendar as CalendarIcon,
-  Filter,
-  Clock,
-  CheckCircle2,
-  AlertTriangle,
-  Send,
-  UserCheck,
-  Building2,
-  PlusCircle,
-  X,
-} from 'lucide-react';
-import { PageHero } from '@/components/ui/PageHero';
+import { CalendarEntry, PLAN_KINDS, PlanKind, PlanStatus, deletePlan, fetchPlan, setPlanStatus } from '@/services/api/planItems';
+import { fetchCalendarItems } from '@/services/saas/publishingService';
+import { AddPlanDialog, MediaPreview, ReminderDialog } from './PlanDialogs';
 
-type CalendarScheduleItem = CalendarScheduleRecord;
+/** yyyy-mm-dd in the viewer's own time zone. */
+export const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const isOverdue = (entry: CalendarEntry, today: string) => entry.date < today && entry.status !== 'done';
+
+const STATUS: Record<PlanStatus | 'overdue', { label: string; chip: string }> = {
+  planned: { label: 'Planned', chip: 'bg-indigo-100 text-indigo-800' },
+  pending_approval: { label: 'Waiting for director', chip: 'bg-amber-100 text-amber-900' },
+  approved: { label: 'Approved', chip: 'bg-sky-100 text-sky-800' },
+  rejected: { label: 'Rejected', chip: 'bg-rose-100 text-rose-800' },
+  done: { label: 'Done', chip: 'bg-emerald-100 text-emerald-800' },
+  overdue: { label: 'Date passed', chip: 'bg-red-600 text-white' },
+};
+
+/** The plan, plus posts already queued or published from the Content Studio. */
+async function fetchWholePlan(orgId: string): Promise<CalendarEntry[]> {
+  const [entries, jobs] = await Promise.all([fetchPlan(orgId), fetchCalendarItems(orgId)]);
+  const posts = jobs.map((job): CalendarEntry => ({
+    id: `publish_jobs:${job.id}`,
+    kind: job.channel in PLAN_KINDS ? (job.channel as PlanKind) : 'other',
+    title: job.title,
+    date: job.date,
+    status: job.stage === 'completed' ? 'done' : 'approved',
+    details: '',
+    unitId: null,
+    openAt: '/publishing',
+  }));
+  return [...entries, ...posts];
+}
+
+export function useCalendarPlan() {
+  const { user } = useAuth();
+  const orgId = (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) || user?.organizationId || '';
+  const plan = useQuery({
+    queryKey: ['plan', orgId],
+    enabled: /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(orgId),
+    refetchInterval: 30_000,
+    queryFn: () => fetchWholePlan(orgId),
+  });
+  return { orgId, plan };
+}
 
 export const CalendarModule: React.FC = () => {
-  const { businesses, selectedBusinessId } = useBusiness();
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const { businesses } = useBusiness();
+  const { orgId, plan } = useCalendarPlan();
+  const queryClient = useQueryClient();
+  const today = localDay(new Date());
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [selected, setSelected] = useState(today);
+  const [kind, setKind] = useState<PlanKind | 'all'>('all');
+  const [unit, setUnit] = useState('all');
+  const [view, setView] = useState<'day' | 'overdue' | 'approval'>('day');
+  const [dialog, setDialog] = useState<'add' | 'reminders' | null>(null);
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
+  const [removing, setRemoving] = useState<CalendarEntry | null>(null);
+  const [problem, setProblem] = useState('');
 
-  const [items, setItems] = useState<CalendarScheduleItem[]>([]);
+  const canApprove = Boolean(user?.isSuperAdmin) || user?.role === 'director' || user?.role === 'super_admin';
+  const entries = (plan.data ?? []).filter((e) => (kind === 'all' || e.kind === kind) && (unit === 'all' || !e.unitId || e.unitId === unit));
+  const overdue = entries.filter((e) => isOverdue(e, today));
+  const waiting = entries.filter((e) => e.status === 'pending_approval');
+  const monthKey = localDay(month).slice(0, 7);
+  const inMonth = entries.filter((e) => e.date.startsWith(monthKey));
+  const shown = view === 'overdue' ? overdue : view === 'approval' ? waiting : entries.filter((e) => e.date === selected);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchCalendarItems(user?.organizationId).then((rows) => {
-      if (!cancelled) setItems(rows);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.organizationId]);
-  const [selectedUnit, setSelectedUnit] = useState<string>(
-    selectedBusinessId === 'all' ? 'all' : selectedBusinessId
-  );
-  const [filterChannel, setFilterChannel] = useState<string>('all');
-  const [filterMyTasks, setFilterMyTasks] = useState<boolean>(false);
-  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().slice(0, 10));
-
-  // New Event Modal State
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [newItemTitle, setNewItemTitle] = useState('');
-  const [newItemChannel, setNewItemChannel] = useState<CalendarScheduleItem['channel']>('instagram');
-  const [newItemUnit, setNewItemUnit] = useState<string>(businesses[0]?.id || 'all');
-  const [newItemDate, setNewItemDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [newItemTime, setNewItemTime] = useState<string>('11:00 AM');
-  const [newItemAssignee, setNewItemAssignee] = useState<string>(user?.fullName || 'Team Member');
-  const [newItemNotes, setNewItemNotes] = useState('');
-
-  const currentMonthName = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-
-  const handleToggleComplete = (id: string) => {
-    setItems((prev) =>
-      prev.map((it) =>
-        it.id === id
-          ? { ...it, stage: it.stage === 'completed' ? 'approved' : 'completed' }
-          : it
-      )
-    );
-  };
-
-  const handleCreateScheduleItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const unitObj = businesses.find((b) => b.id === newItemUnit);
-    const draftItem: Omit<CalendarScheduleItem, 'id'> = {
-      title: newItemTitle || 'New Scheduled Post',
-      channel: newItemChannel,
-      businessId: newItemUnit,
-      businessName: unitObj?.name || 'Workspace Unit',
-      date: newItemDate,
-      time: newItemTime,
-      assignedTo: newItemAssignee,
-      assignedRole: 'Content Specialist',
-      stage: 'approved',
-      proofRequired: false,
-      notes: newItemNotes,
-    };
-
-    if (user?.organizationId) {
-      const res = await createCalendarItem(user.organizationId, draftItem);
-      if (res.success && res.record) {
-        setItems((prev) => [res.record!, ...prev]);
-      } else {
-        setItems((prev) => [{ ...draftItem, id: `TSK-${Date.now()}` }, ...prev]);
-      }
-    }
-    setIsAddModalOpen(false);
-    setNewItemTitle('');
-    setNewItemNotes('');
-  };
-
-  const handleSendReminder = (item: CalendarScheduleItem, type: 'prior' | 'today' | 'director') => {
-    const directLink = `${window.location.origin}/tasks?id=${item.id}`;
-    let message = '';
-
-    if (type === 'director') {
-      message = `🔔 DIRECTOR APPROVAL REMINDER:\n\nTask ID: [${item.id}]\nTitle: "${item.title}"\nUnit: ${item.businessName}\nScheduled Date: ${item.date}\nStatus: Director has not approved yet.\n\nReview & Approve here: ${directLink}`;
-    } else if (type === 'prior') {
-      message = `🗓️ TOMORROW'S TASK REMINDER:\n\nNamaste ${item.assignedTo} ji,\nKal aapka yeh task scheduled hai:\nTask ID: [${item.id}]\nTitle: "${item.title}"\nChannel: ${item.channel.toUpperCase()}\nDue: ${item.date} (${item.time || 'All Day'})\n\nOpen details: ${directLink}`;
-    } else {
-      message = `⚡ TODAY'S DUE TASK REMINDER:\n\nNamaste ${item.assignedTo} ji,\nAaj aapka yeh task complete hona hai:\nTask ID: [${item.id}]\nTitle: "${item.title}"\nIf completed, please upload proof and mark done: ${directLink}`;
-    }
-
-    const encoded = encodeURIComponent(message);
-    window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank');
-  };
-
-  // Filter items
-  const filteredItems = items.filter((it) => {
-    const matchesBusiness = selectedUnit === 'all' || it.businessId === selectedUnit;
-    const matchesChannel = filterChannel === 'all' || it.channel === filterChannel;
-    const matchesMyWork =
-      !filterMyTasks ||
-      (user?.fullName && it.assignedTo.toLowerCase().includes(user.fullName.toLowerCase())) ||
-      it.assignedTo === 'Naman Mishra';
-    return matchesBusiness && matchesChannel && matchesMyWork;
+  const offset = month.getDay();
+  const cells = Array.from({ length: Math.ceil((offset + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7) * 7 }, (_, i) => {
+    const date = new Date(month.getFullYear(), month.getMonth(), i - offset + 1);
+    return { key: localDay(date), day: date.getDate(), inside: date.getMonth() === month.getMonth() };
   });
 
-  const calendarDays = [
-    { day: 27, dateStr: '2026-11-27', isCurrent: false },
-    { day: 28, dateStr: '2026-11-28', isCurrent: true },
-    { day: 29, dateStr: '2026-11-29', isCurrent: true },
-    { day: 30, dateStr: '2026-11-30', isCurrent: true },
-    { day: 1, dateStr: '2026-12-01', isCurrent: true },
-    { day: 2, dateStr: '2026-12-02', isCurrent: true },
-    { day: 3, dateStr: '2026-12-03', isCurrent: true },
-  ];
-
-  // Reach and Performance Metrics computed for active unit
-  const activeUnitMetrics = {
-    totalPosts: filteredItems.length,
-    completed: filteredItems.filter((i) => i.stage === 'completed').length,
-    totalReach: selectedUnit === 'sbh-women' ? '124,500' : selectedUnit === 'sbh-eye' ? '94,200' : '68,400',
-    topChannel: selectedUnit === 'sbh-women' ? 'Instagram Reels (68.4k)' : 'YouTube Channel (54.2k)',
+  const reload = () => queryClient.invalidateQueries({ queryKey: ['plan', orgId] });
+  const change = async (action: () => Promise<unknown>) => {
+    setProblem('');
+    try {
+      await action();
+      await reload();
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'Could not save the change.');
+    }
   };
-
-  const currentUnitName =
-    selectedUnit === 'all'
-      ? 'All Operating Units'
-      : businesses.find((b) => b.id === selectedUnit)?.name || 'Selected Unit';
+  const shift = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1));
+  const action = 'min-h-[38px] px-3.5 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer';
+  const longDate = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
-    <div className="space-y-6 pb-12">
-      {/* Header */}
+    <PageContainer>
       <PageHero
-        eyebrow="Date-wise tracking"
-        icon={<CalendarIcon className="w-7 h-7" />}
-        title={<>Unit-Wise Publishing & Operations Calendar</>}
-        subtitle={<>Plan, Approve, Assign, and Track Multi-Channel Posts, Reels, GMB Updates, and Camps with WhatsApp Reminders.</>}
+        eyebrow="One plan for everything"
+        icon={<CalendarDays className="w-7 h-7" />}
+        title="Marketing Calendar"
+        subtitle="What is planned on which day, what is pending, what needs approval and what was missed."
         actions={
           <>
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
-          >
-            <PlusCircle size={14} />
-            <span>Schedule Post / Event</span>
-          </button>
-
-          <button
-            onClick={() => setFilterMyTasks(!filterMyTasks)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-              filterMyTasks
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <UserCheck size={14} />
-            <span>{filterMyTasks ? 'My Tasks' : 'My Tasks Filter'}</span>
-          </button>
-        
+            <button type="button" onClick={() => setDialog('reminders')} className="min-h-[44px] px-4 rounded-2xl bg-white/10 border border-white/25 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer">
+              <Bell className="w-4 h-4" /> Reminder emails
+            </button>
+            <button type="button" onClick={() => setDialog('add')} disabled={!orgId} className="min-h-[44px] px-5 rounded-2xl bg-white text-[#0B1026] text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-xl">
+              <Plus className="w-4 h-4" /> Add plan
+            </button>
           </>
         }
       />
 
-      {/* UNIT SELECTOR BAR */}
-      <div className="fluent-card p-3 bg-white border border-slate-200 rounded-2xl space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-            <Building2 size={14} className="text-[#5B5BF6]" />
-            <span>Calendar Unit Scope:</span>
-          </span>
-          <span className="text-[11px] font-semibold text-slate-400">
-            Showing separate calendar plan for: <strong className="text-slate-800">{currentUnitName}</strong>
-          </span>
+      {(problem || plan.error) && (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 text-rose-700 text-sm font-semibold p-4 flex items-center justify-between gap-3">
+          <span>{problem || (plan.error as Error).message}</span>
+          <button type="button" onClick={() => void plan.refetch()} className="underline cursor-pointer">Retry</button>
         </div>
+      )}
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            onClick={() => setSelectedUnit('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-              selectedUnit === 'all'
-                ? 'bg-[#5B5BF6] text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            All Units Overview
-          </button>
-          {businesses.map((b) => (
-            <button
-              key={b.id}
-              onClick={() => setSelectedUnit(b.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                selectedUnit === b.id
-                  ? 'bg-[#5B5BF6] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {b.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* MONTHLY OUTPUT & REACH SUMMARY CARD */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="fluent-card p-4 border-l-4 border-l-indigo-600 space-y-1">
-          <div className="text-[11px] uppercase font-bold text-slate-400">Scheduled Posts & Activations</div>
-          <div className="text-2xl font-bold text-slate-900">{activeUnitMetrics.totalPosts} Items</div>
-          <div className="text-[11px] text-slate-500 font-medium">In {currentUnitName} calendar</div>
-        </div>
-        <div className="fluent-card p-4 border-l-4 border-l-emerald-600 space-y-1">
-          <div className="text-[11px] uppercase font-bold text-slate-400">Completed & Published</div>
-          <div className="text-2xl font-bold text-emerald-600">{activeUnitMetrics.completed} Published</div>
-          <div className="text-[11px] text-slate-500 font-medium">100% on-time execution SLA</div>
-        </div>
-        <div className="fluent-card p-4 border-l-4 border-l-purple-600 space-y-1">
-          <div className="text-[11px] uppercase font-bold text-slate-400">Monthly Organic Patient Reach</div>
-          <div className="text-2xl font-bold text-[#5B5BF6]">{activeUnitMetrics.totalReach}</div>
-          <div className="text-[11px] text-slate-500 font-medium">Verified across IG, FB, YT & GMB</div>
-        </div>
-        <div className="fluent-card p-4 border-l-4 border-l-amber-500 space-y-1">
-          <div className="text-[11px] uppercase font-bold text-slate-400">Top Growth Channel</div>
-          <div className="text-xs font-bold text-amber-800 pt-2 truncate">{activeUnitMetrics.topChannel}</div>
-          <div className="text-[11px] text-slate-500 font-medium">Highest engagement velocity</div>
-        </div>
-      </div>
-
-      {/* INTERACTIVE DATE STRIP */}
-      <div className="fluent-card p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
-            <Clock size={15} className="text-[#5B5BF6]" />
-            <span>Select Date Schedule ({currentMonthName})</span>
-          </div>
-          <span className="text-[11px] font-bold text-slate-400">
-            Selected: <strong className="text-slate-800">{selectedDate}</strong>
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-          {calendarDays.map((d) => {
-            const dayItems = items.filter((it) => it.date === d.dateStr);
-            const isSelected = selectedDate === d.dateStr;
-            const hasEscalated = dayItems.some((it) => it.stage === 'escalated');
-
-            return (
-              <button
-                key={d.dateStr}
-                onClick={() => setSelectedDate(d.dateStr)}
-                className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center justify-between min-h-24 ${
-                  isSelected
-                    ? 'border-[#5B5BF6] bg-[#EEF0FF]/80 ring-2 ring-[#5B5BF6]/30 shadow-xs'
-                    : 'border-slate-200 hover:border-indigo-200 bg-white'
-                }`}
-              >
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  {new Date(d.dateStr).toLocaleDateString('en-IN', { weekday: 'short' })}
-                </div>
-                <div className={`text-xl font-bold font-mono ${isSelected ? 'text-[#5B5BF6]' : 'text-slate-900'}`}>
-                  {d.day}
-                </div>
-                <div className="flex items-center gap-1 mt-1">
-                  {hasEscalated && (
-                    <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" title="Overdue Escalation" />
-                  )}
-                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                    {dayItems.length} Tasks
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* FILTER CHANNELS */}
-      <div className="fluent-card p-3 flex items-center gap-2 overflow-x-auto">
-        <Filter size={14} className="text-slate-400 ml-2" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { id: 'all', label: 'All Channels' },
-          { id: 'instagram', label: 'Instagram' },
-          { id: 'youtube', label: 'YouTube' },
-          { id: 'facebook', label: 'Facebook Page & Ads' },
-          { id: 'google_business', label: 'Google Business (GMB)' },
-          { id: 'whatsapp', label: 'WhatsApp Automation' },
-          { id: 'camp', label: 'Medical Camps' },
-          { id: 'print', label: 'Newspaper Print' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setFilterChannel(tab.id)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
-              filterChannel === tab.id
-                ? 'bg-[#EEF0FF] text-[#5B5BF6]'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {tab.label}
+          { label: 'This month', value: inMonth.length, tone: 'from-[#5B5BF6] to-[#8B5CF6]', icon: CalendarDays, show: 'day' as const },
+          { label: 'Done this month', value: inMonth.filter((e) => e.status === 'done').length, tone: 'from-emerald-500 to-teal-500', icon: Check, show: 'day' as const },
+          { label: 'Waiting for director', value: waiting.length, tone: 'from-amber-500 to-orange-500', icon: Clock, show: 'approval' as const },
+          { label: 'Date passed, pending', value: overdue.length, tone: 'from-rose-500 to-pink-600', icon: AlertTriangle, show: 'overdue' as const },
+        ].map(({ label, value, tone, icon: Icon, show }) => (
+          <button key={label} type="button" onClick={() => setView(show)} className={`text-left rounded-3xl bg-gradient-to-br ${tone} text-white p-4 flex items-center justify-between cursor-pointer`}>
+            <span>
+              <span className="block text-3xl font-bold">{value}</span>
+              <span className="block text-xs font-semibold text-white/85">{label}</span>
+            </span>
+            <Icon className="w-8 h-8 text-white/80" />
           </button>
         ))}
       </div>
 
-      {/* SCHEDULED WORKFLOW ITEMS */}
-      <div className="space-y-4">
-        {filteredItems.length === 0 ? (
-          <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/60">
-            <CheckCircle2 size={32} className="mx-auto text-emerald-500 mb-2" />
-            <h3 className="text-sm font-bold text-slate-800">No Tasks Scheduled</h3>
-            <p className="text-xs text-slate-400 mt-1">
-              Select another date or filter to view scheduled activations.
-            </p>
-          </div>
-        ) : (
-          filteredItems.map((item) => {
-            const isCompleted = item.stage === 'completed';
-            const isEscalated = item.stage === 'escalated';
-            const isAwaitingDirector = item.stage === 'pending_director_approval';
-
-            return (
-              <div
-                key={item.id}
-                className={`fluent-card p-5 space-y-4 border transition-all ${
-                  isEscalated
-                    ? 'border-rose-300 bg-rose-50/20'
-                    : isCompleted
-                    ? 'border-emerald-200 bg-emerald-50/10'
-                    : 'border-slate-100 hover:border-indigo-100'
-                }`}
-              >
-                {/* Header Row */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => handleToggleComplete(item.id)}
-                      className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all ${
-                        isCompleted
-                          ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 hover:border-[#5B5BF6]'
-                      }`}
-                      title="Mark as Completed"
-                    >
-                      {isCompleted && <CheckCircle2 size={16} />}
-                    </button>
-
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[11px] text-[#5B5BF6] bg-indigo-50 px-2 py-0.5 rounded-md">
-                          {item.id}
-                        </span>
-                        <h3 className={`text-sm font-bold tracking-tight ${isCompleted ? 'line-through text-slate-400' : 'text-slate-900'}`}>
-                          {item.title}
-                        </h3>
-                      </div>
-                      <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                        <span className="font-semibold text-slate-700">{item.businessName}</span>
-                        <span>•</span>
-                        <span>Scheduled: {item.date} {item.time && `(${item.time})`}</span>
-                        <span>•</span>
-                        <span className="uppercase font-bold text-[#5B5BF6]">{item.channel}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Stage Badges */}
-                  <div className="flex items-center gap-2">
-                    {isEscalated && (
-                      <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
-                        <AlertTriangle size={12} />
-                        OVERDUE ESCALATED
-                      </span>
-                    )}
-                    {isAwaitingDirector && (
-                      <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
-                        <Clock size={12} />
-                        AWAITING DIRECTOR APPROVAL
-                      </span>
-                    )}
-                    {isCompleted && (
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
-                        <CheckCircle2 size={12} />
-                        DONE
-                      </span>
-                    )}
-                    {item.stage === 'approved' && (
-                      <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-bold text-[11px] tracking-wider uppercase">
-                        ASSIGNED & APPROVED
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Assigned Details & Notes */}
-                <div className="p-3 bg-slate-50 rounded-xl text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border border-slate-100 font-medium">
-                  <div className="flex items-center gap-2 text-slate-600">
-                    <UserCheck size={14} className="text-[#5B5BF6]" />
-                    <span>
-                      Assigned To: <strong className="text-slate-900">{item.assignedTo}</strong> ({item.assignedRole})
-                    </span>
-                  </div>
-                  {item.notes && (
-                    <div className="text-[11px] text-slate-500 italic">
-                      "{item.notes}"
-                    </div>
-                  )}
-                </div>
-
-                {/* Workflow Actions & WhatsApp Reminders */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  <div className="flex items-center gap-2">
-                    {/* 1-Day Prior Reminder */}
-                    <button
-                      onClick={() => handleSendReminder(item, 'prior')}
-                      className="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1 transition-all"
-                    >
-                      <Send size={12} />
-                      <span>Send 1-Day Prior Reminder</span>
-                    </button>
-
-                    {/* Today Reminder */}
-                    <button
-                      onClick={() => handleSendReminder(item, 'today')}
-                      className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#5B5BF6] hover:bg-indigo-100 text-[11px] font-bold flex items-center gap-1 transition-all"
-                    >
-                      <Send size={12} />
-                      <span>Send Due Reminder</span>
-                    </button>
-
-                    {/* Director Approval Reminder */}
-                    {isAwaitingDirector && (
-                      <button
-                        onClick={() => handleSendReminder(item, 'director')}
-                        className="px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-[11px] font-bold flex items-center gap-1 transition-all"
-                      >
-                        <AlertTriangle size={12} />
-                        <span>Remind Director to Approve</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    onClick={() => handleToggleComplete(item.id)}
-                    className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      isCompleted
-                        ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                    }`}
-                  >
-                    {isCompleted ? 'Mark Incomplete' : 'Mark Task Done'}
-                  </button>
-                </div>
-              </div>
-            );
-          })
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {(['all', ...Object.keys(PLAN_KINDS)] as Array<PlanKind | 'all'>).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+            className={`shrink-0 min-h-[36px] px-4 rounded-full text-sm font-bold cursor-pointer ${kind === k ? 'bg-[#0B1026] text-white' : k === 'all' ? 'bg-white border border-slate-200 text-slate-700' : PLAN_KINDS[k].chip}`}
+          >
+            {k === 'all' ? 'Everything' : PLAN_KINDS[k].label}
+          </button>
+        ))}
+        {businesses.length > 0 && (
+          <select aria-label="Business unit" value={unit} onChange={(e) => setUnit(e.target.value)} className="shrink-0 min-h-[36px] rounded-full border border-slate-200 bg-white text-sm font-bold px-3">
+            <option value="all">All units</option>
+            {businesses.map((b) => (
+              <option key={b.id} value={b.id}>{b.name}</option>
+            ))}
+          </select>
         )}
       </div>
 
-      {/* SCHEDULE NEW POST / TASK MODAL */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <PlusCircle size={18} className="text-[#5B5BF6]" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  Schedule Post / Activation
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateScheduleItem} className="space-y-3 text-xs font-semibold text-slate-700">
-              <div>
-                <label className="block mb-1 text-slate-800 font-bold">Post / Task Title:</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Instagram Reel on Cataract Surgery Recovery"
-                  value={newItemTitle}
-                  onChange={(e) => setNewItemTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#5B5BF6]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block mb-1 text-slate-800 font-bold">Target Channel:</label>
-                  <select
-                    value={newItemChannel}
-                    onChange={(e) => setNewItemChannel(e.target.value as any)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
-                  >
-                    <option value="instagram">Instagram Reel / Feed</option>
-                    <option value="facebook">Facebook Page</option>
-                    <option value="youtube">YouTube Channel</option>
-                    <option value="google_business">Google Business (GMB)</option>
-                    <option value="whatsapp">WhatsApp Broadcast</option>
-                    <option value="camp">Health Camp</option>
-                    <option value="print">Newspaper Print</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block mb-1 text-slate-800 font-bold">Hospital Unit:</label>
-                  <select
-                    value={newItemUnit}
-                    onChange={(e) => setNewItemUnit(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
-                  >
-                    {businesses.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block mb-1 text-slate-800 font-bold">Scheduled Date:</label>
-                  <input
-                    type="date"
-                    required
-                    value={newItemDate}
-                    onChange={(e) => setNewItemDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
-                  />
-                </div>
-
-                <div>
-                  <label className="block mb-1 text-slate-800 font-bold">Scheduled Time:</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="11:00 AM"
-                    value={newItemTime}
-                    onChange={(e) => setNewItemTime(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block mb-1 text-slate-800 font-bold">Assigned Operator:</label>
-                <input
-                  type="text"
-                  required
-                  value={newItemAssignee}
-                  onChange={(e) => setNewItemAssignee(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50"
-                />
-              </div>
-
-              <div>
-                <label className="block mb-1 text-slate-800 font-bold">Operational Notes:</label>
-                <textarea
-                  rows={2}
-                  placeholder="Creative requirements, hook lines, or director sign-off notes..."
-                  value={newItemNotes}
-                  onChange={(e) => setNewItemNotes(e.target.value)}
-                  className="w-full p-2.5 text-xs rounded-xl border border-slate-200 bg-slate-50"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#5B5BF6] hover:bg-[#4A47E0] rounded-xl shadow-xs"
-                >
-                  Add to Calendar
-                </button>
-              </div>
-            </form>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px] items-start">
+        <section className="rounded-3xl border border-slate-200 bg-white overflow-hidden">
+          <div className="flex items-center justify-between gap-3 p-4 bg-gradient-to-r from-[#5B5BF6] via-[#8B5CF6] to-[#EC4899] text-white">
+            <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="p-2 rounded-xl bg-white/15 cursor-pointer"><ChevronLeft className="w-5 h-5" /></button>
+            <h2 className="text-lg font-bold">{month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</h2>
+            <button type="button" aria-label="Next month" onClick={() => shift(1)} className="p-2 rounded-xl bg-white/15 cursor-pointer"><ChevronRight className="w-5 h-5" /></button>
           </div>
-        </div>
+          <div className="grid grid-cols-7 text-center text-xs font-bold text-slate-500 bg-indigo-50">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} className="py-2">{d}</div>
+            ))}
+          </div>
+          {plan.isLoading ? (
+            <p role="status" className="p-16 text-center text-sm font-semibold text-slate-500">Loading your plan…</p>
+          ) : (
+            <div className="grid grid-cols-7">
+              {cells.map((cell) => {
+                const list = entries.filter((e) => e.date === cell.key);
+                const late = list.some((e) => isOverdue(e, today));
+                const chosen = view === 'day' && cell.key === selected;
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    aria-label={`${longDate(cell.key)}, ${list.length} plan(s)`}
+                    onClick={() => {
+                      setSelected(cell.key);
+                      setView('day');
+                    }}
+                    className={`min-h-[64px] sm:min-h-[104px] p-1.5 border-t border-r border-slate-100 text-left align-top flex flex-col gap-1 cursor-pointer ${
+                      chosen ? 'bg-indigo-50 ring-2 ring-inset ring-[#5B5BF6]' : late ? 'bg-rose-50' : 'bg-white hover:bg-slate-50'
+                    } ${cell.inside ? '' : 'opacity-40'}`}
+                  >
+                    <span className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${cell.key === today ? 'bg-[#0B1026] text-white' : 'text-slate-700'}`}>{cell.day}</span>
+                    <span className="flex flex-wrap gap-1 sm:hidden">
+                      {list.slice(0, 6).map((e) => (
+                        <span key={e.id} className={`w-2 h-2 rounded-full ${PLAN_KINDS[e.kind].dot}`} />
+                      ))}
+                    </span>
+                    <span className="hidden sm:flex flex-col gap-1 min-w-0 w-full">
+                      {list.slice(0, 3).map((e) => (
+                        <span key={e.id} className={`truncate rounded-md px-1.5 py-0.5 text-[11px] font-bold ${PLAN_KINDS[e.kind].chip}`}>
+                          {e.status === 'done' ? '✓ ' : isOverdue(e, today) ? '! ' : ''}
+                          {e.title}
+                        </span>
+                      ))}
+                      {list.length > 3 && <span className="text-[11px] font-bold text-slate-500">+{list.length - 3} more</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-3xl border border-slate-200 bg-white p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">
+              {view === 'overdue' ? 'Date passed, still pending' : view === 'approval' ? 'Waiting for director approval' : longDate(selected)}
+            </h2>
+            {view === 'day' && (
+              <button type="button" onClick={() => setDialog('add')} className={`${action} bg-indigo-50 text-indigo-700`}>
+                <Plus className="w-4 h-4" /> Add
+              </button>
+            )}
+          </div>
+          {shown.length === 0 && <p className="rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center text-sm text-slate-500">Nothing here.</p>}
+          {shown.map((entry) => {
+            const late = isOverdue(entry, today);
+            return (
+              <article key={entry.id} className={`rounded-2xl border p-3.5 space-y-2.5 ${late ? 'border-rose-300 bg-rose-50/60' : 'border-slate-200'}`}>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                  <span className={`rounded-full px-2.5 py-0.5 ${PLAN_KINDS[entry.kind].chip}`}>{PLAN_KINDS[entry.kind].label}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 ${STATUS[entry.status].chip}`}>{STATUS[entry.status].label}</span>
+                  {late && <span className={`rounded-full px-2.5 py-0.5 ${STATUS.overdue.chip}`}>{STATUS.overdue.label}</span>}
+                  <span className="text-slate-500">{view === 'day' ? '' : longDate(entry.date)}</span>
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 break-words">{entry.title}</h3>
+                <p className="text-xs text-slate-500">{businesses.find((b) => b.id === entry.unitId)?.name || 'Whole company'}</p>
+                {entry.details && <p className="text-sm text-slate-600 whitespace-pre-wrap break-words">{entry.details}</p>}
+                {entry.rejectReason && <p className="rounded-xl bg-rose-100 text-rose-800 text-xs font-semibold p-2.5">Rejected: {entry.rejectReason}</p>}
+                {entry.decidedBy && <p className="text-[11px] text-slate-400">Decision by {entry.decidedBy}</p>}
+                <MediaPreview entry={entry} />
+
+                {entry.openAt ? (
+                  <button type="button" onClick={() => navigate(entry.openAt!)} className={`${action} border border-slate-200 text-slate-700`}>
+                    <ExternalLink className="w-4 h-4" /> Open its page
+                  </button>
+                ) : rejecting?.id === entry.id ? (
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void change(() => setPlanStatus(entry.id, 'rejected', { reason: rejecting.reason.trim(), decidedBy: user?.fullName || 'Director' }));
+                      setRejecting(null);
+                    }}
+                  >
+                    <input autoFocus required aria-label="Reason for rejection" value={rejecting.reason} onChange={(e) => setRejecting({ id: entry.id, reason: e.target.value })} placeholder="Why is it rejected?" className="flex-1 min-w-0 px-3 rounded-xl border border-slate-200 text-sm" />
+                    <button type="submit" className={`${action} bg-rose-600 text-white`}>Reject</button>
+                    <button type="button" aria-label="Cancel rejection" onClick={() => setRejecting(null)} className={`${action} border border-slate-200`}><X className="w-4 h-4" /></button>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {entry.status === 'pending_approval' && canApprove && (
+                      <>
+                        <button type="button" onClick={() => void change(() => setPlanStatus(entry.id, 'approved', { decidedBy: user?.fullName || 'Director' }))} className={`${action} bg-emerald-600 text-white`}>
+                          <Check className="w-4 h-4" /> Approve
+                        </button>
+                        <button type="button" onClick={() => setRejecting({ id: entry.id, reason: '' })} className={`${action} bg-rose-50 text-rose-700`}>
+                          <X className="w-4 h-4" /> Reject
+                        </button>
+                      </>
+                    )}
+                    {(entry.status === 'planned' || entry.status === 'approved') && (
+                      <button type="button" onClick={() => void change(() => setPlanStatus(entry.id, 'done'))} className={`${action} bg-gradient-to-r from-[#5B5BF6] to-[#8B5CF6] text-white`}>
+                        <Check className="w-4 h-4" /> Mark done
+                      </button>
+                    )}
+                    {entry.status === 'rejected' && (
+                      <button type="button" onClick={() => void change(() => setPlanStatus(entry.id, 'pending_approval'))} className={`${action} bg-amber-100 text-amber-900`}>
+                        Send again
+                      </button>
+                    )}
+                    <button type="button" aria-label={`Delete ${entry.title}`} onClick={() => setRemoving(entry)} className={`${action} border border-slate-200 text-rose-600 ml-auto`}>
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      </div>
+
+      {dialog === 'add' && (
+        <AddPlanDialog
+          orgId={orgId}
+          date={selected}
+          unitId={unit === 'all' ? null : unit}
+          units={businesses}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            void reload();
+          }}
+        />
       )}
-    </div>
+      {dialog === 'reminders' && <ReminderDialog orgId={orgId} onClose={() => setDialog(null)} />}
+      <ConfirmDialog
+        open={removing !== null}
+        title="Delete this plan?"
+        message={`"${removing?.title}" and its uploaded file are removed.`}
+        confirmLabel="Delete"
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          const target = removing;
+          setRemoving(null);
+          if (target) void change(() => deletePlan(target));
+        }}
+      />
+    </PageContainer>
   );
 };

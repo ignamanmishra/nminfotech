@@ -1,8 +1,10 @@
 // "Forgot password": emails a one-time code from info@namanmishra.in.
 // No login, so every field is untrusted and requests are rate limited. The owner chose to tell
 // people when an email is not registered; the code is only ever sent to that account's own email.
-// The browser checks the code with Supabase Auth (verifyOtp, type "recovery").
+// action "request" emails a 6-digit code (10 minutes, 5 tries). action "verify" checks it and
+// returns a one-time Supabase token that the browser exchanges for a recovery session.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { codeEmail } from './email.ts';
 
 const SUPPORT = 'info@namanmishra.in';
 const FROM = 'RIAVRA Automation Cloud <info@namanmishra.in>';
@@ -27,21 +29,17 @@ async function sha256(text: string) {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-const codeEmail = (code: string) => `<!DOCTYPE html><html><body style="margin:0;padding:24px 12px;background:#F1F0FF;font-family:'Segoe UI',Arial,sans-serif;color:#0F172A;">
-<table role="presentation" align="center" width="560" cellspacing="0" cellpadding="0" style="max-width:560px;width:100%;margin:0 auto;background:#FFFFFF;border-radius:22px;overflow:hidden;box-shadow:0 12px 34px rgba(91,91,246,.2);">
-<tr><td align="center" style="background:#5B5BF6;background:linear-gradient(120deg,#4F46E5,#7C3AED,#EC4899);padding:34px 28px;color:#FFFFFF;">
-<img src="${SITE}/icon-192.png" width="64" height="64" alt="RIAVRA" style="border-radius:16px;border:3px solid rgba(255,255,255,.6);">
-<div style="font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-top:12px;">RIAVRA Automation Cloud</div>
-<div style="font-size:25px;font-weight:800;margin-top:8px;">Reset your password 🔐</div></td></tr>
-<tr><td align="center" style="padding:30px 28px 8px;">
-<div style="font-size:15px;line-height:1.7;color:#475569;">Enter this one-time code on the password page:</div>
-<div style="margin:20px auto;display:inline-block;padding:18px 30px;border-radius:18px;background:#EEF0FF;border:2px dashed #7C3AED;font-family:Consolas,'Courier New',monospace;font-size:38px;font-weight:800;letter-spacing:10px;color:#4F46E5;">${code}</div>
-<div style="font-size:13px;color:#64748B;">The code works once, for a limited time. Only the newest code is valid.</div></td></tr>
-<tr><td style="padding:18px 28px 26px;">
-<div style="padding:14px 16px;border-radius:14px;background:#FFF7ED;font-size:13px;line-height:1.6;color:#9A3412;"><strong>Never share this code.</strong> Our team will not ask you for it. If you did not request it, ignore this email: your password stays as it is.</div></td></tr>
-<tr><td style="background:#1E1B4B;color:#C7D2FE;padding:18px 28px;font-size:12px;text-align:center;">
-<a href="${SITE}" style="color:#FFFFFF;font-weight:700;text-decoration:none;">digikhojindia.online</a> &nbsp;·&nbsp; ${SUPPORT}<br>Founder: Naman Mishra</td></tr>
-</table></body></html>`;
+const CODE_MINUTES = 10;
+const MAX_TRIES = 5;
+
+/** Six random digits without bias. */
+function newCode(): string {
+  const limit = 4294967296 - (4294967296 % 1000000);
+  const buffer = new Uint32Array(1);
+  do crypto.getRandomValues(buffer);
+  while (buffer[0] >= limit);
+  return String(buffer[0] % 1000000).padStart(6, '0');
+}
 
 Deno.serve(async (req: Request) => {
   const headers = cors(req);
@@ -64,6 +62,46 @@ Deno.serve(async (req: Request) => {
     const emailHash = await sha256(`${email}|${secret}`);
     const ipHash = await sha256(`${ip}|${secret}`);
 
+    if (body.action === 'verify') {
+      const code = typeof body.code === 'string' ? body.code.trim() : '';
+      const wrong = () => reply({ error: 'That code is wrong or has expired. Check the newest email or ask for a new code.' }, 400);
+      if (!/^\d{6}$/.test(code)) return wrong();
+      const { data: row, error: readError } = await admin
+        .from('password_otp_requests')
+        .select('id, code_hash, attempts, expires_at, used_at')
+        .eq('email_hash', emailHash)
+        .not('code_hash', 'is', null)
+        .order('id', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (readError) throw readError;
+      if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) return wrong();
+      if (row.attempts >= MAX_TRIES) return reply({ error: 'Too many wrong tries. Please ask for a new code.' }, 429);
+      // Counted before comparing, and only if nobody else counted in between, so parallel guesses cannot skip the limit.
+      const { data: counted, error: countError } = await admin
+        .from('password_otp_requests')
+        .update({ attempts: row.attempts + 1 })
+        .eq('id', row.id)
+        .eq('attempts', row.attempts)
+        .select('id');
+      if (countError) throw countError;
+      if (!counted?.length || (await sha256(`${code}|${email}|${secret}`)) !== row.code_hash) return wrong();
+
+      const { data: claimed, error: claimError } = await admin
+        .from('password_otp_requests')
+        .update({ used_at: new Date().toISOString() })
+        .eq('id', row.id)
+        .is('used_at', null)
+        .select('id');
+      if (claimError) throw claimError;
+      if (!claimed?.length) return wrong();
+      const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email });
+      const tokenHash = data?.properties?.hashed_token;
+      if (error || !tokenHash) throw error || new Error('no token generated');
+      return reply({ ok: true, tokenHash });
+    }
+
+
     const count = async (ms: number, column?: string, value?: string) => {
       let query = admin
         .from('password_otp_requests')
@@ -81,7 +119,11 @@ Deno.serve(async (req: Request) => {
     ) {
       return reply({ error: 'Too many code requests. Please wait an hour or email info@namanmishra.in.' }, 429);
     }
-    const { error: logError } = await admin.from('password_otp_requests').insert({ email_hash: emailHash, ip_hash: ipHash });
+    const { data: request, error: logError } = await admin
+      .from('password_otp_requests')
+      .insert({ email_hash: emailHash, ip_hash: ipHash })
+      .select('id')
+      .single();
     if (logError) throw logError;
 
     // Only registered emails get a code. The limits above also stop anyone from testing many addresses.
@@ -89,8 +131,14 @@ Deno.serve(async (req: Request) => {
     if (error?.status === 404 || error?.code === 'user_not_found') {
       return reply({ error: 'This email is not registered. Check the spelling or register your company first.' }, 404);
     }
-    const code = data?.properties?.email_otp;
-    if (error || !code) throw error || new Error('no code generated');
+    if (error || !data?.user) throw error || new Error('account lookup failed');
+
+    const code = newCode();
+    const { error: codeError } = await admin
+      .from('password_otp_requests')
+      .update({ code_hash: await sha256(`${code}|${email}|${secret}`), expires_at: new Date(Date.now() + CODE_MINUTES * 60_000).toISOString() })
+      .eq('id', request.id);
+    if (codeError) throw codeError;
 
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -100,7 +148,7 @@ Deno.serve(async (req: Request) => {
         to: [email],
         reply_to: SUPPORT,
         subject: `${code} is your RIAVRA password reset code`,
-        html: codeEmail(code),
+        html: codeEmail(code, CODE_MINUTES),
       }),
     });
     if (!res.ok) {

@@ -173,7 +173,8 @@ describe('Phase 20 Live Bug Fixes', () => {
     expect(yt).not.toContain('ResponsiveContainer');
 
     expect(ig).toContain('BarChart');
-    expect(ig).toContain('nm_ig_posts_${effectiveOrgId}');
+    // Posts are read live from Meta and never kept in the browser.
+    expect(ig).not.toContain('localStorage');
     expect(ig).toContain('/media?fields=');
 
     expect(reviews).toContain('isGoogleAuthCredentialError');

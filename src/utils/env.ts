@@ -14,7 +14,14 @@ const envSchema = z.object({
     .default('true'),
 });
 
-const parsed = envSchema.safeParse(import.meta.env);
+// Each value is named: passing import.meta.env as a whole would copy every VITE_ value, secrets included, into the public files.
+const parsed = envSchema.safeParse({
+  VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
+  VITE_SUPABASE_ANON_KEY: import.meta.env.VITE_SUPABASE_ANON_KEY,
+  VITE_APP_ENV: import.meta.env.VITE_APP_ENV,
+  VITE_ENABLE_MOCK_DATA: import.meta.env.VITE_ENABLE_MOCK_DATA,
+  VITE_ENABLE_AI_ASSISTANT_MOCK: import.meta.env.VITE_ENABLE_AI_ASSISTANT_MOCK,
+});
 
 if (!parsed.success) {
   console.warn('⚠️ Environment variable configuration warnings:', parsed.error.format());
