@@ -5,7 +5,7 @@ export const HospitalFooter: React.FC = () => {
     <footer className="w-full py-3 px-6 border-t border-[#E6E8F0] bg-white/90 text-[#5B647A] text-[12px] flex flex-col sm:flex-row items-center justify-between gap-3 mt-auto">
       <div className="flex items-center gap-2.5">
         <img
-          src="/RIAVRA_Complete_Antigravity_UI_UX_Package/riavra-logo.svg"
+          src="/riavra-logo.svg"
           alt="RIAVRA Automation Cloud"
           className="w-6 h-6 rounded-md object-contain bg-white p-0.5 border border-[#E6E8F0]"
         />

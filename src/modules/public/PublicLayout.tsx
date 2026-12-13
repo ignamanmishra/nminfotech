@@ -30,30 +30,31 @@ interface PublicLayoutProps {
 }
 
 const PRODUCT_MENU = [
-  { label: 'Platform Overview', to: '/platform', desc: 'Unified multi-tenant architecture', icon: Layers, color: 'text-[#5B5BF6] bg-[#EEF0FF]' },
-  { label: 'All Features', to: '/features', desc: 'Complete module directory', icon: Sparkles, color: 'text-[#7C3AED] bg-[#F3E8FF]' },
-  { label: 'Product Tour', to: '/product-tour', desc: 'Interactive workspace walkthrough', icon: BarChart3, color: 'text-[#168BFA] bg-[#E0F2FE]' },
-  { label: 'AI Automation', to: '/features/ai-studio', desc: 'Gemini-powered drafting & replies', icon: Sparkles, color: 'text-[#E83EBC] bg-[#FCE7F3]' },
-  { label: 'Automation Builder', to: '/features/automation-builder', desc: 'Event-driven workflow rules', icon: Workflow, color: 'text-[#12BDEB] bg-[#E0F7FA]' },
-  { label: 'CRM & Sales Management', to: '/features/crm', desc: 'Leads, contacts & pipeline', icon: Users, color: 'text-[#13B981] bg-[#ECFDF5]' },
-  { label: 'Social Media Management', to: '/features/social-publishing', desc: 'FB, IG, YouTube & LinkedIn', icon: Share2, color: 'text-[#168BFA] bg-[#EFF6FF]' },
-  { label: 'Campaign Management', to: '/features/campaigns', desc: 'Multi-channel campaign tracking', icon: Megaphone, color: 'text-[#F59E0B] bg-[#FEF3C7]' },
-  { label: 'Content Studio', to: '/features/content-studio', desc: 'Drafts, media & scheduling', icon: BookOpen, color: 'text-[#5B5BF6] bg-[#EEF0FF]' },
-  { label: 'Projects & Tasks', to: '/features/tasks', desc: 'Task boards & assignments', icon: FolderKanban, color: 'text-[#13B981] bg-[#ECFDF5]' },
-  { label: 'Director Approval System', to: '/features/approvals', desc: 'Multi-level sign-off gates', icon: ShieldCheck, color: 'text-[#7C3AED] bg-[#F3E8FF]' },
-  { label: 'API & Developer Platform', to: '/features/developer-api', desc: 'Webhooks, keys & Edge APIs', icon: Code2, color: 'text-[#0F172A] bg-[#F1F5F9]' },
+  { label: 'All Features', to: '/features', desc: 'Everything with live status', icon: Sparkles, color: 'text-violet-700 bg-violet-100' },
+  { label: 'Automation Included', to: '/automation', desc: 'No extra charge per reply', icon: Workflow, color: 'text-emerald-700 bg-emerald-100' },
+  { label: 'Google Reviews', to: '/features/google-reviews', desc: 'Live review inbox', icon: Bell, color: 'text-amber-700 bg-amber-100' },
+  { label: 'Automatic Replies', to: '/features/ai-review-replies', desc: 'AI replies from review text', icon: Sparkles, color: 'text-pink-700 bg-pink-100' },
+  { label: 'Complaint Alerts', to: '/features/complaint-alerts', desc: 'Email your managers', icon: Bell, color: 'text-rose-700 bg-rose-100' },
+  { label: 'Director Approvals', to: '/features/director-approvals', desc: 'Sign-off with history', icon: ShieldCheck, color: 'text-indigo-700 bg-indigo-100' },
+  { label: 'CRM & Follow-ups', to: '/features/crm', desc: 'Leads and pipeline', icon: Users, color: 'text-teal-700 bg-teal-100' },
+  { label: 'Campaigns', to: '/features/campaigns', desc: 'Budgets and timelines', icon: Megaphone, color: 'text-orange-700 bg-orange-100' },
+  { label: 'Tasks', to: '/features/tasks', desc: 'Owners and due dates', icon: FolderKanban, color: 'text-sky-700 bg-sky-100' },
+  { label: 'AI Studio', to: '/features/ai-studio', desc: 'Captions and drafts', icon: BookOpen, color: 'text-violet-700 bg-violet-100' },
+  { label: 'Social Media', to: '/features/social-media', desc: 'Accounts per branch', icon: Share2, color: 'text-fuchsia-700 bg-fuchsia-100' },
+  { label: 'Reports', to: '/features/reports-analytics', desc: 'Dashboards per unit', icon: BarChart3, color: 'text-blue-700 bg-blue-100' },
 ];
 
 const SOLUTIONS_MENU = [
-  { label: 'Business Automation', to: '/solutions/businesses', desc: 'End-to-end operations' },
-  { label: 'Marketing Automation', to: '/solutions/marketing', desc: 'Campaigns & social publishing' },
-  { label: 'Sales Automation', to: '/solutions/sales', desc: 'CRM & lead conversion' },
-  { label: 'Workflow Automation', to: '/solutions/workflow', desc: 'Approvals & task routing' },
-  { label: 'Multi-Department', to: '/solutions/multi-department', desc: 'Unit-scoped workspaces' },
-  { label: 'Healthcare', to: '/industries/healthcare', desc: 'Clinic & hospital teams' },
-  { label: 'Marketing Agencies', to: '/industries/agencies', desc: 'Multi-client operations' },
-  { label: 'Startups & SMBs', to: '/industries/startups', desc: 'Lean growth teams' },
-  { label: 'Enterprises', to: '/industries/enterprises', desc: 'Governance & RLS isolation' },
+  { label: 'Hospitals & Clinics', to: '/industries/healthcare', desc: 'Careful review replies' },
+  { label: 'Salons & Spas', to: '/industries/salons-spas', desc: 'Fill more chairs' },
+  { label: 'Restaurants', to: '/industries/restaurants', desc: 'Outlet-wise alerts' },
+  { label: 'Hotels', to: '/industries/hotels', desc: 'Night-time coverage' },
+  { label: 'Schools & Coaching', to: '/industries/education', desc: 'Admission enquiries' },
+  { label: 'Real Estate', to: '/industries/real-estate', desc: 'Lead follow-ups' },
+  { label: 'Retail', to: '/industries/retail', desc: 'Local shoppers' },
+  { label: 'Automobile', to: '/industries/automobile', desc: 'Service complaints' },
+  { label: 'Agencies', to: '/industries/agencies', desc: 'Many clients' },
+  { label: 'All industries', to: '/industries', desc: 'Browse every playbook' },
 ];
 
 const RESOURCES_MENU = [
@@ -106,6 +107,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
       <ScrollProgressBar />
 
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-white/90 border-b border-[#E6E8F0]/80 shadow-xs">
+        <div aria-hidden="true" className="h-1 bg-gradient-to-r from-[#5B5BF6] via-fuchsia-500 to-orange-400" />
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-4">
           <Link to="/" className="shrink-0 group">
             <RiavraLogo variant="dark" subtitle="Automation Cloud" />
@@ -305,14 +307,14 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
                 Sign In
               </Link>
               <Link to="/register" className="h-10 rounded-xl bg-gradient-to-r from-[#5B5BF6] to-[#7C3AED] text-center leading-10 text-[13px] font-semibold text-white">
-                Get Started Free
+                Get Started
               </Link>
             </div>
           </div>
         )}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 bg-gradient-to-b from-white via-indigo-50/40 to-white">{children}</main>
 
       {/* Rich Multi-Column Footer */}
       <footer className="bg-[#0F172A] text-white border-t border-white/10">
@@ -321,11 +323,11 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
             <div className="lg:col-span-2 space-y-4">
               <RiavraLogo variant="light" subtitle="Automation Cloud" />
               <p className="text-[13px] text-indigo-200/80 leading-relaxed max-w-sm">
-                Independent multi-tenant SaaS platform unifying AI automation, social media publishing, CRM pipelines, campaign tracking, and Director approval workflows.
+                Google review automation, complaint alerts, approvals, CRM and campaign tracking for businesses. Plans from ₹599 per month.
               </p>
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-[12px] text-indigo-100">
                 <Building2 className="w-3.5 h-3.5 text-[#12BDEB]" />
-                <span>Managed by Naman Mishra</span>
+                <span>Founded and Managed by Naman Mishra</span>
               </div>
             </div>
 
@@ -333,20 +335,21 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
               <h3 className="text-[12px] font-bold uppercase tracking-wider text-indigo-300 mb-3">Product</h3>
               <ul className="space-y-2 text-[13px] text-indigo-100/80">
                 <li><Link to="/platform" className="hover:text-white">Platform Overview</Link></li>
+                <li><Link to="/automation" className="hover:text-white">Automation Included</Link></li>
                 <li><Link to="/features" className="hover:text-white">All Features</Link></li>
                 <li><Link to="/product-tour" className="hover:text-white">Product Tour</Link></li>
                 <li><Link to="/features/ai-studio" className="hover:text-white">AI Automation</Link></li>
-                <li><Link to="/features/social-publishing" className="hover:text-white">Social Media</Link></li>
-                <li><Link to="/features/approvals" className="hover:text-white">Director Approvals</Link></li>
+                <li><Link to="/features/social-media" className="hover:text-white">Social Media</Link></li>
+                <li><Link to="/features/director-approvals" className="hover:text-white">Director Approvals</Link></li>
               </ul>
             </div>
 
             <div>
               <h3 className="text-[12px] font-bold uppercase tracking-wider text-indigo-300 mb-3">Solutions</h3>
               <ul className="space-y-2 text-[13px] text-indigo-100/80">
-                <li><Link to="/solutions/businesses" className="hover:text-white">Business Automation</Link></li>
-                <li><Link to="/solutions/marketing" className="hover:text-white">Marketing Automation</Link></li>
-                <li><Link to="/solutions/sales" className="hover:text-white">Sales Automation</Link></li>
+                <li><Link to="/industries" className="hover:text-white">All Industries</Link></li>
+                <li><Link to="/industries/salons-spas" className="hover:text-white">Salons &amp; Spas</Link></li>
+                <li><Link to="/industries/restaurants" className="hover:text-white">Restaurants</Link></li>
                 <li><Link to="/industries/healthcare" className="hover:text-white">Healthcare</Link></li>
                 <li><Link to="/industries/agencies" className="hover:text-white">Marketing Agencies</Link></li>
                 <li><Link to="/industries/enterprises" className="hover:text-white">Enterprises</Link></li>
@@ -381,7 +384,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
 
           <div className="mt-12 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-[12px] text-indigo-200/70">
             <p>&copy; {new Date().getFullYear()} RIAVRA Automation Cloud. All rights reserved.</p>
-            <p className="font-semibold text-indigo-100">Managed by Naman Mishra</p>
+            <p className="font-semibold text-indigo-100">Founder: Naman Mishra · Managed by Naman Mishra</p>
           </div>
         </div>
       </footer>

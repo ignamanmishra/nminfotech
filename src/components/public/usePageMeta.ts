@@ -1,12 +1,17 @@
 import { useEffect } from 'react';
+import { SITE } from '@/modules/public/content/site';
 
 interface PageMetaOptions {
   title: string;
   description: string;
   canonicalPath?: string;
+  /** schema.org data for this page. */
+  jsonLd?: object;
 }
 
-export function usePageMeta({ title, description, canonicalPath }: PageMetaOptions) {
+export function usePageMeta({ title, description, canonicalPath, jsonLd }: PageMetaOptions) {
+  const jsonLdText = jsonLd ? JSON.stringify(jsonLd) : '';
+
   useEffect(() => {
     const fullTitle = title.includes('RIAVRA') ? title : `${title} | RIAVRA Automation Cloud`;
     document.title = fullTitle;
@@ -26,8 +31,7 @@ export function usePageMeta({ title, description, canonicalPath }: PageMetaOptio
     setMeta('meta[property="og:description"]', 'property', 'og:description', description);
 
     if (canonicalPath) {
-      const origin = window.location.origin;
-      const url = `${origin}${canonicalPath}`;
+      const url = `${SITE.url}${canonicalPath}`;
       let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
       if (!link) {
         link = document.createElement('link');
@@ -37,5 +41,14 @@ export function usePageMeta({ title, description, canonicalPath }: PageMetaOptio
       link.setAttribute('href', url);
       setMeta('meta[property="og:url"]', 'property', 'og:url', url);
     }
-  }, [title, description, canonicalPath]);
+
+    document.getElementById('page-jsonld')?.remove();
+    if (jsonLdText) {
+      const script = document.createElement('script');
+      script.id = 'page-jsonld';
+      script.type = 'application/ld+json';
+      script.textContent = jsonLdText;
+      document.head.appendChild(script);
+    }
+  }, [title, description, canonicalPath, jsonLdText]);
 }

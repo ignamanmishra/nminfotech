@@ -8,70 +8,74 @@ import { ContactPage } from '@/modules/public/ContactPage';
 import { PublicInfoPage } from '@/modules/public/PublicInfoPage';
 import { PrivacyPolicyPage } from '@/modules/public/PrivacyPolicyPage';
 import { TermsPage } from '@/modules/public/TermsPage';
+import { GuidesPage } from '@/modules/public/GuidesPage';
+import { AutomationPage } from '@/modules/public/AutomationPage';
 import { RegisterCompany } from '@/modules/auth/RegisterCompany';
 import { SaaSLogin } from '@/modules/auth/SaaSLogin';
-import { ForgotPasswordPage } from '@/modules/auth/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/modules/auth/ResetPasswordPage';
-import { VerifyEmailPage } from '@/modules/auth/VerifyEmailPage';
-import { InviteAcceptPage } from '@/modules/auth/InviteAcceptPage';
-import { AuthCallbackPage } from '@/modules/auth/AuthCallbackPage';
-import { OnboardingWizard } from '@/modules/onboarding/OnboardingWizard';
-import { OAuthCallback } from '@/modules/auth/OAuthCallback';
-import { SuperAdminPortal } from '@/modules/admin/SuperAdminPortal';
-import { DirectorDashboard } from '@/modules/dashboard/DirectorDashboard';
-import { CampaignsModule } from '@/modules/campaigns/CampaignsModule';
-import { ContentStudio } from '@/modules/publishing/ContentStudio';
-import { TasksModule } from '@/modules/tasks/TasksModule';
-import { UnifiedInbox } from '@/modules/inbox/UnifiedInbox';
-import { GoogleReviews } from '@/modules/reviews/GoogleReviews';
-import { CampsModule } from '@/modules/camps/CampsModule';
-import { HoardingsModule } from '@/modules/hoardings/HoardingsModule';
-import { NewspaperAdsModule } from '@/modules/newspaper-ads/NewspaperAdsModule';
-import { ApprovalCenter } from '@/modules/approvals/ApprovalCenter';
-import { DirectorApprovalPanel } from '@/modules/approvals/DirectorApprovalPanel';
-import { DirectorApprovalWorkspace } from '@/modules/approvals/DirectorApprovalWorkspace';
-import { ApprovalNotificationSettingsPage } from '@/modules/approvals/ApprovalNotificationSettingsPage';
-import { AiAssistantModule } from '@/modules/ai-assistant/AiAssistantModule';
-import { BusinessesModule } from '@/modules/businesses/BusinessesModule';
-import { CompanyUsersModule } from '@/modules/users/CompanyUsersModule';
-import { AuditLogsModule } from '@/modules/audit-logs/AuditLogsModule';
-import { MetaAdsModule } from '@/modules/meta-ads/MetaAdsModule';
-import { SocialAccountsManager } from '@/modules/social/SocialAccountsManager';
-import { SocialPlatformDashboard } from '@/modules/social/SocialPlatformDashboard';
-import { SocialPublishingStudio } from '@/modules/social/SocialPublishingStudio';
-import { SocialStatusCenter } from '@/modules/social/SocialStatusCenter';
-import { SocialCommentInbox } from '@/modules/social/SocialCommentInbox';
-import { IntegrationCenter } from '@/modules/integrations/IntegrationCenter';
-import { AutomationOverview } from '@/modules/automation/AutomationOverview';
-import { WhatsAppAutomationModule } from '@/modules/whatsapp/WhatsAppAutomationModule';
-import { CalendarModule } from '@/modules/calendar/CalendarModule';
-import { AnalyticsModule } from '@/modules/analytics/AnalyticsModule';
-import { ReportsModule } from '@/modules/reports/ReportsModule';
-import { NotificationsModule } from '@/modules/notifications/NotificationsModule';
-import { SettingsModule } from '@/modules/settings/SettingsModule';
-import { FacebookAccountsPage } from '@/modules/accounts/FacebookAccountsPage';
-import { InstagramAccountsPage } from '@/modules/accounts/InstagramAccountsPage';
-import { YouTubeAccountsPage } from '@/modules/accounts/YouTubeAccountsPage';
-import { GmbAccountsPage } from '@/modules/accounts/GmbAccountsPage';
-import { SubscriptionPage } from '@/modules/billing/SubscriptionPage';
-import { BillingPage } from '@/modules/billing/BillingPage';
-import { BillingUsagePage } from '@/modules/billing/BillingUsagePage';
-import { CheckoutPage } from '@/modules/billing/CheckoutPage';
-import { CheckoutResultPage } from '@/modules/billing/CheckoutResultPage';
-import { GoogleAnalyticsPage } from '@/modules/integrations/GoogleAnalyticsPage';
-import { SearchConsolePage } from '@/modules/integrations/SearchConsolePage';
-import { LinkedInAccountsPage } from '@/modules/integrations/LinkedInAccountsPage';
-import { LeadsModule } from '@/modules/crm/LeadsModule';
-import { ContactsModule } from '@/modules/crm/ContactsModule';
-import { CrmWorkspacePage } from '@/modules/crm/CrmWorkspacePage';
-import { EmailMarketingPage } from '@/modules/marketing/EmailMarketingPage';
-import { MediaLibraryPage } from '@/modules/publishing/MediaLibraryPage';
-import { AiToolsPage } from '@/modules/ai-assistant/AiToolsPage';
-import { WorkflowBuilderPage } from '@/modules/automation/WorkflowBuilderPage';
-import { ApiKeysPage } from '@/modules/developer/ApiKeysPage';
-import { SupportTicketsPage } from '@/modules/support/SupportTicketsPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { SuperAdminGuard } from './guards/SuperAdminGuard';
+import { lazyPage } from './lazyPage';
+
+const ForgotPasswordPage = lazyPage(() => import('@/modules/auth/ForgotPasswordPage'), 'ForgotPasswordPage');
+const ResetPasswordPage = lazyPage(() => import('@/modules/auth/ResetPasswordPage'), 'ResetPasswordPage');
+const VerifyEmailPage = lazyPage(() => import('@/modules/auth/VerifyEmailPage'), 'VerifyEmailPage');
+const InviteAcceptPage = lazyPage(() => import('@/modules/auth/InviteAcceptPage'), 'InviteAcceptPage');
+const AuthCallbackPage = lazyPage(() => import('@/modules/auth/AuthCallbackPage'), 'AuthCallbackPage');
+const OnboardingWizard = lazyPage(() => import('@/modules/onboarding/OnboardingWizard'), 'OnboardingWizard');
+const OAuthCallback = lazyPage(() => import('@/modules/auth/OAuthCallback'), 'OAuthCallback');
+const SuperAdminPortal = lazyPage(() => import('@/modules/admin/SuperAdminPortal'), 'SuperAdminPortal');
+const DirectorDashboard = lazyPage(() => import('@/modules/dashboard/DirectorDashboard'), 'DirectorDashboard');
+const CampaignsModule = lazyPage(() => import('@/modules/campaigns/CampaignsModule'), 'CampaignsModule');
+const ContentStudio = lazyPage(() => import('@/modules/publishing/ContentStudio'), 'ContentStudio');
+const TasksModule = lazyPage(() => import('@/modules/tasks/TasksModule'), 'TasksModule');
+const UnifiedInbox = lazyPage(() => import('@/modules/inbox/UnifiedInbox'), 'UnifiedInbox');
+const GoogleReviews = lazyPage(() => import('@/modules/reviews/GoogleReviews'), 'GoogleReviews');
+const CampsModule = lazyPage(() => import('@/modules/camps/CampsModule'), 'CampsModule');
+const HoardingsModule = lazyPage(() => import('@/modules/hoardings/HoardingsModule'), 'HoardingsModule');
+const NewspaperAdsModule = lazyPage(() => import('@/modules/newspaper-ads/NewspaperAdsModule'), 'NewspaperAdsModule');
+const ApprovalCenter = lazyPage(() => import('@/modules/approvals/ApprovalCenter'), 'ApprovalCenter');
+const DirectorApprovalPanel = lazyPage(() => import('@/modules/approvals/DirectorApprovalPanel'), 'DirectorApprovalPanel');
+const DirectorApprovalWorkspace = lazyPage(() => import('@/modules/approvals/DirectorApprovalWorkspace'), 'DirectorApprovalWorkspace');
+const ApprovalNotificationSettingsPage = lazyPage(() => import('@/modules/approvals/ApprovalNotificationSettingsPage'), 'ApprovalNotificationSettingsPage');
+const AiAssistantModule = lazyPage(() => import('@/modules/ai-assistant/AiAssistantModule'), 'AiAssistantModule');
+const BusinessesModule = lazyPage(() => import('@/modules/businesses/BusinessesModule'), 'BusinessesModule');
+const CompanyUsersModule = lazyPage(() => import('@/modules/users/CompanyUsersModule'), 'CompanyUsersModule');
+const AuditLogsModule = lazyPage(() => import('@/modules/audit-logs/AuditLogsModule'), 'AuditLogsModule');
+const MetaAdsModule = lazyPage(() => import('@/modules/meta-ads/MetaAdsModule'), 'MetaAdsModule');
+const SocialAccountsManager = lazyPage(() => import('@/modules/social/SocialAccountsManager'), 'SocialAccountsManager');
+const SocialPlatformDashboard = lazyPage(() => import('@/modules/social/SocialPlatformDashboard'), 'SocialPlatformDashboard');
+const SocialPublishingStudio = lazyPage(() => import('@/modules/social/SocialPublishingStudio'), 'SocialPublishingStudio');
+const SocialStatusCenter = lazyPage(() => import('@/modules/social/SocialStatusCenter'), 'SocialStatusCenter');
+const SocialCommentInbox = lazyPage(() => import('@/modules/social/SocialCommentInbox'), 'SocialCommentInbox');
+const IntegrationCenter = lazyPage(() => import('@/modules/integrations/IntegrationCenter'), 'IntegrationCenter');
+const AutomationOverview = lazyPage(() => import('@/modules/automation/AutomationOverview'), 'AutomationOverview');
+const WhatsAppAutomationModule = lazyPage(() => import('@/modules/whatsapp/WhatsAppAutomationModule'), 'WhatsAppAutomationModule');
+const CalendarModule = lazyPage(() => import('@/modules/calendar/CalendarModule'), 'CalendarModule');
+const AnalyticsModule = lazyPage(() => import('@/modules/analytics/AnalyticsModule'), 'AnalyticsModule');
+const ReportsModule = lazyPage(() => import('@/modules/reports/ReportsModule'), 'ReportsModule');
+const NotificationsModule = lazyPage(() => import('@/modules/notifications/NotificationsModule'), 'NotificationsModule');
+const SettingsModule = lazyPage(() => import('@/modules/settings/SettingsModule'), 'SettingsModule');
+const FacebookAccountsPage = lazyPage(() => import('@/modules/accounts/FacebookAccountsPage'), 'FacebookAccountsPage');
+const InstagramAccountsPage = lazyPage(() => import('@/modules/accounts/InstagramAccountsPage'), 'InstagramAccountsPage');
+const YouTubeAccountsPage = lazyPage(() => import('@/modules/accounts/YouTubeAccountsPage'), 'YouTubeAccountsPage');
+const GmbAccountsPage = lazyPage(() => import('@/modules/accounts/GmbAccountsPage'), 'GmbAccountsPage');
+const SubscriptionPage = lazyPage(() => import('@/modules/billing/SubscriptionPage'), 'SubscriptionPage');
+const BillingPage = lazyPage(() => import('@/modules/billing/BillingPage'), 'BillingPage');
+const BillingUsagePage = lazyPage(() => import('@/modules/billing/BillingUsagePage'), 'BillingUsagePage');
+const CheckoutPage = lazyPage(() => import('@/modules/billing/CheckoutPage'), 'CheckoutPage');
+const CheckoutResultPage = lazyPage(() => import('@/modules/billing/CheckoutResultPage'), 'CheckoutResultPage');
+const GoogleAnalyticsPage = lazyPage(() => import('@/modules/integrations/GoogleAnalyticsPage'), 'GoogleAnalyticsPage');
+const SearchConsolePage = lazyPage(() => import('@/modules/integrations/SearchConsolePage'), 'SearchConsolePage');
+const LinkedInAccountsPage = lazyPage(() => import('@/modules/integrations/LinkedInAccountsPage'), 'LinkedInAccountsPage');
+const LeadsModule = lazyPage(() => import('@/modules/crm/LeadsModule'), 'LeadsModule');
+const ContactsModule = lazyPage(() => import('@/modules/crm/ContactsModule'), 'ContactsModule');
+const CrmWorkspacePage = lazyPage(() => import('@/modules/crm/CrmWorkspacePage'), 'CrmWorkspacePage');
+const EmailMarketingPage = lazyPage(() => import('@/modules/marketing/EmailMarketingPage'), 'EmailMarketingPage');
+const MediaLibraryPage = lazyPage(() => import('@/modules/publishing/MediaLibraryPage'), 'MediaLibraryPage');
+const AiToolsPage = lazyPage(() => import('@/modules/ai-assistant/AiToolsPage'), 'AiToolsPage');
+const WorkflowBuilderPage = lazyPage(() => import('@/modules/automation/WorkflowBuilderPage'), 'WorkflowBuilderPage');
+const ApiKeysPage = lazyPage(() => import('@/modules/developer/ApiKeysPage'), 'ApiKeysPage');
+const SupportTicketsPage = lazyPage(() => import('@/modules/support/SupportTicketsPage'), 'SupportTicketsPage');
 
 export const router = createBrowserRouter([
   // Public SaaS Platform Pages
@@ -109,11 +113,19 @@ export const router = createBrowserRouter([
   },
   {
     path: '/resources/blog',
-    element: <PublicInfoPage page="help" />,
+    element: <GuidesPage />,
   },
   {
     path: '/resources/guides',
-    element: <PublicInfoPage page="help" />,
+    element: <GuidesPage />,
+  },
+  {
+    path: '/resources/guides/:slug',
+    element: <GuidesPage />,
+  },
+  {
+    path: '/automation',
+    element: <AutomationPage />,
   },
   {
     path: '/resources/tutorials',

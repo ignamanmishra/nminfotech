@@ -1,351 +1,242 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, BellRing, Check, Loader2, MailCheck, ShieldCheck, Star, Zap } from 'lucide-react';
+import { AuthShell, ShellPoint } from '@/components/public/AuthShell';
+import { Notice } from '@/components/public/AuthFields';
+import { usePageMeta } from '@/components/public/usePageMeta';
+import { requestCompanyRegistration } from '@/services/api/leads';
+import { CompanyStep, ConfirmStep, OwnerStep, PlanStep, Progress, StepProps } from './register/steps';
 import {
-  Building2,
-  User,
-  CheckCircle2,
-  AlertCircle,
-  ArrowRight,
-  Sparkles,
-} from 'lucide-react';
-import { AuthShell } from '@/components/public/AuthShell';
-import { DEFAULT_SAAS_PLANS } from '@/services/saas/plansService';
-import { registerNewOrganization } from '@/services/saas/superAdminService';
+  RegisterErrors,
+  RegisterForm,
+  STEP_TITLES,
+  clearDraft,
+  emptyForm,
+  firstInvalidStep,
+  loadDraft,
+  monthlyPrice,
+  planCodeFromParam,
+  planFor,
+  saveDraft,
+  validateStep,
+} from './register/validation';
+
+const POINTS: ShellPoint[] = [
+  { icon: Zap, title: 'Takes about two minutes', text: 'Four short steps. Nothing is charged now.' },
+  { icon: ShieldCheck, title: 'Reviewed before activation', text: 'We check your details and email you.' },
+  { icon: Star, title: 'Connect Google once', text: 'Your reviews then arrive on their own.' },
+  { icon: BellRing, title: 'Automation included', text: 'Replies and complaint alerts, no extra charge.' },
+];
+
+const HEADINGS = [
+  { title: 'Tell us about your company', text: 'This creates your own separate workspace.' },
+  { title: 'Who will manage it?', text: 'The owner account can invite the rest of the team.' },
+  { title: 'Pick your plan', text: 'You can change it later.' },
+  { title: 'Check and submit', text: 'One last look before we receive it.' },
+];
+
+const Success: React.FC<{ form: RegisterForm }> = ({ form }) => (
+  <div className="auth-rise text-center py-4">
+    <span className="auth-pop w-20 h-20 mx-auto rounded-full bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center shadow-xl shadow-emerald-500/30">
+      <MailCheck className="w-10 h-10" />
+    </span>
+    <h2 className="mt-5 text-2xl font-bold text-slate-900">Thank you, {form.ownerName.split(' ')[0]}!</h2>
+    <p className="mt-2 text-[14px] text-slate-600 max-w-md mx-auto">
+      We received the registration of <strong>{form.companyName}</strong>. A confirmation is on its way to {form.email}.
+    </p>
+    <ol className="mt-6 space-y-2 text-left max-w-md mx-auto">
+      {[
+        ['Confirm your email', 'Open the confirmation link we send, also check spam.'],
+        ['Approval', 'Your company is reviewed and activated.'],
+        ['Sign in', 'Connect your Google Business Profile and start.'],
+      ].map(([title, text], i) => (
+        <li key={title} className="flex gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-3.5">
+          <span className="w-7 h-7 shrink-0 rounded-full bg-[#5B5BF6] text-white text-[13px] font-bold flex items-center justify-center">{i + 1}</span>
+          <span>
+            <span className="block text-[13px] font-bold text-slate-900">{title}</span>
+            <span className="block text-[12px] text-slate-600">{text}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+    <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+      <Link to="/login" className="auth-primary px-8">
+        Go to sign in <ArrowRight className="w-4 h-4" />
+      </Link>
+      <Link to="/features" className="h-[3.1rem] px-6 rounded-2xl border-2 border-slate-100 text-[14px] font-bold text-slate-700 inline-flex items-center justify-center">
+        Explore features
+      </Link>
+    </div>
+  </div>
+);
 
 export const RegisterCompany: React.FC = () => {
-  const [searchParams] = useSearchParams();
-
-  const initialPlanId = searchParams.get('plan') || 'plan-pro';
-  const initialCycle = (searchParams.get('cycle') as 'MONTHLY' | 'YEARLY') || 'MONTHLY';
-
-  const [companyName, setCompanyName] = useState('');
-  const [industry, setIndustry] = useState('Healthcare & Clinics');
-  const [initialWorkspaceName, setInitialWorkspaceName] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [ownerEmail, setOwnerEmail] = useState('');
-  const [ownerPhone, setOwnerPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [selectedPlanId, setSelectedPlanId] = useState(initialPlanId);
-  const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>(initialCycle);
-
-  const [errorMsg, setErrorMsg] = useState('');
+  const [params] = useSearchParams();
+  const [form, setForm] = useState<RegisterForm>(() => ({
+    ...emptyForm(planCodeFromParam(params.get('plan')), params.get('cycle') === 'YEARLY' ? 'YEARLY' : 'MONTHLY'),
+    ...loadDraft(),
+    // A plan chosen on the pricing page wins over an older draft.
+    ...(params.get('plan') ? { planCode: planCodeFromParam(params.get('plan')) } : {}),
+  }));
+  const [step, setStep] = useState(0);
+  const [direction, setDirection] = useState<'next' | 'back'>('next');
+  const [errors, setErrors] = useState<RegisterErrors>({});
+  const [failure, setFailure] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [successMsg, setSuccessMsg] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [done, setDone] = useState(false);
+  const top = useRef<HTMLDivElement>(null);
 
-  const selectedPlan = DEFAULT_SAAS_PLANS.find((p) => p.id === selectedPlanId) || DEFAULT_SAAS_PLANS[1];
-  const displayPrice = billingCycle === 'YEARLY' ? Math.round(selectedPlan.priceAnnual / 12) : selectedPlan.priceMonthly;
+  usePageMeta({
+    title: 'Register your company',
+    description: 'Create your RIAVRA workspace in four short steps. Plans from ₹599 per month.',
+    canonicalPath: '/register',
+  });
+
+  useEffect(() => {
+    if (!done) saveDraft(form);
+  }, [form, done]);
+
+  const set: StepProps['set'] = (key, value) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
+  };
+
+  const goTo = (target: number) => {
+    setDirection(target > step ? 'next' : 'back');
+    setStep(target);
+    setErrors({});
+    setFailure('');
+    top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg('');
-
-    if (!companyName.trim()) {
-      setErrorMsg('Please enter your company or business name.');
+    const found = validateStep(step, form);
+    if (Object.keys(found).length) {
+      setErrors(found);
       return;
     }
-    if (!ownerName.trim()) {
-      setErrorMsg('Please enter your full name as company owner.');
+    if (step < STEP_TITLES.length - 1) {
+      goTo(step + 1);
       return;
     }
-    if (!ownerEmail.trim()) {
-      setErrorMsg('Please provide a valid business email.');
-      return;
-    }
-    if (password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
+    // A restored draft has no password, so go back to whatever is still missing.
+    const missing = firstInvalidStep(form);
+    if (missing !== -1) {
+      goTo(missing);
+      setErrors(validateStep(missing, form));
       return;
     }
 
     setSubmitting(true);
-
-    try {
-      const res = await registerNewOrganization({
-        companyName: companyName.trim(),
-        industry,
-        ownerName: ownerName.trim(),
-        ownerEmail: ownerEmail.trim().toLowerCase(),
-        ownerPhone: ownerPhone.trim() || undefined,
-        password,
-        planId: selectedPlanId,
-        billingCycle,
-        initialWorkspaceName: initialWorkspaceName.trim() || `${companyName.trim()} Main Unit`,
-        status: 'PENDING_APPROVAL',
-      });
-
-      if (!res.success || !res.organization) {
-        setErrorMsg(res.error || 'Failed to create organization account.');
-        setSubmitting(false);
-        return;
-      }
-
-      setSubmitting(false);
-      setSuccessMsg(`Registration Submitted! Your company "${res.organization.name}" has been forwarded to Founder Naman Mishra for plan approval. Once approved, you can sign in with your email and password.`);
-      setIsSubmitted(true);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Registration error occurred';
-      setErrorMsg(msg);
-      setSubmitting(false);
+    setFailure('');
+    const result = await requestCompanyRegistration({
+      company: form.companyName.trim(),
+      industry: form.industry,
+      name: form.ownerName.trim(),
+      email: form.email.trim().toLowerCase(),
+      phone: form.phone.trim(),
+      password: form.password,
+      planCode: form.planCode,
+      billingCycle: form.billingCycle,
+      message: [form.city && `City: ${form.city}`, form.unitName && `First unit: ${form.unitName}`].filter(Boolean).join('\n'),
+    });
+    setSubmitting(false);
+    if (!result.success) {
+      setFailure(result.error || 'Could not submit. Please try again.');
+      return;
     }
+    clearDraft();
+    setDone(true);
   };
 
+  const props: StepProps = { form, errors, set };
+  const last = step === STEP_TITLES.length - 1;
+
+  const summary = (
+    <div className="mt-4 rounded-2xl bg-white text-slate-900 p-4">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Your selection</p>
+      <p className="mt-1 text-[15px] font-bold truncate">{form.companyName || 'Your company'}</p>
+      <p className="text-[13px] text-slate-600">{planFor(form.planCode).name}</p>
+      <p className="mt-1 text-2xl font-bold text-[#5B5BF6]">
+        ₹{monthlyPrice(form.planCode, form.billingCycle).toLocaleString('en-IN')}
+        <span className="text-[12px] font-medium text-slate-500">/month</span>
+      </p>
+    </div>
+  );
+
   return (
-    <AuthShell wide>
-          <div className="mb-8">
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">Register Your Company Account</h2>
-            <p className="text-xs text-slate-500">
-              Set up your isolated multi-tenant organization. As Company Admin, you can invite sub-users, connect social accounts, and configure workspaces.
+    <AuthShell
+      wide
+      points={POINTS}
+      panel={summary}
+      heading={
+        <>
+          Set up your workspace{' '}
+          <span className="bg-gradient-to-r from-[#FDE68A] via-[#F9A8D4] to-[#67E8F9] bg-clip-text text-transparent">in four easy steps</span>
+        </>
+      }
+    >
+      <div ref={top} className="scroll-mt-6">
+        {done ? (
+          <Success form={form} />
+        ) : (
+          <>
+            <Progress step={step} onJump={goTo} />
+            <form onSubmit={handleSubmit} noValidate className="mt-6">
+              <div key={step} className={direction === 'next' ? 'auth-next' : 'auth-back'}>
+                <h2 className="text-[22px] sm:text-[26px] font-bold text-slate-900">{HEADINGS[step].title}</h2>
+                <p className="mt-1 mb-5 text-[14px] text-slate-500">{HEADINGS[step].text}</p>
+                {step === 0 && <CompanyStep {...props} />}
+                {step === 1 && <OwnerStep {...props} />}
+                {step === 2 && <PlanStep {...props} />}
+                {step === 3 && <ConfirmStep {...props} onEdit={goTo} />}
+              </div>
+
+              {failure && (
+                <div className="mt-4">
+                  <Notice tone="error">{failure}</Notice>
+                </div>
+              )}
+
+              {/* Stays within thumb reach on small screens. */}
+              <div className="sticky bottom-0 -mx-5 sm:mx-0 px-5 sm:px-0 py-3 mt-5 bg-white/95 flex items-center gap-3">
+                {step > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => goTo(step - 1)}
+                    className="h-[3.1rem] px-5 rounded-2xl border-2 border-slate-100 text-[14px] font-bold text-slate-600 inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" /> Back
+                  </button>
+                )}
+                <button type="submit" disabled={submitting} className="auth-primary flex-1">
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" /> Submitting…
+                    </>
+                  ) : last ? (
+                    <>
+                      Submit registration <Check className="w-4 h-4" />
+                    </>
+                  ) : (
+                    <>
+                      Continue <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+
+            <p className="mt-4 pt-4 border-t border-slate-100 text-center text-[13px] text-slate-500">
+              Already registered?{' '}
+              <Link to="/login" className="font-bold text-[#5B5BF6]">
+                Sign in
+              </Link>
             </p>
-          </div>
-
-          {errorMsg && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-3 font-medium">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {successMsg && (
-            <div className="mb-6 p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-3 font-medium">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
-          {isSubmitted ? (
-            <div className="py-8 text-center space-y-6">
-              <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" />
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-slate-900 mb-2">Registration Submitted Successfully!</h3>
-                <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-                  Your company organization has been registered and forwarded to <strong>Founder Naman Mishra</strong> for plan verification and activation.
-                </p>
-                <div className="mt-4 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-left max-w-md mx-auto space-y-2 text-xs">
-                  <div className="flex justify-between text-slate-500">
-                    <span>Company Name:</span> <span className="font-bold text-slate-900">{companyName}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Administrator Email:</span> <span className="font-bold text-slate-900">{ownerEmail}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Selected Tier:</span> <span className="font-bold text-emerald-700">{selectedPlan.name} (₹{displayPrice}/mo)</span>
-                  </div>
-                  <div className="flex justify-between text-slate-500">
-                    <span>Account Status:</span> <span className="font-bold text-orange-600">Pending Founder Approval</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4">
-                <Link
-                  to="/login"
-                  className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-gradient-to-r from-[#5B5BF6] to-[#8B5CF6] hover:brightness-110 text-white font-bold text-xs shadow-lg shadow-indigo-600/25 transition-all"
-                >
-                  <span>Go to Workspace Sign In</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Step 1: Company Profile */}
-            <div className="space-y-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#5B5BF6] flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5" /> 1. Company Information
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Company / Agency Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. Apex Health Group"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Industry Sector</label>
-                  <select
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                  >
-                    <option value="Healthcare & Clinics">Healthcare, Hospitals & Clinics</option>
-                    <option value="Marketing Agency">Digital & Marketing Agency</option>
-                    <option value="Retail & E-commerce">Retail, Brands & E-commerce</option>
-                    <option value="Real Estate">Real Estate & Construction</option>
-                    <option value="Education & EdTech">Education & Institutions</option>
-                    <option value="Hospitality & Restaurants">Hospitality & Restaurants</option>
-                    <option value="Other Business">Other Commercial Business</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Initial Primary Unit / Workspace</label>
-                <input
-                  type="text"
-                  value={initialWorkspaceName}
-                  onChange={(e) => setInitialWorkspaceName(e.target.value)}
-                  placeholder="e.g. Main Office or North Branch"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                />
-              </div>
-            </div>
-
-            {/* Step 2: Owner Credentials */}
-            <div className="space-y-4 pt-4 border-t border-slate-100">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#5B5BF6] flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5" /> 2. Company Administrator Account
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Owner Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
-                    placeholder="e.g. Rajesh Kumar"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Business Email Address *</label>
-                  <input
-                    type="email"
-                    required
-                    value={ownerEmail}
-                    onChange={(e) => setOwnerEmail(e.target.value)}
-                    placeholder="rajesh@company.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">Phone Number (Optional)</label>
-                <input
-                  type="tel"
-                  value={ownerPhone}
-                  onChange={(e) => setOwnerPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Admin Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Confirm Password *</label>
-                  <input
-                    type="password"
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat password"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs placeholder:text-slate-400 focus:outline-none focus:border-[#5B5BF6] transition-colors"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Step 3: Plan Selection */}
-            <div className="space-y-4 pt-4 border-t border-slate-100">
-              <div className="flex items-center justify-between">
-                <div className="text-xs font-bold uppercase tracking-wider text-[#5B5BF6] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" /> 3. Select SaaS Plan
-                </div>
-                <div className="flex items-center gap-1 text-[11px] bg-slate-100 p-1 rounded-lg border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => setBillingCycle('MONTHLY')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                      billingCycle === 'MONTHLY' ? 'bg-[#5B5BF6] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    Monthly
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillingCycle('YEARLY')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer ${
-                      billingCycle === 'YEARLY' ? 'bg-[#5B5BF6] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    Annual (-17%)
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {DEFAULT_SAAS_PLANS.map((plan) => {
-                  const isSelected = selectedPlanId === plan.id;
-                  const price = billingCycle === 'YEARLY' ? Math.round(plan.priceAnnual / 12) : plan.priceMonthly;
-
-                  return (
-                    <div
-                      key={plan.id}
-                      onClick={() => setSelectedPlanId(plan.id)}
-                      className={`cursor-pointer p-4 rounded-2xl border transition-all text-left ${
-                        isSelected
-                          ? 'bg-[#EEF0FF] border-[#5B5BF6] shadow-md ring-1 ring-[#5B5BF6]/30'
-                          : 'bg-slate-50 border-slate-200 hover:border-[#5B5BF6]/50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs text-slate-900">{plan.name}</span>
-                        {isSelected && <CheckCircle2 className="w-3.5 h-3.5 text-[#5B5BF6]" />}
-                      </div>
-                      <div className="text-lg font-bold text-slate-900 mb-1">₹{price.toLocaleString()}<span className="text-[11px] font-normal text-slate-500">/mo</span></div>
-                      <div className="text-[11px] text-slate-500">{plan.entitlements.maxUsers} Users • {plan.entitlements.maxSocialAccounts} Accounts</div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-4 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#5B5BF6] via-[#8B5CF6] to-[#EC4899] hover:brightness-110 shadow-lg shadow-indigo-600/25 transition-all flex items-center justify-center gap-2 group disabled:opacity-50 cursor-pointer"
-            >
-              {submitting ? 'Creating Company Organization...' : `Register Company with ${selectedPlan.name} (₹${displayPrice}/mo)`}
-              {!submitting && <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />}
-            </button>
-          </form>
-          )}
-
-          <div className="mt-8 pt-6 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Already registered your company?</span>
-            <Link to="/login" className="font-bold text-[#5B5BF6] hover:text-[#4A47E0]">
-              Sign In to Your Workspace
-            </Link>
-          </div>
+          </>
+        )}
+      </div>
     </AuthShell>
   );
 };

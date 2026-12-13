@@ -1,0 +1,72 @@
+# RIAVRA Automation Cloud
+
+> RIAVRA answers Google reviews automatically, alerts your team about complaints, and runs approvals, CRM and campaigns. Plans from ₹599 per month.
+
+Founder: Naman Mishra. Contact: info@namanmishra.in. Website: https://digikhojindia.online
+Logo: https://digikhojindia.online/icon-512.png
+
+## Plans (INR)
+- Starter Pro: ₹599/month or ₹6000/year
+- Basic Business: ₹999/month or ₹10000/year
+- Enterprise Suite: ₹2999/month or ₹29999/year
+
+## Features
+- [Live Google Reviews](https://digikhojindia.online/features/google-reviews) (Live): Reviews from your Google Business Profile arrive automatically, with search, filters and reply times.
+- [Automatic Review Replies](https://digikhojindia.online/features/ai-review-replies) (Live): AI writes a reply that fits what the customer actually said, and posts it if you switch that on.
+- [Complaint Escalation Alerts](https://digikhojindia.online/features/complaint-alerts) (Needs setup): Low ratings are emailed to your directors and managers, from your own Gmail address.
+- [Companies and Business Units](https://digikhojindia.online/features/business-units) (Live): Keep each branch, clinic or brand in its own unit with its own connected accounts.
+- [Director Approval Center](https://digikhojindia.online/features/director-approvals) (Live): Route campaigns, outdoor ads and newspaper bookings to decision makers with a clear history.
+- [CRM and Follow-ups](https://digikhojindia.online/features/crm) (Live): Leads, contacts, companies, pipeline stages and follow-up reminders in one simple CRM.
+- [Campaign Planner](https://digikhojindia.online/features/campaigns) (Live): Track online and offline campaigns with budgets, dates and owners.
+- [Camps and Events](https://digikhojindia.online/features/health-camps) (Live): Plan venues, dates, teams, expected footfall and results for every camp or event.
+- [Hoardings and Newspaper Ads](https://digikhojindia.online/features/outdoor-print-ads) (Live): Track sites, vendors, costs, publishing dates and renewals for outdoor and print advertising.
+- [Tasks and Delegation](https://digikhojindia.online/features/tasks) (Live): Assign work with owners, priorities and due dates, linked to your branches.
+- [AI Studio](https://digikhojindia.online/features/ai-studio) (Live): Draft social captions, campaign ideas and SEO text with an AI assistant inside your workspace.
+- [Social Media Hub](https://digikhojindia.online/features/social-media) (Rolling out): Connect accounts per business unit and plan content; direct publishing is being rolled out.
+- [Meta Ads Overview](https://digikhojindia.online/features/meta-ads) (Needs setup): View Meta ad account information alongside campaigns and leads.
+- [WhatsApp Automation](https://digikhojindia.online/features/whatsapp) (Rolling out): Message templates and flows for the WhatsApp Business API, being rolled out.
+- [Workflow Builder](https://digikhojindia.online/features/automation-workflows) (Rolling out): Design trigger and action rules; more automatic actions are being rolled out.
+- [Dashboards and Reports](https://digikhojindia.online/features/reports-analytics) (Live): Director dashboard, review trends and activity reports for each business unit.
+- [Security and Privacy](https://digikhojindia.online/features/security) (Live): Company isolation, encrypted Google tokens and server-side secrets.
+
+## Industries
+- [Hospitals and Clinics](https://digikhojindia.online/industries/healthcare): Fast, careful review replies and complaint alerts, plus camps and approvals.
+- [Salons and Spas](https://digikhojindia.online/industries/salons-spas): Thank regulars, win back unhappy clients and plan seasonal offers.
+- [Restaurants and Cafes](https://digikhojindia.online/industries/restaurants): Quick replies, manager alerts and campaign planning for outlets.
+- [Hotels and Resorts](https://digikhojindia.online/industries/hotels): Keep a high response rate and escalate problems to the duty manager.
+- [Schools and Coaching](https://digikhojindia.online/industries/education): Manage reviews, enquiries and admission campaigns together.
+- [Real Estate](https://digikhojindia.online/industries/real-estate): Lead pipeline, follow-ups, hoarding records and campaign spend.
+- [Retail Stores](https://digikhojindia.online/industries/retail): Ratings, offers and outlet-wise management.
+- [Automobile Dealers and Service](https://digikhojindia.online/industries/automobile): Catch service complaints early and follow up sales enquiries.
+- [Marketing Agencies](https://digikhojindia.online/industries/agencies): Separate client workspaces, approvals and reporting.
+- [Startups and Small Businesses](https://digikhojindia.online/industries/startups): Start at ₹599 per month with reviews, CRM and tasks together.
+- [Groups and Enterprises](https://digikhojindia.online/industries/enterprises): Unit-wise control, approvals, audit trail and company isolation.
+
+## Guides
+- [How to reply to a negative Google review](https://digikhojindia.online/resources/guides/reply-to-negative-google-reviews): A calm, five-step method that protects your reputation and helps the customer.
+- [How to get more Google reviews the right way](https://digikhojindia.online/resources/guides/get-more-google-reviews): Ask every customer honestly, make it easy, and never buy or filter reviews.
+- [Google Business Profile checklist for local search](https://digikhojindia.online/resources/guides/google-business-profile-checklist): The basics that help nearby customers find and choose you.
+- [Review reply examples you can adapt](https://digikhojindia.online/resources/guides/review-reply-examples): Short, natural replies for common situations.
+- [Local SEO for clinics and hospitals](https://digikhojindia.online/resources/guides/local-seo-for-clinics): Practical steps to be found by patients nearby.
+- [Planning a health camp that brings real patients](https://digikhojindia.online/resources/guides/health-camp-marketing): From venue to follow-up.
+- [A simple marketing approval workflow](https://digikhojindia.online/resources/guides/marketing-approval-workflow): Stop last-minute surprises and wrong prices in print.
+- [Build a monthly marketing calendar in one hour](https://digikhojindia.online/resources/guides/monthly-marketing-calendar): A repeatable plan for busy teams.
+
+## Frequently asked
+### What is RIAVRA Automation Cloud?
+A web application for businesses that brings Google review management, automatic replies, complaint alerts, approvals, a simple CRM and campaign tracking into one place.
+
+### How much does it cost?
+Plans start at ₹599 per month. Basic Business is ₹999 per month and Enterprise Suite is ₹2,999 per month, with a lower effective price on yearly billing.
+
+### Does the review automation cost extra?
+No. Review sync, automatic replies and complaint alerts are part of the software. There is no charge per reply.
+
+### Can one company see another company’s data?
+No. Every company has a separate, access-controlled workspace enforced by database rules.
+
+### How fast are reviews answered?
+New Google reviews are checked every two minutes. When automatic replies are switched on, the reply is normally posted within that window.
+
+### How do I start?
+Fill the registration form. We review it, activate your workspace and you connect your Google Business Profile once.

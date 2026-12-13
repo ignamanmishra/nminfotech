@@ -41,7 +41,7 @@ export const TermsPage: React.FC = () => {
             <FileText size={14} />
             <span>Terms &amp; Conditions of Service</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-orange-500 bg-clip-text text-transparent">
             Terms &amp; Conditions — RIAVRA Automation Cloud
           </h1>
           <p className="text-xs text-slate-500 font-medium">

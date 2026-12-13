@@ -75,47 +75,58 @@ export function verifySuperAdminPassword(_password: string): boolean {
   return false;
 }
 
+const LEGACY_DUMMY_ORG_IDS = new Set([
+  'org-sbh-group',
+  'org-apex-health',
+  'org-growth-agency',
+  'fad56284-9cc8-4158-a8a0-0bed8bae9139',
+]);
+const LEGACY_DUMMY_SLUGS = new Set(['sbh-group']);
+
+function readStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function visible(list: RegisteredOrganization[]): RegisteredOrganization[] {
+  const deleted = new Set(readStored<string[]>('nm_deleted_org_ids', []));
+  return list.filter((o) => !LEGACY_DUMMY_ORG_IDS.has(o.id) && !LEGACY_DUMMY_SLUGS.has(o.slug) && !deleted.has(o.id));
+}
+
+// Companies older builds saved only in this browser; never counted as real until saved to the database.
+let unsyncedOrganizations: RegisteredOrganization[] = [];
+export const getUnsyncedOrganizations = () => unsyncedOrganizations;
+
 /**
- * Retrieves all registered organizations across the SaaS platform (merging Supabase & local persistence)
+ * Retrieves all registered organizations from Supabase. The browser copy is used only when the database cannot be reached.
  */
 export async function getAllOrganizations(): Promise<RegisteredOrganization[]> {
-  const mergedMap = new Map<string, RegisteredOrganization>();
+  const stored = readStored<RegisteredOrganization[]>(ORGANIZATIONS_STORAGE_KEY, INITIAL_ORGANIZATIONS);
+  const cached = visible(Array.isArray(stored) ? stored : []);
+  let list = cached;
 
-  // 1. Initial baseline organizations
-  INITIAL_ORGANIZATIONS.forEach((o) => mergedMap.set(o.id, o));
-
-  // 2. Load from localStorage first (offline/fallback cache)
-  try {
-    const saved = localStorage.getItem(ORGANIZATIONS_STORAGE_KEY);
-    if (saved) {
-      const parsed: RegisteredOrganization[] = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        parsed.forEach((o) => mergedMap.set(o.id, o));
-      }
-    }
-  } catch {
-    // ignore
-  }
-
-  // 3. Load from live Supabase (source of truth — overrides any stale localStorage status/plan/password)
   try {
     const { data, error } = await supabase.from('organizations').select('*').order('created_at', { ascending: false });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      data.forEach((d) => {
+    if (!error && Array.isArray(data)) {
+      const live = data.map((d): RegisteredOrganization => {
         const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as Record<string, any>;
-        mergedMap.set(d.id, {
+        return {
           id: d.id,
           name: d.name,
           slug: d.slug,
           industry: s.industry || d.industry || 'Business Services',
-          ownerName: s.ownerName || d.owner_name || 'Business Administrator',
-          ownerEmail: s.ownerEmail || d.owner_email || 'admin@company.com',
+          ownerName: s.ownerName || d.owner_name || 'Not provided',
+          ownerEmail: s.ownerEmail || d.owner_email || '',
           ownerPhone: s.ownerPhone || d.owner_phone,
           planId: s.planId || d.plan_id || 'plan-pro',
-          planName: s.planName || d.plan_name || 'Basic Business',
-          planCode: s.planCode || d.plan_code || 'PROFESSIONAL',
+          planName: s.planName || d.plan_name || 'No plan set',
+          planCode: s.planCode || d.plan_code || '',
           billingCycle: s.billingCycle || d.billing_cycle || 'MONTHLY',
-          mrr: Number(s.mrr ?? d.mrr) || 999,
+          mrr: Number(s.mrr ?? d.mrr) || 0,
           status: s.status || d.status || 'ACTIVE',
           workspacesCount: Number(s.workspacesCount ?? d.workspaces_count) || 1,
           usersCount: Number(s.usersCount ?? d.users_count) || 1,
@@ -123,44 +134,43 @@ export async function getAllOrganizations(): Promise<RegisteredOrganization[]> {
           trialEndsAt: s.trialEndsAt || d.trial_ends_at,
           subscriptionExpiresAt: s.subscriptionExpiresAt || d.subscription_expires_at,
           isTrial: Boolean(s.isTrial ?? d.is_trial),
-        });
+        };
       });
+      const liveIds = new Set(live.map((o) => o.id));
+      unsyncedOrganizations = cached.filter((o) => !liveIds.has(o.id));
+      list = visible(live);
+      try {
+        localStorage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify([...list, ...unsyncedOrganizations]));
+        localStorage.removeItem('nm_google_access_token');
+      } catch {
+        // ignore
+      }
     }
   } catch {
-    // ignore
+    // offline: keep the cached list
   }
 
-  const LEGACY_DUMMY_ORG_IDS = new Set([
-    'org-sbh-group',
-    'org-apex-health',
-    'org-growth-agency',
-    'fad56284-9cc8-4158-a8a0-0bed8bae9139',
-  ]);
-  const LEGACY_DUMMY_SLUGS = new Set(['sbh-group']);
-  let deletedIds = new Set<string>();
-  try {
-    const rawDel = localStorage.getItem('nm_deleted_org_ids');
-    if (rawDel) deletedIds = new Set(JSON.parse(rawDel));
-  } catch {
-    // ignore
-  }
-
-  const list = Array.from(mergedMap.values()).filter(
-    (o) => !LEGACY_DUMMY_ORG_IDS.has(o.id) && !LEGACY_DUMMY_SLUGS.has(o.slug) && !deletedIds.has(o.id)
-  );
-  // Persist cleaned list back to localStorage so legacy dummy companies never reappear
-  try {
-    localStorage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify(list));
-    localStorage.removeItem('nm_google_access_token');
-  } catch {
-    // ignore
-  }
   // Sort with pending first, then newest
-  return list.sort((a, b) => {
+  return [...list].sort((a, b) => {
     if (a.status === 'PENDING_APPROVAL' && b.status !== 'PENDING_APPROVAL') return -1;
     if (b.status === 'PENDING_APPROVAL' && a.status !== 'PENDING_APPROVAL') return 1;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
+}
+
+/** Saves a browser-only company into the database (platform admin). */
+export async function saveOrganizationToDatabase(org: RegisteredOrganization): Promise<{ success: boolean; error?: string }> {
+  const { id, name, slug, createdAt, ...settings } = org;
+  const { error } = await supabase.from('organizations').insert({ id, name, slug, timezone: 'Asia/Kolkata', settings });
+  return error ? { success: false, error: error.message } : { success: true };
+}
+
+/** Forgets a browser-only company. Nothing in the database changes. */
+export function discardLocalOrganization(orgId: string): void {
+  const deleted = new Set(readStored<string[]>('nm_deleted_org_ids', []));
+  deleted.add(orgId);
+  localStorage.setItem('nm_deleted_org_ids', JSON.stringify([...deleted]));
+  unsyncedOrganizations = unsyncedOrganizations.filter((o) => o.id !== orgId);
 }
 
 /**
@@ -349,7 +359,7 @@ export async function deleteOrganization(orgId: string): Promise<boolean> {
 /**
  * Merges SaaS metadata fields into Supabase `organizations.settings` JSONB.
  */
-async function syncOrgSettingsToSupabase(orgId: string, patch: Record<string, unknown>): Promise<void> {
+async function syncOrgSettingsToSupabase(orgId: string, patch: Record<string, unknown>): Promise<boolean> {
   try {
     const { data: existingRow } = await supabase
       .from('organizations')
@@ -360,12 +370,13 @@ async function syncOrgSettingsToSupabase(orgId: string, patch: Record<string, un
       existingRow?.settings && typeof existingRow.settings === 'object'
         ? (existingRow.settings as Record<string, unknown>)
         : {};
-    await supabase
+    const { error } = await supabase
       .from('organizations')
       .update({ settings: { ...currentSettings, ...patch } })
       .eq('id', orgId);
+    return !error;
   } catch {
-    // ignore if offline or RLS blocks anon update
+    return false;
   }
 }
 
@@ -376,16 +387,7 @@ export async function updateOrganizationStatus(
   orgId: string,
   newStatus: 'ACTIVE' | 'PENDING_APPROVAL' | 'SUSPENDED' | 'CANCELLED' | 'TRIALING'
 ): Promise<boolean> {
-  await syncOrgSettingsToSupabase(orgId, { status: newStatus });
-
-  try {
-    const existing = await getAllOrganizations();
-    const updated = existing.map((o) => (o.id === orgId ? { ...o, status: newStatus } : o));
-    localStorage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify(updated));
-    return true;
-  } catch {
-    return false;
-  }
+  return syncOrgSettingsToSupabase(orgId, { status: newStatus });
 }
 
 export async function approveOrganization(orgId: string): Promise<boolean> {
@@ -433,22 +435,13 @@ export async function updateOrganizationCustomPlan(
     subscriptionExpiresAt?: string;
   }
 ): Promise<boolean> {
-  await syncOrgSettingsToSupabase(orgId, {
+  return syncOrgSettingsToSupabase(orgId, {
     planName: data.planName,
     mrr: data.mrr,
     billingCycle: data.billingCycle,
     status: data.status,
     ...(data.subscriptionExpiresAt ? { subscriptionExpiresAt: data.subscriptionExpiresAt } : {}),
   });
-
-  try {
-    const existing = await getAllOrganizations();
-    const updated = existing.map((o) => (o.id === orgId ? { ...o, ...data } : o));
-    localStorage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify(updated));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**

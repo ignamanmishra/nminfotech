@@ -20,6 +20,7 @@ import {
   Flag,
   KeyRound,
   Activity,
+  Inbox,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { RiavraLogo } from '@/components/ui/RiavraLogo';
@@ -27,6 +28,7 @@ import { RiavraLogo } from '@/components/ui/RiavraLogo';
 export type FounderSectionId =
   | 'overview'
   | 'organizations'
+  | 'leads'
   | 'users'
   | 'billing'
   | 'ai-control'
@@ -70,6 +72,13 @@ const FOUNDER_NAV_GROUPS: FounderNavGroup[] = [
     subItems: [
       { id: 'organizations', label: 'All Organizations & Approvals' },
     ],
+  },
+  {
+    id: 'leads',
+    label: 'Website Leads',
+    icon: Inbox,
+    iconBg: 'bg-[#E83EBC]',
+    subItems: [{ id: 'leads', label: 'Enquiries & Sign-ups' }],
   },
   {
     id: 'users',
@@ -330,7 +339,8 @@ export const FounderLayout: React.FC<FounderLayoutProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-[68px] shrink-0 bg-white border-b border-[#E6E8F0] px-4 md:px-7 flex items-center justify-between gap-4">
+        <div aria-hidden="true" className="h-1.5 shrink-0 bg-gradient-to-r from-[#5B5BF6] via-fuchsia-500 to-orange-400" />
+        <header className="h-[68px] shrink-0 bg-gradient-to-r from-indigo-50 via-white to-pink-50 border-b border-[#E6E8F0] px-4 md:px-7 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -346,7 +356,7 @@ export const FounderLayout: React.FC<FounderLayoutProps> = ({
                   <Activity className="w-3.5 h-3.5" /> Founder Control Center
                 </span>
               </div>
-              <h1 className="text-[18px] sm:text-[20px] font-bold text-[#0F172A] truncate">
+              <h1 className="text-[18px] sm:text-[22px] font-bold bg-gradient-to-r from-[#5B5BF6] via-fuchsia-600 to-orange-500 bg-clip-text text-transparent truncate">
                 {activeItem.label}
               </h1>
             </div>

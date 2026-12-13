@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, AlertCircle, Building2 } from 'lucide-react';
-import { registerNewOrganization } from '@/services/saas/superAdminService';
+import { requestCompanyRegistration } from '@/services/api/leads';
 
 interface CompanyRegistrationModalProps {
   open: boolean;
@@ -48,16 +48,14 @@ export const CompanyRegistrationModal: React.FC<CompanyRegistrationModalProps> =
 
     setSubmitting(true);
     const cleanEmail = ownerEmail.trim().toLowerCase();
-    const res = await registerNewOrganization({
-      companyName: companyName.trim(),
+    const res = await requestCompanyRegistration({
+      company: companyName.trim(),
       industry: `${industry} (${country}, ${timezone})`,
-      ownerName: ownerName.trim() || companyName.trim(),
-      ownerEmail: cleanEmail,
+      name: ownerName.trim() || companyName.trim(),
+      email: cleanEmail,
       password,
-      planId: 'plan-pro',
+      planCode: 'PROFESSIONAL',
       billingCycle: 'MONTHLY',
-      initialWorkspaceName: `${companyName.trim()} Primary`,
-      status: 'PENDING_APPROVAL',
     });
     setSubmitting(false);
 

@@ -15,28 +15,31 @@ export const RiavraLogo: React.FC<RiavraLogoProps> = ({
   className,
 }) => {
   return (
-    <div className={cn('inline-flex items-center gap-3 select-none', className)}>
-      <div className="w-10 h-10 rounded-xl bg-white/95 p-1.5 shadow-sm border border-[#E6E8F0]/60 flex items-center justify-center shrink-0">
-        <img
-          src="/RIAVRA_Complete_Antigravity_UI_UX_Package/riavra-logo.svg"
-          alt="RIAVRA Automation Cloud"
-          className="w-full h-full object-contain"
-        />
-      </div>
+    <div className={cn('inline-flex items-center gap-2.5 select-none', className)}>
+      <img
+        src="/riavra-logo.svg"
+        alt="RIAVRA Automation Cloud logo"
+        width={44}
+        height={44}
+        className={cn('w-11 h-11 shrink-0 rounded-xl shadow-md', variant === 'light' && 'ring-2 ring-white/50')}
+      />
       {!collapsed && (
-        <div className="min-w-0 leading-tight">
+        <div className="min-w-0 leading-tight text-left">
           <div
             className={cn(
-              'text-[16px] font-bold tracking-tight truncate',
-              variant === 'light' ? 'text-white' : 'text-[#0F172A]'
+              'text-[21px] font-extrabold tracking-[0.04em] truncate',
+              variant === 'light'
+                ? 'text-white'
+                : 'bg-gradient-to-r from-[#4F46E5] via-[#7C3AED] to-[#DB2777] bg-clip-text text-transparent'
             )}
+            style={{ fontFamily: 'Sora, Geist, sans-serif' }}
           >
             RIAVRA
           </div>
           <div
             className={cn(
-              'text-[12px] font-semibold tracking-wide truncate',
-              variant === 'light' ? 'text-purple-200/85' : 'text-[#5B647A]'
+              'text-[11px] font-bold tracking-wide truncate',
+              variant === 'light' ? 'text-white/80' : 'text-[#475569]'
             )}
           >
             {subtitle}

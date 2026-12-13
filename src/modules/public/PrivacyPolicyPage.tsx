@@ -41,7 +41,7 @@ export const PrivacyPolicyPage: React.FC = () => {
             <ShieldCheck size={14} />
             <span>Privacy Policy &amp; API Data Disclosure</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-orange-500 bg-clip-text text-transparent">
             Privacy Policy — RIAVRA Automation Cloud
           </h1>
           <p className="text-xs text-slate-500 font-medium">

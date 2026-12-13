@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
@@ -45,7 +45,9 @@ const MainLayoutShell: React.FC = () => {
 
           <div className="flex-1 overflow-y-auto flex flex-col">
             <main className="flex-1 p-4 sm:p-5 lg:p-7 space-y-6 animate-in">
-              <Outlet />
+              <Suspense fallback={<p role="status" className="p-10 text-center text-sm font-semibold text-slate-500">Loading…</p>}>
+                <Outlet />
+              </Suspense>
             </main>
 
             <HospitalFooter />

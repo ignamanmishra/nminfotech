@@ -1,97 +1,50 @@
-import React, { useState } from 'react';
-import { CheckCircle2, Mail, Send } from 'lucide-react';
+import React from 'react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, Mail, Rocket } from 'lucide-react';
 import { PublicLayout } from './PublicLayout';
+import { usePageMeta } from '@/components/public/usePageMeta';
+import { SITE } from './content/site';
+import { LeadForm } from './components/LeadForm';
+import { Container, PageHero } from './components/ui';
 
 export const ContactPage: React.FC = () => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [company, setCompany] = useState('');
-  const [message, setMessage] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
-    setSubmitted(true);
-  };
+  usePageMeta({
+    title: 'Contact us or ask for a demo',
+    description: `Ask RIAVRA for a demo or a price. Send the form or email ${SITE.email}.`,
+    canonicalPath: '/contact',
+  });
 
   return (
     <PublicLayout>
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto space-y-8">
-        <div className="space-y-3">
-          <span className="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5B5BF6]">
-            Contact & Sales
-          </span>
-          <h1 className="text-3xl font-bold text-[#0F172A]">Get in touch with RIAVRA</h1>
-          <p className="text-sm text-slate-600">
-            Questions about enterprise onboarding, custom plans, or OAuth integrations? Send us a message.
-          </p>
-        </div>
-
-        {submitted ? (
-          <div className="p-8 rounded-2xl bg-white border border-emerald-200 text-center space-y-3">
-            <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto" />
-            <h2 className="text-lg font-bold text-slate-900">Inquiry Received</h2>
-            <p className="text-sm text-slate-600">
-              Thank you, {name}. Our team will follow up at <span className="font-semibold">{email}</span>.
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="p-6 sm:p-8 rounded-2xl bg-white border border-slate-200 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Work Email *</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Company / Organization</label>
-              <input
-                type="text"
-                value={company}
-                onChange={(e) => setCompany(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Message *</label>
-              <textarea
-                rows={4}
-                required
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                className="w-full p-3 rounded-xl border border-slate-200 text-sm"
-              />
-            </div>
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-slate-500 inline-flex items-center gap-1.5">
-                <Mail className="w-4 h-4 text-[#5B5BF6]" /> support@riavra.com
+      <PageHero eyebrow="Contact" title="Tell us about your business" subtitle="Send the form and you will get a confirmation email right away." tone="sky" />
+      <section className="py-14">
+        <Container className="grid gap-8 lg:grid-cols-[1fr_1.4fr] items-start">
+          <div className="space-y-4">
+            <a href={`mailto:${SITE.email}`} className="flex items-center gap-4 rounded-3xl bg-indigo-50 border border-indigo-200 p-5">
+              <span className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center"><Mail className="w-6 h-6" /></span>
+              <span>
+                <span className="block text-[13px] font-bold text-indigo-700">Email</span>
+                <span className="block text-[15px] font-bold text-slate-900 break-all">{SITE.email}</span>
               </span>
-              <button
-                type="submit"
-                className="h-10 px-5 rounded-xl bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Send className="w-4 h-4" /> Send Message
-              </button>
+            </a>
+            <div className="rounded-3xl bg-emerald-50 border border-emerald-200 p-5">
+              <h2 className="text-[16px] font-bold text-slate-900">What we can help with</h2>
+              <ul className="mt-3 space-y-2 text-[14px] text-slate-700">
+                {['A demo on your own business', 'Choosing the right plan', 'Connecting Google Business Profile', 'Several branches or a group', 'Features you need that are still rolling out'].map((t) => (
+                  <li key={t} className="flex gap-2"><CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" /> {t}</li>
+                ))}
+              </ul>
             </div>
-          </form>
-        )}
+            <Link to="/register" className="flex items-center gap-4 rounded-3xl bg-gradient-to-r from-pink-500 to-orange-500 text-white p-5">
+              <Rocket className="w-8 h-8 shrink-0" />
+              <span>
+                <span className="block font-bold">Ready to start?</span>
+                <span className="block text-[13px] text-white/90">Register your company directly.</span>
+              </span>
+            </Link>
+          </div>
+          <LeadForm />
+        </Container>
       </section>
     </PublicLayout>
   );

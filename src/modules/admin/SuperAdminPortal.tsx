@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { supabase } from '@/services/supabase/client';
 import {
   Users,
@@ -10,7 +10,6 @@ import {
   KeyRound,
   Trash2,
   Clock,
-  ChevronRight,
   X,
   Calendar,
   Flag,
@@ -46,6 +45,8 @@ import {
 import { DEFAULT_SAAS_PLANS } from '@/services/saas/plansService';
 import { sendRenewalReminderEmail } from '@/services/saas/emailAutomationService';
 import { FounderLayout, FounderSectionId } from '@/layouts/FounderLayout';
+import { FounderLeads } from './FounderLeads';
+import { CompanyBadge, UnsyncedCompanies } from './CompanyBadge';
 import { FounderControlSections } from './FounderControlSections';
 import { FounderOverviewVisuals } from './FounderOverviewVisuals';
 import {
@@ -194,6 +195,16 @@ export const SuperAdminPortal: React.FC = () => {
       if (!silent) setIsLoading(false);
     }
   };
+
+  // Live view: re-read the database every 30 seconds while the console is open.
+  const loadDataRef = useRef(loadData);
+  loadDataRef.current = loadData;
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadDataRef.current(true);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const handleToggleFlag = async (flag: FeatureFlagRecord) => {
     const res = await toggleFeatureFlag(flag.key, !flag.enabled);
@@ -492,6 +503,18 @@ export const SuperAdminPortal: React.FC = () => {
           onToast={(msg) => {
             setToastMessage(msg);
             setTimeout(() => setToastMessage(null), 3500);
+          }}
+        />
+      )}
+
+      {activeSection === 'leads' && <FounderLeads />}
+
+      {(activeSection === 'overview' || activeSection === 'organizations') && (
+        <UnsyncedCompanies
+          onChanged={(msg) => {
+            setToastMessage(msg);
+            setTimeout(() => setToastMessage(null), 3500);
+            loadData(true);
           }}
         />
       )}
@@ -880,7 +903,7 @@ export const SuperAdminPortal: React.FC = () => {
         {/* Fixed-Height Scrollable Table Container (only inner body scrolls & loads) */}
         <div className="overflow-x-auto h-[420px] overflow-y-auto rounded-xl border border-slate-100 bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-gradient-to-r from-[#5B5BF6] via-[#7C3AED] to-fuchsia-600 text-[11px] font-bold uppercase tracking-wider text-white">
               <tr>
                 <th className="py-3 px-3">Company &amp; Industry</th>
                 <th className="py-3 px-3">Admin / Contact</th>
@@ -937,14 +960,10 @@ export const SuperAdminPortal: React.FC = () => {
                     <tr
                       key={org.id}
                       onClick={() => setSelectedOrgForInspection(org)}
-                      className="hover:bg-emerald-50/40 transition-colors cursor-pointer group"
+                      className="even:bg-indigo-50/30 hover:bg-fuchsia-50 transition-colors cursor-pointer group"
                     >
                       <td className="py-3.5 px-3">
-                        <div className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition-colors flex items-center gap-1.5">
-                          {org.name}
-                          <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-opacity text-emerald-600" />
-                        </div>
-                        <div className="text-[11px] text-slate-500 font-mono mt-0.5">{org.industry}</div>
+                        <CompanyBadge name={org.name} industry={org.industry} />
                       </td>
 
                       <td className="py-3.5 px-3">

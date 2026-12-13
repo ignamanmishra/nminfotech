@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { PublicLayout } from './PublicLayout';
+import { PageHero, TONES, TONE_ORDER } from './components/ui';
 import { usePageSeo } from '@/utils/seo';
 
 interface PublicInfoPageProps {
@@ -78,26 +79,22 @@ export const PublicInfoPage: React.FC<PublicInfoPageProps> = ({ page }) => {
   usePageSeo(data.title, data.subtitle);
   return (
     <PublicLayout>
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-8">
+      <PageHero eyebrow={data.badge} title={data.title} subtitle={data.subtitle} />
+      <section className="py-14 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto space-y-8">
         <div className="space-y-3">
-          <span className="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5B5BF6]">
-            {data.badge}
-          </span>
-          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">{data.title}</h1>
-          <p className="text-base text-slate-600">{data.subtitle}</p>
-        </div>
-
-        <div className="space-y-3">
-          {data.items.map((item) => (
-            <div key={item} className="p-5 rounded-2xl bg-white border border-slate-200 flex items-start gap-3">
-              {page === 'security' ? (
-                <ShieldCheck className="w-5 h-5 text-[#5B5BF6] shrink-0 mt-0.5" />
-              ) : (
-                <CheckCircle2 className="w-5 h-5 text-[#5B5BF6] shrink-0 mt-0.5" />
-              )}
-              <span className="text-sm text-slate-700">{item}</span>
-            </div>
-          ))}
+          {data.items.map((item, i) => {
+            const tone = TONES[TONE_ORDER[i % TONE_ORDER.length]];
+            return (
+              <div key={item} className={`p-5 rounded-2xl border ${tone.border} ${tone.soft} flex items-start gap-3`}>
+                {page === 'security' ? (
+                  <ShieldCheck className={`w-5 h-5 shrink-0 mt-0.5 ${tone.text}`} />
+                ) : (
+                  <CheckCircle2 className={`w-5 h-5 shrink-0 mt-0.5 ${tone.text}`} />
+                )}
+                <span className="text-sm text-slate-800 font-medium">{item}</span>
+              </div>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap gap-3">
