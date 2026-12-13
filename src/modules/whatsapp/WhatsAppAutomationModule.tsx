@@ -24,6 +24,7 @@ import {
   Check,
   X,
 } from 'lucide-react';
+import { PageHero } from '@/components/ui/PageHero';
 
 interface BroadcastCampaign {
   id: string;
@@ -60,22 +61,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
   const orgId = user?.organizationId || 'default';
   const waConfigKey = `nm_wa_config_${orgId}`;
 
-  const [waPhoneNumberId, setWaPhoneNumberId] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(waConfigKey);
-      return saved ? JSON.parse(saved).phoneNumberId || '' : '';
-    } catch {
-      return '';
-    }
-  });
-  const [waAccessToken, setWaAccessToken] = useState<string>(() => {
-    try {
-      const saved = localStorage.getItem(waConfigKey);
-      return saved ? JSON.parse(saved).accessToken || '' : '';
-    } catch {
-      return '';
-    }
-  });
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState<string>('');
+  const [waAccessToken, setWaAccessToken] = useState<string>('');
   const [waTestRecipient, setWaTestRecipient] = useState<string>('');
   const [waTestStatus, setWaTestStatus] = useState<string | null>(null);
   const [isSendingTest, setIsSendingTest] = useState<boolean>(false);
@@ -88,13 +75,12 @@ export const WhatsAppAutomationModule: React.FC = () => {
       JSON.stringify({
         linkedNumber: linkedNumber.trim(),
         phoneNumberId: waPhoneNumberId.trim(),
-        accessToken: waAccessToken.trim(),
         updatedAt: new Date().toISOString(),
       })
     );
     setDeviceStatus('CONNECTED');
     setDeviceName('Meta WhatsApp Cloud API');
-    setWaTestStatus('WhatsApp Cloud API connected for your company!');
+    setWaTestStatus('WhatsApp Cloud API metadata saved (access token kept in memory only).');
   };
 
   const handleSendLiveTestMessage = async () => {
@@ -323,34 +309,20 @@ export const WhatsAppAutomationModule: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl bg-indigo-50/80 border border-indigo-100">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#25D366] text-white flex items-center justify-center shadow-md">
-            <MessageSquare size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                WhatsApp Automation & QR Gateway
-              </h1>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-300">
-                ACTIVE GATEWAY
-              </span>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Scan WhatsApp Web QR code to send unlimited automated messages, camp alerts, and patient follow-ups.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 self-stretch sm:self-auto">
+      <PageHero
+        eyebrow="Active gateway"
+        icon={<MessageSquare className="w-7 h-7" />}
+        title={<>WhatsApp Automation & QR Gateway</>}
+        subtitle={<>Scan WhatsApp Web QR code to send unlimited automated messages, camp alerts, and patient follow-ups.</>}
+        actions={
+          <>
           {/* Wallet Balance Badge */}
           <div className="px-4 py-2 bg-white border border-slate-200 rounded-xl shadow-xs flex items-center gap-2.5">
-            <Wallet size={16} className="text-[#7065f0]" />
+            <Wallet size={16} className="text-[#5B5BF6]" />
             <div className="text-left">
-              <div className="text-[10px] uppercase font-bold text-slate-400 leading-none">Credits Balance</div>
-              <div className="text-sm font-black text-slate-900">
-                {walletCredits.toLocaleString('en-IN')} <span className="text-[10px] font-semibold text-slate-500">MSGs</span>
+              <div className="text-[11px] uppercase font-bold text-slate-400 leading-none">Credits Balance</div>
+              <div className="text-sm font-bold text-slate-900">
+                {walletCredits.toLocaleString('en-IN')} <span className="text-[11px] font-semibold text-slate-500">MSGs</span>
               </div>
             </div>
           </div>
@@ -359,7 +331,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
           {isSuperAdmin ? (
             <button
               onClick={() => setIsRechargeModalOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2.5 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+              className="flex items-center gap-1.5 px-4 py-2.5 bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
             >
               <CreditCard size={14} />
               <span>Recharge Wallet</span>
@@ -381,8 +353,10 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <Send size={14} />
             <span>Launch Broadcast</span>
           </button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {/* Pastel Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -392,7 +366,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <span className="text-xs font-bold uppercase tracking-wider">Total Broadcasts Sent</span>
             <Send size={18} />
           </div>
-          <div className="text-2xl font-black tracking-tight mb-1">
+          <div className="text-2xl font-bold tracking-tight mb-1">
             {broadcasts.reduce((acc, b) => acc + b.recipientsCount, 0).toLocaleString('en-IN')}
           </div>
           <div className="text-[11px] font-semibold text-white/80">
@@ -406,7 +380,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <span className="text-xs font-bold uppercase tracking-wider">Average Delivery Rate</span>
             <TrendingUp size={18} />
           </div>
-          <div className="text-2xl font-black tracking-tight mb-1">98.4%</div>
+          <div className="text-2xl font-bold tracking-tight mb-1">98.4%</div>
           <div className="text-[11px] font-semibold text-white/80">
             Direct to patient WhatsApp inbox
           </div>
@@ -418,7 +392,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <span className="text-xs font-bold uppercase tracking-wider">Average Open / Read Rate</span>
             <CheckCircle2 size={18} />
           </div>
-          <div className="text-2xl font-black tracking-tight mb-1">82.6%</div>
+          <div className="text-2xl font-bold tracking-tight mb-1">82.6%</div>
           <div className="text-[11px] font-semibold text-white/80">
             Within 2 hours of sending
           </div>
@@ -430,7 +404,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <span className="text-xs font-bold uppercase tracking-wider">Active Sender Device</span>
             <Smartphone size={18} />
           </div>
-          <div className="text-xl font-black tracking-tight mb-1 truncate">
+          <div className="text-xl font-bold tracking-tight mb-1 truncate">
             {deviceStatus === 'CONNECTED' ? linkedNumber : 'Not Linked'}
           </div>
           <div className="text-[11px] font-semibold text-white/80">
@@ -447,12 +421,12 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <div className="flex items-center gap-2">
                 <QrCode size={18} className="text-[#25D366]" />
-                <h2 className="text-sm font-black text-slate-900 tracking-tight">
+                <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                   WhatsApp Device Connection
                 </h2>
               </div>
               <span
-                className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                   deviceStatus === 'CONNECTED'
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     : deviceStatus === 'PAIRING'
@@ -470,7 +444,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   <Smartphone size={36} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">{linkedNumber}</h3>
+                  <h3 className="text-sm font-bold text-slate-900">{linkedNumber}</h3>
                   <p className="text-xs text-slate-500 font-medium mt-0.5">{deviceName}</p>
                   <p className="text-[11px] text-emerald-600 font-bold mt-1 flex items-center justify-center gap-1">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -598,7 +572,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
           <div className="fluent-card p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h2 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   Auto-Pilot Workflows (Linked Number: {deviceStatus === 'CONNECTED' ? linkedNumber : 'Scan QR to Activate'})
                 </h2>
@@ -619,19 +593,19 @@ export const WhatsAppAutomationModule: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                     Meta Leads Webhook
                   </span>
                   <div
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-white font-bold ${
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] text-white font-bold ${
                       autoWelcomeLead ? 'bg-emerald-600' : 'bg-slate-300'
                     }`}
                   >
                     ✓
                   </div>
                 </div>
-                <div className="text-xs font-black text-slate-900">Auto-Welcome FB/IG Leads</div>
-                <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+                <div className="text-xs font-bold text-slate-900">Auto-Welcome FB/IG Leads</div>
+                <p className="text-[11px] text-slate-600 mt-1 leading-snug">
                   Sends instant WhatsApp greeting & doctor schedule when a patient submits a Facebook lead form.
                 </p>
               </div>
@@ -646,19 +620,19 @@ export const WhatsAppAutomationModule: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                     Camp Registrations
                   </span>
                   <div
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-white font-bold ${
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] text-white font-bold ${
                       autoConfirmAppointment ? 'bg-emerald-600' : 'bg-slate-300'
                     }`}
                   >
                     ✓
                   </div>
                 </div>
-                <div className="text-xs font-black text-slate-900">Camp QR Slip Auto-Dispatch</div>
-                <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+                <div className="text-xs font-bold text-slate-900">Camp QR Slip Auto-Dispatch</div>
+                <p className="text-[11px] text-slate-600 mt-1 leading-snug">
                   Automatically delivers check-in QR code, camp location map link, and token number to attendees.
                 </p>
               </div>
@@ -673,19 +647,19 @@ export const WhatsAppAutomationModule: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                     Post-Visit Feedback
                   </span>
                   <div
-                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-white font-bold ${
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[11px] text-white font-bold ${
                       autoReviewRequest ? 'bg-emerald-600' : 'bg-slate-300'
                     }`}
                   >
                     ✓
                   </div>
                 </div>
-                <div className="text-xs font-black text-slate-900">Google 5★ Review Request</div>
-                <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+                <div className="text-xs font-bold text-slate-900">Google 5★ Review Request</div>
+                <p className="text-[11px] text-slate-600 mt-1 leading-snug">
                   Automatically messages OPD patients 2 hours after check-out asking for a positive Google review.
                 </p>
               </div>
@@ -712,11 +686,11 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-base font-black text-slate-900 tracking-tight">
+                  <h2 className="text-base font-bold text-slate-900 tracking-tight">
                     WhatsApp Broadcast Calendar & Schedule
                   </h2>
                   <span
-                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                    className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                       canEditCalendar
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                         : 'bg-slate-100 text-slate-600 border-slate-200'
@@ -737,7 +711,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                     onClick={() => setCampaignView('calendar')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
                       campaignView === 'calendar'
-                        ? 'bg-white text-[#7065f0] shadow-xs'
+                        ? 'bg-white text-[#5B5BF6] shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -748,7 +722,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                     onClick={() => setCampaignView('list')}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
                       campaignView === 'list'
-                        ? 'bg-white text-[#7065f0] shadow-xs'
+                        ? 'bg-white text-[#5B5BF6] shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -768,7 +742,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                     }
                     setIsNewBroadcastOpen(true);
                   }}
-                  className="px-3.5 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
+                  className="px-3.5 py-2 bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-xs font-bold rounded-xl transition-all shadow-xs flex items-center gap-1.5"
                 >
                   <PlusCircle size={14} />
                   <span>New Broadcast</span>
@@ -781,7 +755,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                   <div className="flex items-center gap-2">
-                    <CalendarIcon size={14} className="text-[#7065f0]" />
+                    <CalendarIcon size={14} className="text-[#5B5BF6]" />
                     <span>November 2026</span>
                   </div>
                   <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
@@ -829,7 +803,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                           isToday
                             ? 'border-indigo-400 bg-indigo-50/50 shadow-xs ring-1 ring-indigo-400/50'
                             : dayCampaigns.length > 0
-                            ? 'border-slate-300 bg-white hover:border-[#7065f0] shadow-2xs'
+                            ? 'border-slate-300 bg-white hover:border-[#5B5BF6] shadow-2xs'
                             : 'border-slate-100 bg-slate-50/40 hover:bg-white hover:border-slate-200'
                         }`}
                         title={
@@ -842,14 +816,14 @@ export const WhatsAppAutomationModule: React.FC = () => {
                       >
                         <div className="flex items-center justify-between">
                           <span
-                            className={`text-xs font-black ${
+                            className={`text-xs font-bold ${
                               isToday ? 'text-indigo-700' : 'text-slate-700'
                             }`}
                           >
                             {day}
                           </span>
                           {isToday && (
-                            <span className="text-[9px] font-black uppercase px-1 rounded-sm bg-indigo-600 text-white tracking-wider">
+                            <span className="text-[11px] font-bold uppercase px-1 rounded-sm bg-indigo-600 text-white tracking-wider">
                               TODAY
                             </span>
                           )}
@@ -860,7 +834,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                           {dayCampaigns.map((c) => (
                             <div
                               key={c.id}
-                              className={`p-1 rounded-md text-[10px] font-bold truncate leading-tight ${
+                              className={`p-1 rounded-md text-[11px] font-bold truncate leading-tight ${
                                 c.status === 'COMPLETED'
                                   ? 'bg-emerald-100 text-emerald-800'
                                   : c.status === 'IN_PROGRESS'
@@ -869,7 +843,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                               }`}
                             >
                               <div className="truncate">{c.name}</div>
-                              <div className="text-[9px] font-semibold opacity-80 flex items-center gap-0.5">
+                              <div className="text-[11px] font-semibold opacity-80 flex items-center gap-0.5">
                                 <Clock size={8} /> {c.scheduledTime || '10:00 AM'} • {c.recipientsCount}
                               </div>
                             </div>
@@ -878,7 +852,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
 
                         {/* Subtle Add hint if empty and editable */}
                         {dayCampaigns.length === 0 && canEditCalendar && (
-                          <div className="text-[9px] text-slate-300 text-center font-bold opacity-0 hover:opacity-100 transition-opacity">
+                          <div className="text-[11px] text-slate-300 text-center font-bold opacity-0 hover:opacity-100 transition-opacity">
                             + Schedule
                           </div>
                         )}
@@ -902,13 +876,13 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   broadcasts.map((bc) => (
                   <div
                     key={bc.id}
-                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#7065f0] transition-all space-y-3 shadow-2xs"
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:border-[#5B5BF6] transition-all space-y-3 shadow-2xs"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-bold text-slate-900">{bc.name}</h3>
                         <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 font-semibold">
-                          <Users size={12} className="text-[#7065f0]" />
+                          <Users size={12} className="text-[#5B5BF6]" />
                           <span>{bc.targetAudience}</span>
                           <span>•</span>
                           <span>{bc.scheduledDate} ({bc.scheduledTime || '10:00 AM'})</span>
@@ -917,7 +891,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
 
                       <div className="flex items-center gap-2">
                         <span
-                          className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
                             bc.status === 'COMPLETED'
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : bc.status === 'IN_PROGRESS'
@@ -930,7 +904,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
 
                         <button
                           onClick={() => handleDayOrCampaignClick(bc)}
-                          className="p-1 text-slate-400 hover:text-[#7065f0] hover:bg-indigo-50 rounded-lg transition-colors"
+                          className="p-1 text-slate-400 hover:text-[#5B5BF6] hover:bg-indigo-50 rounded-lg transition-colors"
                           title={canEditCalendar ? 'Edit / Reschedule' : 'View Campaign'}
                         >
                           {canEditCalendar ? <Edit3 size={14} /> : <Eye size={14} />}
@@ -942,19 +916,19 @@ export const WhatsAppAutomationModule: React.FC = () => {
                     <div className="grid grid-cols-4 gap-2 pt-2 border-t border-slate-200/60 text-center">
                       <div className="bg-white p-2 rounded-lg border border-slate-100">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Total</div>
-                        <div className="text-xs font-black text-slate-800">{bc.recipientsCount}</div>
+                        <div className="text-xs font-bold text-slate-800">{bc.recipientsCount}</div>
                       </div>
                       <div className="bg-white p-2 rounded-lg border border-slate-100">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Delivered</div>
-                        <div className="text-xs font-black text-emerald-600">{bc.deliveredCount}</div>
+                        <div className="text-xs font-bold text-emerald-600">{bc.deliveredCount}</div>
                       </div>
                       <div className="bg-white p-2 rounded-lg border border-slate-100">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Read</div>
-                        <div className="text-xs font-black text-[#7065f0]">{bc.readCount}</div>
+                        <div className="text-xs font-bold text-[#5B5BF6]">{bc.readCount}</div>
                       </div>
                       <div className="bg-white p-2 rounded-lg border border-slate-100">
                         <div className="text-[9.5px] uppercase font-bold text-slate-400">Failed</div>
-                        <div className="text-xs font-black text-rose-500">{bc.failedCount}</div>
+                        <div className="text-xs font-bold text-rose-500">{bc.failedCount}</div>
                       </div>
                     </div>
                   </div>
@@ -968,12 +942,12 @@ export const WhatsAppAutomationModule: React.FC = () => {
           <div className="fluent-card p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <div className="flex items-center gap-2">
-                <CreditCard size={18} className="text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900 tracking-tight">
+                <CreditCard size={18} className="text-[#5B5BF6]" />
+                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                   Wallet Recharge Audit Log (Super Admin)
                 </h3>
               </div>
-              <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">
                 VERIFIED BILLING
               </span>
             </div>
@@ -995,8 +969,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-black text-slate-900">₹{tx.amount.toLocaleString('en-IN')}</div>
-                      <div className="text-[10px] text-slate-400">{tx.date}</div>
+                      <div className="font-bold text-slate-900">₹{tx.amount.toLocaleString('en-IN')}</div>
+                      <div className="text-[11px] text-slate-400">{tx.date}</div>
                     </div>
                   </div>
                 ))
@@ -1012,8 +986,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 border border-slate-100">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <Wallet size={18} className="text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900">
+                <Wallet size={18} className="text-[#5B5BF6]" />
+                <h3 className="text-sm font-bold text-slate-900">
                   Super Admin — Recharge WhatsApp Credits
                 </h3>
               </div>
@@ -1040,17 +1014,17 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   onClick={() => setSelectedPlan({ amount: plan.amount, credits: plan.credits })}
                   className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
                     selectedPlan.amount === plan.amount
-                      ? 'border-[#7065f0] bg-[#eff0fe]'
+                      ? 'border-[#5B5BF6] bg-[#EEF0FF]'
                       : 'border-slate-200 hover:border-slate-300'
                   }`}
                 >
                   <div>
-                    <div className="text-xs font-black text-slate-900">{plan.label}</div>
+                    <div className="text-xs font-bold text-slate-900">{plan.label}</div>
                     <div className="text-[11px] text-slate-500 font-medium mt-0.5">
                       Cost: ₹{(plan.amount / plan.credits).toFixed(2)} / message
                     </div>
                   </div>
-                  <div className="text-sm font-black text-[#7065f0]">
+                  <div className="text-sm font-bold text-[#5B5BF6]">
                     ₹{plan.amount.toLocaleString('en-IN')}
                   </div>
                 </div>
@@ -1078,7 +1052,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
               </button>
               <button
                 onClick={handleRechargeSubmit}
-                className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs flex items-center gap-1.5"
+                className="px-4 py-2 text-xs font-bold text-white bg-[#5B5BF6] hover:bg-[#4A47E0] rounded-xl shadow-xs flex items-center gap-1.5"
               >
                 <CheckCircle2 size={13} />
                 <span>Authorize & Add {selectedPlan.credits.toLocaleString('en-IN')} Credits</span>
@@ -1095,7 +1069,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <Send size={18} className="text-emerald-600" />
-                <h3 className="text-sm font-black text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900">
                   Launch WhatsApp Broadcast Campaign
                 </h3>
               </div>
@@ -1118,7 +1092,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   placeholder="e.g. Free Eye Screening Camp Reminder"
                   value={newCampaignName}
                   onChange={(e) => setNewCampaignName(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -1129,7 +1103,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                 <select
                   value={newAudience}
                   onChange={(e) => setNewAudience(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 >
                   <option>Free Eye Camp Attendees (1,200 Patients)</option>
                   <option>Antenatal & Maternity Leads (850 Patients)</option>
@@ -1148,7 +1122,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   max={walletCredits}
                   value={recipientCountInput}
                   onChange={(e) => setRecipientCountInput(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
                   Will consume {recipientCountInput} credits from your available {walletCredits.toLocaleString('en-IN')} balance.
@@ -1163,7 +1137,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   rows={4}
                   value={messageTemplate}
                   onChange={(e) => setMessageTemplate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -1193,8 +1167,8 @@ export const WhatsAppAutomationModule: React.FC = () => {
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 border border-slate-100">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <CalendarDays size={18} className="text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900">
+                <CalendarDays size={18} className="text-[#5B5BF6]" />
+                <h3 className="text-sm font-bold text-slate-900">
                   {canEditCalendar ? 'Edit / Reschedule Broadcast' : 'Broadcast Details (View Only)'}
                 </h3>
               </div>
@@ -1217,7 +1191,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   onChange={(e) =>
                     setEditingCampaign({ ...editingCampaign, name: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-60"
                 />
               </div>
 
@@ -1231,7 +1205,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   onChange={(e) =>
                     setEditingCampaign({ ...editingCampaign, targetAudience: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-60"
                 />
               </div>
 
@@ -1248,7 +1222,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                     onChange={(e) =>
                       setEditingCampaign({ ...editingCampaign, scheduledDate: e.target.value })
                     }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-60"
                   />
                 </div>
 
@@ -1265,7 +1239,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                     onChange={(e) =>
                       setEditingCampaign({ ...editingCampaign, scheduledTime: e.target.value })
                     }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-60"
                   />
                 </div>
               </div>
@@ -1284,7 +1258,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                         recipientsCount: Number(e.target.value),
                       })
                     }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-60"
                   />
                 </div>
 
@@ -1299,7 +1273,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                         status: e.target.value as 'COMPLETED' | 'IN_PROGRESS' | 'SCHEDULED',
                       })
                     }
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0] disabled:opacity-60"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-60"
                   >
                     <option value="SCHEDULED">SCHEDULED</option>
                     <option value="IN_PROGRESS">IN_PROGRESS (LIVE)</option>
@@ -1332,7 +1306,7 @@ export const WhatsAppAutomationModule: React.FC = () => {
                   {canEditCalendar && (
                     <button
                       type="submit"
-                      className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs flex items-center gap-1.5"
+                      className="px-4 py-2 text-xs font-bold text-white bg-[#5B5BF6] hover:bg-[#4A47E0] rounded-xl shadow-xs flex items-center gap-1.5"
                     >
                       <Check size={13} />
                       <span>Save Changes</span>

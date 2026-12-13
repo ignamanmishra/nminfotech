@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/hooks/useBusiness';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  PersistedInboxMessage,
+  fetchInboxMessages,
+  replyToInboxMessage,
+} from '@/services/saas/crmInboxService';
 import {
   Instagram,
   Facebook,
@@ -19,49 +24,37 @@ import {
   Radio,
 } from 'lucide-react';
 
-interface InboxMessage {
-  id: string;
-  platform: 'instagram' | 'facebook' | 'youtube' | 'google_review';
-  author: string;
-  businessId: string;
-  businessName: string;
-  text: string;
-  receivedAt: string;
-  sentiment: 'positive' | 'neutral' | 'negative' | 'critical';
-  intent: 'appointment' | 'pricing' | 'complaint' | 'medical' | 'appreciation';
-  priority: 'low' | 'normal' | 'high' | 'critical';
-  status: 'unanswered' | 'drafted' | 'approved' | 'resolved';
-  aiDraftReply?: string;
-  finalReply?: string;
-  escalatedToDirector?: boolean;
-}
+type InboxMessage = PersistedInboxMessage;
 
 export const UnifiedInbox: React.FC = () => {
   const { selectedBusinessId, isAllBusinesses } = useBusiness();
   const { user } = useAuth();
-  const effectiveOrgId =
-    (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
-    user?.organizationId ||
-    'default';
+  const effectiveOrgId = user?.organizationId || '';
 
-  const [messages, setMessages] = useState<InboxMessage[]>(() => {
-    try {
-      const saved = localStorage.getItem(`nm_unified_inbox_${effectiveOrgId}`);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
-  const [selectedMessage, setSelectedMessage] = useState<InboxMessage | null>(messages[0] || null);
+  const [messages, setMessages] = useState<InboxMessage[]>([]);
+  const [selectedMessage, setSelectedMessage] = useState<InboxMessage | null>(null);
   const [filterSentiment, setFilterSentiment] = useState('all');
   const [filterPlatform, setFilterPlatform] = useState('all');
-  const [replyText, setReplyText] = useState(messages[0]?.aiDraftReply || '');
+  const [replyText, setReplyText] = useState('');
   const [autoReplyMode, setAutoReplyMode] = useState<boolean>(true);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchInboxMessages(effectiveOrgId, isAllBusinesses ? 'all' : selectedBusinessId).then((rows) => {
+      if (!cancelled) {
+        setMessages(rows);
+        if (rows.length > 0 && !selectedMessage) {
+          setSelectedMessage(rows[0]);
+          setReplyText(rows[0].aiDraftReply || rows[0].finalReply || '');
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveOrgId, selectedBusinessId, isAllBusinesses]);
 
   const filteredMessages = messages.filter((m) => {
     const matchesBusiness = isAllBusinesses || m.businessId === selectedBusinessId;
@@ -75,8 +68,14 @@ export const UnifiedInbox: React.FC = () => {
     setReplyText(msg.aiDraftReply || msg.finalReply || '');
   };
 
-  const handleSendReply = () => {
+  const handleSendReply = async () => {
     if (!selectedMessage || !replyText) return;
+    const res = await replyToInboxMessage(selectedMessage.id, replyText);
+    if (!res.success) {
+      setActionNotice(res.error || 'Failed to publish reply.');
+      setTimeout(() => setActionNotice(null), 4000);
+      return;
+    }
     setMessages((prev) =>
       prev.map((m) =>
         m.id === selectedMessage.id
@@ -85,7 +84,7 @@ export const UnifiedInbox: React.FC = () => {
       )
     );
     setSelectedMessage((prev) => (prev ? { ...prev, status: 'resolved', finalReply: replyText } : null));
-    setActionNotice(`✅ Reply published to ${selectedMessage.platform.toUpperCase()} for ${selectedMessage.author}!`);
+    setActionNotice(`Reply published to ${selectedMessage.platform.toUpperCase()} for ${selectedMessage.author}!`);
     setTimeout(() => setActionNotice(null), 4000);
   };
 
@@ -155,7 +154,7 @@ export const UnifiedInbox: React.FC = () => {
             className="flex items-center gap-1.5"
           >
             <Zap className="w-4 h-4" />
-            Dispatch Pending AI Replies
+            Send Pending AI Replies
           </Button>
         </div>
       }
@@ -177,10 +176,10 @@ export const UnifiedInbox: React.FC = () => {
         {/* Timely SLA Status Strip */}
         <div className="p-3 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-            <Clock size={15} className="text-[#7065f0]" />
+            <Clock size={15} className="text-[#5B5BF6]" />
             <span>Response SLA Benchmark: &lt; 5 Minutes</span>
             <span>•</span>
-            <span className="text-emerald-600 font-black">Average Speed: 2 min 40s</span>
+            <span className="text-emerald-600 font-bold">Average Speed: 2 min 40s</span>
           </div>
 
           <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-400">
@@ -196,8 +195,8 @@ export const UnifiedInbox: React.FC = () => {
           {/* Left Messages List */}
           <div className="lg:col-span-5 flex flex-col fluent-card p-4 space-y-3 overflow-hidden">
             {/* Filter Bar */}
-            <div className="flex items-center justify-between pb-2 border-b border-[#f0f1f8] gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800 shrink-0">
+            <div className="flex items-center justify-between pb-2 border-b border-[#EFF1F7] gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-800 shrink-0">
                 Inbox ({filteredMessages.length})
               </span>
               <div className="flex items-center gap-1.5">
@@ -235,8 +234,8 @@ export const UnifiedInbox: React.FC = () => {
                     onClick={() => handleSelectMessage(msg)}
                     className={`p-3.5 rounded-2xl border transition-all cursor-pointer space-y-1.5 ${
                       isSelected
-                        ? 'bg-[#eff0fe] border-[#7065f0]/40 shadow-xs'
-                        : 'bg-white border-[#f0f1f8] hover:bg-[#f8fafc]'
+                        ? 'bg-[#EEF0FF] border-[#5B5BF6]/40 shadow-xs'
+                        : 'bg-white border-[#EFF1F7] hover:bg-[#f8fafc]'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -249,7 +248,7 @@ export const UnifiedInbox: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-1">
                         {msg.escalatedToDirector && (
-                          <span className="px-1.5 py-0.5 rounded-sm bg-rose-100 text-rose-700 font-bold text-[9px] uppercase">
+                          <span className="px-1.5 py-0.5 rounded-sm bg-rose-100 text-rose-700 font-bold text-[11px] uppercase">
                             ESCALATED
                           </span>
                         )}
@@ -267,7 +266,7 @@ export const UnifiedInbox: React.FC = () => {
                         </Badge>
                       </div>
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium">
+                    <div className="text-[11px] text-slate-400 font-medium">
                       {msg.businessName} • {msg.receivedAt}
                     </div>
                     <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
@@ -285,19 +284,19 @@ export const UnifiedInbox: React.FC = () => {
               <>
                 <div className="space-y-4">
                   {/* Header */}
-                  <div className="flex items-center justify-between pb-3 border-b border-[#f0f1f8]">
+                  <div className="flex items-center justify-between pb-3 border-b border-[#EFF1F7]">
                     <div>
-                      <h3 className="text-sm font-black text-slate-900">
+                      <h3 className="text-sm font-bold text-slate-900">
                         Inbound from {selectedMessage.author}
                       </h3>
                       <div className="text-xs text-slate-500">
                         Platform: <strong className="text-slate-800">{selectedMessage.platform}</strong> • Unit:{' '}
-                        <strong className="text-[#7065f0]">{selectedMessage.businessName}</strong>
+                        <strong className="text-[#5B5BF6]">{selectedMessage.businessName}</strong>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       {selectedMessage.escalatedToDirector && (
-                        <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                        <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
                           <AlertTriangle size={11} />
                           ESCALATED TO DIRECTOR
                         </span>
@@ -315,8 +314,8 @@ export const UnifiedInbox: React.FC = () => {
                   </div>
 
                   {/* Original Message Box */}
-                  <div className="p-4 rounded-2xl bg-[#f8fafc] border border-[#f0f1f8] space-y-2">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  <div className="p-4 rounded-2xl bg-[#f8fafc] border border-[#EFF1F7] space-y-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Customer / User Comment
                     </span>
                     <p className="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">
@@ -327,13 +326,13 @@ export const UnifiedInbox: React.FC = () => {
                   {/* AI Draft Suggestion */}
                   <div className="p-4 rounded-2xl bg-teal-50/60 border border-teal-100 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-[#3bb7b8] flex items-center gap-1.5">
+                      <span className="text-[11px] font-bold uppercase tracking-widest text-[#3bb7b8] flex items-center gap-1.5">
                         <Bot className="w-3.5 h-3.5" />
                         AI Guardrailed Response Draft (Timely SLA Ready)
                       </span>
                       <button
                         onClick={() => setReplyText(selectedMessage.aiDraftReply || '')}
-                        className="text-[10px] font-bold text-[#7065f0] hover:underline"
+                        className="text-[11px] font-bold text-[#5B5BF6] hover:underline"
                       >
                         Insert Draft Into Editor
                       </button>
@@ -353,13 +352,13 @@ export const UnifiedInbox: React.FC = () => {
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       placeholder="Type official verified response..."
-                      className="w-full p-3.5 rounded-xl border border-slate-200 focus:border-[#7065f0] text-xs text-slate-800 leading-relaxed"
+                      className="w-full p-3.5 rounded-xl border border-slate-200 focus:border-[#5B5BF6] text-xs text-slate-800 leading-relaxed"
                     />
                   </div>
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center justify-between pt-4 border-t border-[#f0f1f8]">
+                <div className="flex items-center justify-between pt-4 border-t border-[#EFF1F7]">
                   {/* Escalation Button */}
                   <button
                     onClick={handleEscalateComplaint}

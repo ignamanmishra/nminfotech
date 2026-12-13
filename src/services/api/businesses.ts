@@ -20,9 +20,9 @@ export async function fetchBusinesses(): Promise<Business[]> {
       name: b.name,
       code: b.code || b.slug.toUpperCase(),
       description: b.description || '',
-      color: b.color || '#7065f0',
-      badgeBg: b.badge_bg || 'bg-[#eff0fe]',
-      badgeText: b.badge_text || 'text-[#7065f0]',
+      color: b.color || '#5B5BF6',
+      badgeBg: b.badge_bg || 'bg-[#EEF0FF]',
+      badgeText: b.badge_text || 'text-[#5B5BF6]',
       isActive: b.is_active,
     }));
   } catch (err) {

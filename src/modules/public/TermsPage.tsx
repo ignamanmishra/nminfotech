@@ -11,12 +11,12 @@ export const TermsPage: React.FC = () => {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-orange-500 flex items-center justify-center text-white font-black text-xs">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-orange-500 flex items-center justify-center text-white font-bold text-xs">
               NM
             </div>
             <div>
-              <span className="font-black text-sm text-slate-900 block leading-none">NM Infotech Cloud</span>
-              <span className="text-[10px] font-semibold text-emerald-600">digikhojindia.online</span>
+              <span className="font-bold text-sm text-[#0F172A] block leading-none">RIAVRA Cloud</span>
+              <span className="text-[11px] font-semibold text-emerald-600">digikhojindia.online</span>
             </div>
           </Link>
           <div className="flex items-center gap-4 text-xs font-bold">
@@ -41,8 +41,8 @@ export const TermsPage: React.FC = () => {
             <FileText size={14} />
             <span>Terms &amp; Conditions of Service</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Terms &amp; Conditions — NM Infotech Automation Cloud
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Terms &amp; Conditions — RIAVRA Automation Cloud
           </h1>
           <p className="text-xs text-slate-500 font-medium">
             Effective Date: {effectiveDate} • Website:{' '}
@@ -55,7 +55,7 @@ export const TermsPage: React.FC = () => {
 
         <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-xs space-y-7 text-sm text-slate-700 leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">1. Acceptance of Terms</h2>
+            <h2 className="text-base font-bold text-slate-900">1. Acceptance of Terms</h2>
             <p>
               By registering a company account, accessing, or using NM Infotech Automation Cloud at{' '}
               <strong>https://digikhojindia.online/</strong>, you agree to be bound by these Terms &amp; Conditions and our{' '}
@@ -67,7 +67,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">2. Account Registration, Approval &amp; Sub-Accounts</h2>
+            <h2 className="text-base font-bold text-slate-900">2. Account Registration, Approval &amp; Sub-Accounts</h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 New company registrations are subject to platform verification and Super Admin activation before workspace access is granted.
@@ -82,14 +82,14 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">3. Third-Party Integrations &amp; Platform Policies</h2>
+            <h2 className="text-base font-bold text-slate-900">3. Third-Party Integrations &amp; Platform Policies</h2>
             <p>
               When connecting Google Business Profile, YouTube, Facebook Pages, Instagram Business, Meta Ads, or WhatsApp messaging, you agree to comply with the respective terms and policies of Google LLC and Meta Platforms, Inc. You must only connect accounts and ad assets that you own or are legally authorized to manage.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">4. Subscriptions, Renewals &amp; Messaging Credits</h2>
+            <h2 className="text-base font-bold text-slate-900">4. Subscriptions, Renewals &amp; Messaging Credits</h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 Paid SaaS plans (monthly or annual) and WhatsApp automation credit packs are billed as agreed on your active subscription.
@@ -104,7 +104,7 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <CheckCircle2 size={16} className="text-emerald-600" />
               <span>5. AI-Assisted Content &amp; Human Review</span>
             </h2>
@@ -114,21 +114,21 @@ export const TermsPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">6. Prohibited Use &amp; Termination</h2>
+            <h2 className="text-base font-bold text-slate-900">6. Prohibited Use &amp; Termination</h2>
             <p>
               You may not use the platform for spam, unauthorized scraping, deceptive advertising, harassment, or attempting to access another tenant&apos;s data. We reserve the right to suspend or terminate accounts that violate these terms or applicable laws.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">7. Limitation of Liability &amp; Governing Law</h2>
+            <h2 className="text-base font-bold text-slate-900">7. Limitation of Liability &amp; Governing Law</h2>
             <p>
               The platform is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis. To the maximum extent permitted by law, NM Infotech shall not be liable for indirect or consequential damages, third-party API outages (Google/Meta), or ad account restrictions. These Terms are governed by the laws of India.
             </p>
           </section>
 
           <section className="space-y-2 pt-2 border-t border-slate-100">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Mail size={16} className="text-emerald-600" />
               <span>8. Contact</span>
             </h2>

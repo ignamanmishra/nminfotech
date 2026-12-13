@@ -28,11 +28,11 @@ export const ModulePlaceholder: React.FC<ModulePlaceholderProps> = ({
         </Badge>
       }
     >
-      <Card className="flex flex-col items-center justify-center py-16 px-6 text-center border border-[#f0f1f8]">
-        <div className="w-14 h-14 rounded-2xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center mb-4 shadow-xs">
+      <Card className="flex flex-col items-center justify-center py-16 px-6 text-center border border-[#EFF1F7]">
+        <div className="w-14 h-14 rounded-2xl bg-[#EEF0FF] text-[#5B5BF6] flex items-center justify-center mb-4 shadow-xs">
           <Construction className="w-7 h-7" />
         </div>
-        <h2 className="text-xl font-black text-slate-900 tracking-tight mb-2">
+        <h2 className="text-xl font-bold text-slate-900 tracking-tight mb-2">
           {title} Module
         </h2>
         <p className="text-xs sm:text-sm text-[#8a92a6] max-w-lg mb-6 leading-relaxed">
@@ -41,7 +41,7 @@ export const ModulePlaceholder: React.FC<ModulePlaceholderProps> = ({
         <div className="flex items-center gap-3">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#7065f0] hover:bg-[#5e52e4] text-xs font-bold text-white transition-all shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#5B5BF6] hover:bg-[#4A47E0] text-xs font-bold text-white transition-all shadow-xs"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Command Dashboard

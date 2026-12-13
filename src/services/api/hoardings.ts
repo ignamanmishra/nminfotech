@@ -78,20 +78,28 @@ export async function createHoarding(params: {
 }): Promise<HoardingRecord | null> {
   try {
     let targetBusinessUuid = params.businessId;
+    let orgId: string | null = null;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetBusinessUuid)) {
-      const { data: bData } = await supabase
-        .from('businesses')
-        .select('id')
-        .eq('slug', targetBusinessUuid)
-        .maybeSingle();
+      const { data: bData } = targetBusinessUuid === 'all'
+        ? await supabase.from('businesses').select('id, organization_id').limit(1).maybeSingle()
+        : await supabase.from('businesses').select('id, organization_id').eq('slug', targetBusinessUuid).maybeSingle();
       if (bData?.id) {
         targetBusinessUuid = bData.id;
+        orgId = bData.organization_id || null;
       }
+    } else {
+      const { data: bData } = await supabase
+        .from('businesses')
+        .select('organization_id')
+        .eq('id', targetBusinessUuid)
+        .maybeSingle();
+      orgId = bData?.organization_id || null;
     }
 
     const { data, error } = await supabase
       .from('hoardings')
       .insert({
+        ...(orgId ? { organization_id: orgId } : {}),
         name: params.name,
         business_id: targetBusinessUuid,
         location: params.location,

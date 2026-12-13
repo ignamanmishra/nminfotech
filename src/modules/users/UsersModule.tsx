@@ -171,7 +171,7 @@ export const UsersModule: React.FC = () => {
               placeholder="Search by name, email, phone, role..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
             />
           </div>
 
@@ -189,7 +189,7 @@ export const UsersModule: React.FC = () => {
           {filteredUsers.map((u) => (
             <Card key={u.id} hover className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#eff0fe] text-[#7065f0] flex items-center justify-center font-black text-xs shadow-xs shrink-0">
+                <div className="w-11 h-11 rounded-2xl bg-[#EEF0FF] text-[#5B5BF6] flex items-center justify-center font-bold text-xs shadow-xs shrink-0">
                   {u.fullName
                     .split(' ')
                     .map((n) => n[0])
@@ -198,7 +198,7 @@ export const UsersModule: React.FC = () => {
                 </div>
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-black text-slate-900 text-sm tracking-tight">{u.fullName}</h3>
+                    <h3 className="font-bold text-slate-900 text-sm tracking-tight">{u.fullName}</h3>
                     <Badge variant="primary" size="sm">{u.role.toUpperCase()}</Badge>
                   </div>
                   <div className="text-xs text-slate-500 font-medium">{u.title}</div>
@@ -207,7 +207,7 @@ export const UsersModule: React.FC = () => {
                       <Mail className="w-3 h-3 text-slate-400" /> {u.email}
                     </span>
                     <span className="flex items-center gap-1 font-mono text-slate-700 font-bold bg-slate-100 px-1.5 py-0.5 rounded">
-                      <Phone className="w-3 h-3 text-[#7065f0]" /> {u.phone || 'No phone added'}
+                      <Phone className="w-3 h-3 text-[#5B5BF6]" /> {u.phone || 'No phone added'}
                     </span>
                   </div>
                 </div>
@@ -215,7 +215,7 @@ export const UsersModule: React.FC = () => {
 
               <div className="flex items-center gap-4 shrink-0 justify-between sm:justify-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
                 <div className="text-left sm:text-right text-xs">
-                  <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Assigned Scope</span>
+                  <span className="text-[11px] text-slate-400 uppercase tracking-wider block">Assigned Scope</span>
                   <span className="font-bold text-slate-800">
                     {u.assignedBusinessIds.includes('all') ? 'All Operating Units' : u.assignedBusinessIds.join(', ')}
                   </span>
@@ -225,7 +225,7 @@ export const UsersModule: React.FC = () => {
                   {/* Edit User Button */}
                   <button
                     onClick={() => setEditingUser({ ...u })}
-                    className="p-2 text-slate-500 hover:text-[#7065f0] hover:bg-indigo-50 rounded-xl transition-colors border border-slate-200"
+                    className="p-2 text-slate-500 hover:text-[#5B5BF6] hover:bg-indigo-50 rounded-xl transition-colors border border-slate-200"
                     title="Edit User & Mobile Number"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
@@ -264,7 +264,7 @@ export const UsersModule: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900">Add New Operator</h3>
+              <h3 className="text-sm font-bold text-slate-900">Add New Operator</h3>
               <button
                 onClick={() => setIsInviteModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 text-xs font-bold"
@@ -282,7 +282,7 @@ export const UsersModule: React.FC = () => {
                   placeholder="e.g. Dr. Rajesh Verma"
                   value={formUser.fullName}
                   onChange={(e) => setFormUser({ ...formUser, fullName: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -294,7 +294,7 @@ export const UsersModule: React.FC = () => {
                   placeholder="rajesh@sbhhospital.com"
                   value={formUser.email}
                   onChange={(e) => setFormUser({ ...formUser, email: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -305,7 +305,7 @@ export const UsersModule: React.FC = () => {
                   placeholder="+91 98765 43210"
                   value={formUser.phone}
                   onChange={(e) => setFormUser({ ...formUser, phone: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -376,8 +376,8 @@ export const UsersModule: React.FC = () => {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <Edit3 className="w-4 h-4 text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900">
+                <Edit3 className="w-4 h-4 text-[#5B5BF6]" />
+                <h3 className="text-sm font-bold text-slate-900">
                   Edit User Profile & Mobile Number
                 </h3>
               </div>
@@ -397,7 +397,7 @@ export const UsersModule: React.FC = () => {
                   required
                   value={editingUser.fullName}
                   onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -409,9 +409,9 @@ export const UsersModule: React.FC = () => {
                   placeholder="+91 98765 43210"
                   value={editingUser.phone || ''}
                   onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
-                <span className="text-[10px] text-slate-400 mt-1 block">
+                <span className="text-[11px] text-slate-400 mt-1 block">
                   Used for OTP login, WhatsApp campaign verification, and emergency escalations.
                 </span>
               </div>
@@ -502,7 +502,7 @@ export const UsersModule: React.FC = () => {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-amber-600" />
-                <h3 className="text-sm font-black text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900">
                   Change Password: {resetPasswordUser.fullName}
                 </h3>
               </div>
@@ -527,7 +527,7 @@ export const UsersModule: React.FC = () => {
                   placeholder="Enter at least 6 characters"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -539,7 +539,7 @@ export const UsersModule: React.FC = () => {
                   placeholder="Re-enter new password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 

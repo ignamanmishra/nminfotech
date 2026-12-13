@@ -8,7 +8,11 @@ import {
   Save,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
-import { getOrgGoogleToken } from '@/services/integrations/googleAuth';
+import { supabase } from '@/services/supabase/client';
+import { getIntegrationConnections } from '@/services/saas/connectionStatusService';
+import { PageHero } from '@/components/ui/PageHero';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const SettingsModule: React.FC = () => {
   const { user } = useAuth();
@@ -17,6 +21,11 @@ export const SettingsModule: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'general' | 'api' | 'security'>('general');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [isMetaConnected, setIsMetaConnected] = useState(false);
+  const [isWaConnected, setIsWaConnected] = useState(false);
+  const [isGoogleConnected, setIsGoogleConnected] = useState(false);
 
   const loadOrgDefaults = () => {
     try {
@@ -25,29 +34,13 @@ export const SettingsModule: React.FC = () => {
     } catch {
       // ignore
     }
-    let orgName = user?.fullName ? `${user.fullName}'s Organization` : 'Company Organization';
-    let ownerName = user?.fullName || 'Company Administrator';
-    let ownerEmail = user?.email || '';
-    let ownerPhone = '';
-    try {
-      const orgsRaw = localStorage.getItem('nm_saas_organizations_list');
-      if (orgsRaw) {
-        const orgs = JSON.parse(orgsRaw);
-        const found = orgs.find((o: any) => o.id === orgId);
-        if (found) {
-          orgName = found.name || orgName;
-          ownerName = found.ownerName || ownerName;
-          ownerEmail = found.ownerEmail || ownerEmail;
-          ownerPhone = found.ownerPhone || '';
-        }
-      }
-    } catch {
-      // ignore
-    }
+    const orgName = user?.fullName ? `${user.fullName}'s Organization` : 'Company Organization';
+    const ownerName = user?.fullName || 'Company Administrator';
+    const ownerEmail = user?.email || '';
     return {
       hospitalName: orgName,
       directorName: ownerName,
-      helplinePhone: ownerPhone,
+      helplinePhone: '',
       supportEmail: ownerEmail,
       slaEscalationHours: '24',
       enableAiAutoDraft: true,
@@ -58,44 +51,129 @@ export const SettingsModule: React.FC = () => {
   const [settings, setSettings] = useState(loadOrgDefaults);
 
   useEffect(() => {
+    let cancelled = false;
     setSettings(loadOrgDefaults());
+
+    const loadFromSupabase = async () => {
+      if (UUID_REGEX.test(orgId)) {
+        try {
+          const { data: orgRow, error } = await supabase
+            .from('organizations')
+            .select('name, settings')
+            .eq('id', orgId)
+            .maybeSingle();
+
+          if (!cancelled && !error && orgRow) {
+            const s = (orgRow.settings && typeof orgRow.settings === 'object'
+              ? orgRow.settings
+              : {}) as Record<string, any>;
+            setSettings((prev: any) => ({
+              ...prev,
+              hospitalName: orgRow.name || prev.hospitalName,
+              directorName: s.ownerName || s.directorName || prev.directorName,
+              helplinePhone: s.helplinePhone || s.ownerPhone || prev.helplinePhone,
+              supportEmail: s.supportEmail || s.ownerEmail || prev.supportEmail,
+              slaEscalationHours: s.slaEscalationHours || prev.slaEscalationHours || '24',
+              enableAiAutoDraft:
+                typeof s.enableAiAutoDraft === 'boolean' ? s.enableAiAutoDraft : prev.enableAiAutoDraft,
+              enableWhatsAppNotifications:
+                typeof s.enableWhatsAppNotifications === 'boolean'
+                  ? s.enableWhatsAppNotifications
+                  : prev.enableWhatsAppNotifications,
+            }));
+          }
+        } catch {
+          // fallback already loaded
+        }
+      }
+
+      try {
+        const connections = await getIntegrationConnections(orgId);
+        if (!cancelled) {
+          setIsGoogleConnected(
+            connections.some((c) => c.provider === 'google_business' && (c.status === 'CONNECTED' || c.status === 'ACTIVE'))
+          );
+          setIsMetaConnected(
+            connections.some(
+              (c) => (c.provider === 'facebook' || c.provider === 'meta_ads' || c.provider === 'instagram') &&
+                (c.status === 'CONNECTED' || c.status === 'ACTIVE')
+            )
+          );
+          setIsWaConnected(
+            connections.some((c) => c.provider === 'whatsapp' && (c.status === 'CONNECTED' || c.status === 'ACTIVE'))
+          );
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    loadFromSupabase();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settingsKey]);
+  }, [orgId, settingsKey]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    localStorage.setItem(settingsKey, JSON.stringify(settings));
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2000);
-  };
+    setSaveError('');
+    setSaving(true);
 
-  const isGoogleConnected = Boolean(getOrgGoogleToken(orgId));
-  const isMetaConnected = Boolean(localStorage.getItem(`nm_meta_token_${orgId}`));
-  const isWaConnected = Boolean(localStorage.getItem(`nm_wa_config_${orgId}`));
+    try {
+      if (UUID_REGEX.test(orgId)) {
+        const { data: orgRow } = await supabase
+          .from('organizations')
+          .select('settings')
+          .eq('id', orgId)
+          .maybeSingle();
+        const existingSettings =
+          orgRow?.settings && typeof orgRow.settings === 'object'
+            ? (orgRow.settings as Record<string, unknown>)
+            : {};
+
+        const { error } = await supabase
+          .from('organizations')
+          .update({
+            name: settings.hospitalName,
+            settings: {
+              ...existingSettings,
+              directorName: settings.directorName,
+              helplinePhone: settings.helplinePhone,
+              supportEmail: settings.supportEmail,
+              slaEscalationHours: settings.slaEscalationHours,
+              enableAiAutoDraft: settings.enableAiAutoDraft,
+              enableWhatsAppNotifications: settings.enableWhatsAppNotifications,
+            },
+          })
+          .eq('id', orgId);
+
+        if (error) {
+          setSaveError(error.message || 'Failed to save settings to Supabase.');
+          setSaving(false);
+          return;
+        }
+      }
+
+      localStorage.setItem(settingsKey, JSON.stringify(settings));
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 2000);
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl bg-indigo-50/80 border border-indigo-100">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#7065f0] text-white flex items-center justify-center shadow-md">
-            <SettingsIcon size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                System & Command Center Settings
-              </h1>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0] border border-indigo-200">
-                ENTERPRISE CONFIG
-              </span>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Organization master configurations, live API connectors, SLA thresholds, and security policies.
-            </p>
-          </div>
-        </div>
-      </div>
+      <PageHero
+        eyebrow="Enterprise config"
+        icon={<SettingsIcon className="w-7 h-7" />}
+        title={<>System & Command Center Settings</>}
+        subtitle={<>Organization master configurations, live API connectors, SLA thresholds, and security policies.</>}
+      />
 
       {/* Settings Tabs */}
       <div className="fluent-card p-2 flex items-center gap-2">
@@ -103,7 +181,7 @@ export const SettingsModule: React.FC = () => {
           onClick={() => setActiveTab('general')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'general'
-              ? 'bg-[#eff0fe] text-[#7065f0] shadow-xs'
+              ? 'bg-[#EEF0FF] text-[#5B5BF6] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -115,7 +193,7 @@ export const SettingsModule: React.FC = () => {
           onClick={() => setActiveTab('api')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'api'
-              ? 'bg-[#eff0fe] text-[#7065f0] shadow-xs'
+              ? 'bg-[#EEF0FF] text-[#5B5BF6] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -127,7 +205,7 @@ export const SettingsModule: React.FC = () => {
           onClick={() => setActiveTab('security')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
             activeTab === 'security'
-              ? 'bg-[#eff0fe] text-[#7065f0] shadow-xs'
+              ? 'bg-[#EEF0FF] text-[#5B5BF6] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -139,7 +217,7 @@ export const SettingsModule: React.FC = () => {
       {/* Tab 1: General */}
       {activeTab === 'general' && (
         <form onSubmit={handleSave} className="fluent-card p-6 space-y-4 max-w-2xl">
-          <h2 className="text-sm font-black text-slate-900 tracking-tight">
+          <h2 className="text-sm font-bold text-slate-900 tracking-tight">
             Organization Master Data
           </h2>
 
@@ -152,7 +230,7 @@ export const SettingsModule: React.FC = () => {
                 type="text"
                 value={settings.hospitalName}
                 onChange={(e) => setSettings({ ...settings, hospitalName: e.target.value })}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
               />
             </div>
 
@@ -164,7 +242,7 @@ export const SettingsModule: React.FC = () => {
                 type="text"
                 value={settings.directorName}
                 onChange={(e) => setSettings({ ...settings, directorName: e.target.value })}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
               />
             </div>
 
@@ -176,7 +254,7 @@ export const SettingsModule: React.FC = () => {
                 type="text"
                 value={settings.helplinePhone}
                 onChange={(e) => setSettings({ ...settings, helplinePhone: e.target.value })}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
               />
             </div>
 
@@ -188,10 +266,16 @@ export const SettingsModule: React.FC = () => {
                 type="number"
                 value={settings.slaEscalationHours}
                 onChange={(e) => setSettings({ ...settings, slaEscalationHours: e.target.value })}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
               />
             </div>
           </div>
+
+          {saveError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {saveError}
+            </div>
+          )}
 
           <div className="pt-2 flex items-center justify-between">
             {savedSuccess && (
@@ -203,10 +287,11 @@ export const SettingsModule: React.FC = () => {
             <div className="ml-auto">
               <button
                 type="submit"
-                className="px-4 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5"
+                disabled={saving}
+                className="px-4 py-2 bg-[#5B5BF6] hover:bg-[#4A47E0] disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-1.5"
               >
                 <Save size={13} />
-                <span>Save Changes</span>
+                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </div>
           </div>
@@ -218,7 +303,7 @@ export const SettingsModule: React.FC = () => {
         <div className="fluent-card p-6 space-y-4 max-w-2xl">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-sm font-black text-slate-900 tracking-tight">
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight">
                 Secure Server-Side API Connectors
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
@@ -235,7 +320,7 @@ export const SettingsModule: React.FC = () => {
                   {isMetaConnected ? 'Company Meta Token Connected' : 'Connect in Meta Ads & Spend'}
                 </div>
               </div>
-              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isMetaConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+              <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isMetaConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
                 {isMetaConnected ? 'CONNECTED' : 'NOT CONNECTED'}
               </span>
             </div>
@@ -247,7 +332,7 @@ export const SettingsModule: React.FC = () => {
                   {isWaConnected ? 'WhatsApp Business Number Linked' : 'Configure in WhatsApp Automation'}
                 </div>
               </div>
-              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isWaConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+              <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isWaConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
                 {isWaConnected ? 'CONNECTED' : 'NOT CONNECTED'}
               </span>
             </div>
@@ -259,7 +344,7 @@ export const SettingsModule: React.FC = () => {
                   {isGoogleConnected ? 'Google OAuth 2.0 Session Active' : 'Connect in Google My Business or YouTube'}
                 </div>
               </div>
-              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isGoogleConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+              <span className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isGoogleConnected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
                 {isGoogleConnected ? 'CONNECTED' : 'NOT CONNECTED'}
               </span>
             </div>
@@ -270,12 +355,12 @@ export const SettingsModule: React.FC = () => {
       {/* Tab 3: Security */}
       {activeTab === 'security' && (
         <div className="fluent-card p-6 space-y-4 max-w-2xl">
-          <h2 className="text-sm font-black text-slate-900 tracking-tight">
+          <h2 className="text-sm font-bold text-slate-900 tracking-tight">
             Zero-Trust & Row Level Security (RLS) Status
           </h2>
 
           <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl text-emerald-900 text-xs space-y-2">
-            <div className="font-black flex items-center gap-1.5 text-emerald-800">
+            <div className="font-bold flex items-center gap-1.5 text-emerald-800">
               <ShieldCheck size={16} />
               <span>Database Row Level Security Active</span>
             </div>

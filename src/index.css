@@ -1,23 +1,82 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Geist', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Sora', 'Geist', system-ui, sans-serif;
+
+  /* The root size is 14px, so Tailwind's default small text rendered at 10-12px. */
+  --text-xs: 0.893rem;
+  --text-xs--line-height: 1.55;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.55;
+  --color-slate-400: #7b879d;
+  --color-slate-500: #55627a;
+}
+
 @layer base {
   :root {
-    --hope-primary: #7065f0;
-    --hope-primary-hover: #5e52e4;
-    --hope-primary-tint: #eff0fe;
-    --hope-body-bg: #f4f5fa;
-    --hope-dark: #232d42;
-    --hope-muted: #8a92a6;
-    --hope-border: #f0f1f8;
+    color-scheme: light;
+    --hope-primary: #5B5BF6;
+    --hope-primary-hover: #4A47E0;
+    --hope-primary-tint: #EEF0FF;
+    --hope-primary-glow: rgba(91, 91, 246, 0.16);
+    --hope-body-bg: #F6F7FB;
+    --hope-surface: #FFFFFF;
+    --hope-dark: #0F172A;
+    --hope-body: #0F172A;
+    --hope-muted: #5B647A;
+    --hope-border: #E6E8F0;
+    --hope-border-strong: #D6DAE6;
+    --hope-success: #13B981;
+    --hope-warning: #F59E0B;
+    --hope-danger: #EF4444;
+    --hope-info: #12BDEB;
+    --riavra-blue: #168BFA;
+    --riavra-cyan: #12BDEB;
+    --riavra-pink: #E83EBC;
+    --riavra-sidebar-deep: #0B1026;
+    --riavra-sidebar-purple: #7C3AED;
+    --riavra-founder-sidebar-deep: #070B1C;
+    --riavra-founder-sidebar-purple: #161B40;
+    --riavra-founder-active: #6D4AFF;
+    --riavra-founder-accent: #8B5CF6;
+    --riavra-founder-canvas: #F5F3FF;
+    --hope-card-radius: 18px;
+    --hope-control-radius: 12px;
+    --riavra-dialog-radius: 22px;
+    --hope-card-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.05);
+    --hope-card-shadow-hover: 0 12px 30px -4px rgba(91, 91, 246, 0.14);
+    --nm-sidebar-expanded: 256px;
+    --nm-sidebar-collapsed: 76px;
+    --nm-topbar-height: 68px;
+    --nm-content-max-width: 1600px;
+    --nm-z-topbar: 20;
+    --nm-z-sidebar: 30;
+    --nm-z-dropdown: 40;
+    --nm-z-modal: 50;
+    --nm-z-command: 60;
+    --nm-z-toast: 70;
   }
 
   html {
     font-size: 14px;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   body {
-    font-family: 'Inter', 'Roboto', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #f5f7fb;
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    background-color: var(--hope-body-bg);
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -27,10 +86,10 @@
 
 /* Smooth 60fps GPU-accelerated UI transitions & animations */
 .fluent-card {
-  background: #ffffff;
-  border: 1px solid #f0f1f8;
-  border-radius: 1.25rem;
-  box-shadow: 0 8px 24px -4px rgba(17, 38, 146, 0.04);
+  background: var(--hope-surface);
+  border: 1px solid var(--hope-border);
+  border-radius: var(--hope-card-radius);
+  box-shadow: var(--hope-card-shadow);
   transform: translateZ(0);
 }
 
@@ -41,8 +100,8 @@
 
 .fluent-card-hover:hover {
   transform: translateY(-2px);
-  border-color: #10b981;
-  box-shadow: 0 12px 30px -4px rgba(16, 185, 129, 0.14);
+  border-color: var(--hope-primary);
+  box-shadow: var(--hope-card-shadow-hover);
 }
 
 button, a {
@@ -70,7 +129,7 @@ button:active:not(:disabled) {
 
 /* Metric Cards Pastel Gradients */
 .gradient-purple-card {
-  background: linear-gradient(135deg, #8a7ff5 0%, #a497fc 100%);
+  background: linear-gradient(135deg, #5B5BF6 0%, #8B5CF6 100%);
 }
 
 .gradient-teal-card {
@@ -102,4 +161,211 @@ button:active:not(:disabled) {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #8a92a6;
+}
+
+
+/* Shared NM Infotech Automation Cloud controls */
+:where(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--hope-primary);
+  outline-offset: 2px;
+}
+
+.nm-control {
+  min-height: 42px;
+  border: 1px solid var(--hope-border-strong);
+  border-radius: var(--hope-control-radius);
+  background: #f8fafc;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.nm-control:focus {
+  border-color: var(--hope-primary);
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--hope-primary-glow);
+  outline: none;
+}
+
+.nm-primary-button {
+  min-height: 42px;
+  border-radius: var(--hope-control-radius);
+  background: linear-gradient(135deg, var(--hope-primary) 0%, var(--hope-primary-hover) 100%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(91, 91, 246, 0.22);
+}
+
+.nm-primary-button:hover {
+  box-shadow: 0 6px 18px rgba(91, 91, 246, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+/* RIAVRA Public Website — GPU-Accelerated Animation System */
+@keyframes riavra-gradient-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes riavra-float {
+  0%, 100% { transform: translateY(0px) translateZ(0); }
+  50% { transform: translateY(-10px) translateZ(0); }
+}
+
+@keyframes riavra-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+@keyframes riavra-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98) translateZ(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) translateZ(0);
+  }
+}
+
+.riavra-animated-gradient {
+  background-size: 200% 200%;
+  animation: riavra-gradient-shift 12s ease infinite;
+}
+
+.riavra-float {
+  animation: riavra-float 6s ease-in-out infinite;
+}
+
+.riavra-fade-up {
+  animation: riavra-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.riavra-dropdown-in {
+  animation: riavra-dropdown-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+
+/* ---------- RIAVRA 2027 design system ---------- */
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.022em;
+}
+
+body {
+  background-image:
+    radial-gradient(900px 420px at 100% -10%, rgba(139, 92, 246, 0.08), transparent 60%),
+    radial-gradient(700px 380px at -10% 0%, rgba(34, 211, 238, 0.07), transparent 60%);
+  background-attachment: fixed;
+}
+
+table th {
+  letter-spacing: 0.04em;
+}
+
+@keyframes riavra-pop {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Every popup in the panel: colour edge, deep shadow and a soft entrance. */
+div.fixed.inset-0 > div.bg-white {
+  border: 2px solid transparent;
+  border-radius: var(--riavra-dialog-radius);
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    linear-gradient(135deg, #5B5BF6, #22D3EE 45%, #EC4899) border-box;
+  box-shadow: 0 30px 80px -20px rgba(15, 23, 42, 0.45);
+  animation: riavra-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Sign-in and registration form controls */
+.riavra-auth label {
+  font-size: 13px;
+}
+
+.riavra-auth input:not([type='checkbox']):not([type='radio']),
+.riavra-auth select {
+  min-height: 46px;
+  font-size: 14px;
+  border-radius: 14px;
+}
+
+.riavra-auth input:focus,
+.riavra-auth select:focus {
+  box-shadow: 0 0 0 4px rgba(91, 91, 246, 0.14);
+}
+
+.riavra-auth button[type='submit'] {
+  min-height: 50px;
+  font-size: 14px;
+  border-radius: 16px;
+  background-image: linear-gradient(100deg, #5B5BF6, #8B5CF6 55%, #EC4899);
+}
+
+.text-\[11px\] {
+  font-size: 12px;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .riavra-menu-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+  }
+}
+
+.riavra-menu-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.riavra-menu-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.riavra-menu-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 9999px;
+}
+
+/* Every popup: coloured title band, roomier fields. */
+div.fixed.inset-0 > div.bg-white > .border-b:first-child {
+  background: linear-gradient(120deg, #0b1026 0%, #3730a3 55%, #8b5cf6 100%);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 0;
+  border-color: transparent;
+}
+
+div.fixed.inset-0 > div.bg-white > .border-b:first-child :is(h2, h3, h4) {
+  color: #fff;
+  font-size: 1.214rem;
+}
+
+div.fixed.inset-0 > div.bg-white > .border-b:first-child :is(p, button, [class*='text-slate']):not([class*='bg-']) {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+div.fixed.inset-0 > div.bg-white :is(input:not([type='checkbox']):not([type='radio']):not([type='file']), select) {
+  min-height: 42px;
+  font-size: 1rem;
+  border-radius: 12px;
+}
+
+div.fixed.inset-0 > div.bg-white textarea {
+  font-size: 1rem;
+  border-radius: 12px;
 }

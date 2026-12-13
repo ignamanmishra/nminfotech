@@ -18,26 +18,168 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const AUTH_USER_PROFILE_KEY = 'sbh_auth_user_profile';
+const LEGACY_AUTH_PROFILE_KEY = 'sbh_auth_user_profile';
+
+export async function resolveAuthenticatedUser(sessionUser: {
+  id: string;
+  email?: string;
+  app_metadata?: Record<string, any>;
+  user_metadata?: Record<string, any>;
+}): Promise<UserProfile | null> {
+  const cleanEmail = sessionUser.email?.trim().toLowerCase() || '';
+
+  const { data: dbProfile } = await supabase
+    .from('profiles')
+    .select('*')
+    .or(`id.eq.${sessionUser.id},auth_user_id.eq.${sessionUser.id}`)
+    .maybeSingle();
+
+  const { data: membership } = await supabase
+    .from('organization_members')
+    .select('organization_id, role, assigned_business_ids, custom_permissions, status')
+    .eq('auth_user_id', sessionUser.id)
+    .eq('status', 'ACTIVE')
+    .limit(1)
+    .maybeSingle();
+
+  const { data: platformAdminRow } = cleanEmail
+    ? await supabase
+        .from('platform_admins')
+        .select('id, email, full_name')
+        .or(`auth_user_id.eq.${sessionUser.id},email.eq.${cleanEmail}`)
+        .maybeSingle()
+    : { data: null };
+
+  const isPlatformAdmin =
+    sessionUser.app_metadata?.platform_role === 'super_admin' ||
+    sessionUser.app_metadata?.role === 'super_admin' ||
+    sessionUser.app_metadata?.is_super_admin === true ||
+    dbProfile?.role === 'super_admin' ||
+    Boolean(platformAdminRow);
+
+  if (dbProfile || membership || isPlatformAdmin) {
+    const resolvedRole = isPlatformAdmin
+      ? 'super_admin'
+      : ((membership?.role || dbProfile?.role || 'viewer') as UserProfile['role']);
+
+    return {
+      id: dbProfile?.id || sessionUser.id,
+      email: dbProfile?.email || sessionUser.email || '',
+      fullName:
+        dbProfile?.full_name ||
+        platformAdminRow?.full_name ||
+        (isPlatformAdmin
+          ? 'Platform Administrator'
+          : sessionUser.user_metadata?.full_name || 'Workspace Member'),
+      title:
+        dbProfile?.title ||
+        (isPlatformAdmin
+          ? 'Founder & Super Administrator'
+          : resolvedRole),
+      role: resolvedRole,
+      isSuperAdmin: isPlatformAdmin,
+      isCompanyAdmin: isPlatformAdmin || resolvedRole === 'director',
+      assignedBusinessIds: membership?.assigned_business_ids || dbProfile?.assigned_business_ids || ['all'],
+      organizationId: isPlatformAdmin
+        ? 'master-nm-infotech'
+        : membership?.organization_id || dbProfile?.organization_id,
+      customPermissions: Array.isArray(membership?.custom_permissions)
+        ? membership.custom_permissions
+        : undefined,
+      avatarUrl: dbProfile?.avatar_url,
+      phone: dbProfile?.phone,
+    };
+  }
+
+  // Fallback for SaaS Company Owners & Sub-Users stored in organizations.settings
+  if (cleanEmail) {
+    try {
+      const { data: sbOrgs } = await supabase
+        .from('organizations')
+        .select('id, name, settings');
+
+      if (Array.isArray(sbOrgs)) {
+        for (const org of sbOrgs) {
+          const s = (org.settings && typeof org.settings === 'object' ? org.settings : {}) as Record<string, any>;
+          if (String(s.ownerEmail || '').trim().toLowerCase() === cleanEmail) {
+            if (s.status === 'PENDING_APPROVAL' || s.status === 'SUSPENDED') {
+              return null;
+            }
+            return {
+              id: sessionUser.id,
+              email: cleanEmail,
+              fullName: String(s.ownerName || org.name || cleanEmail.split('@')[0].toUpperCase()),
+              title: 'Company Administrator',
+              role: 'director',
+              isSuperAdmin: false,
+              isCompanyAdmin: true,
+              assignedBusinessIds: ['all'],
+              organizationId: org.id,
+            };
+          }
+
+          if (Array.isArray(s.subUsers)) {
+            const matchedSub = s.subUsers.find(
+              (su: any) => String(su?.email || '').trim().toLowerCase() === cleanEmail
+            );
+            if (matchedSub) {
+              if (s.status === 'PENDING_APPROVAL' || s.status === 'SUSPENDED') {
+                return null;
+              }
+              return {
+                id: matchedSub.id || sessionUser.id,
+                email: matchedSub.email || cleanEmail,
+                fullName: matchedSub.fullName || cleanEmail.split('@')[0].toUpperCase(),
+                title: matchedSub.title || matchedSub.role || 'Team Member',
+                role: (matchedSub.role || 'viewer') as UserProfile['role'],
+                isSuperAdmin: false,
+                isCompanyAdmin: Boolean(matchedSub.isCompanyAdmin || matchedSub.role === 'director'),
+                assignedBusinessIds: Array.isArray(matchedSub.assignedBusinessIds)
+                  ? matchedSub.assignedBusinessIds
+                  : ['all'],
+                organizationId: org.id,
+                customPermissions: Array.isArray(matchedSub.customPermissions)
+                  ? matchedSub.customPermissions
+                  : undefined,
+                avatarUrl: matchedSub.avatarUrl,
+                phone: matchedSub.phone,
+              };
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('Organization fallback resolution notice:', err);
+    }
+  }
+
+  // Final fallback for authenticated Supabase Auth users with metadata or direct signup
+  if (sessionUser.id && cleanEmail) {
+    return {
+      id: sessionUser.id,
+      email: cleanEmail,
+      fullName: sessionUser.user_metadata?.full_name || cleanEmail.split('@')[0].toUpperCase(),
+      title: 'Company Administrator',
+      role: (sessionUser.user_metadata?.role || 'director') as UserProfile['role'],
+      isSuperAdmin: false,
+      isCompanyAdmin: true,
+      assignedBusinessIds: ['all'],
+      organizationId: sessionUser.user_metadata?.organization_id || `org-${sessionUser.id}`,
+    };
+  }
+
+  return null;
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserProfile | null>(() => {
-    try {
-      const saved = localStorage.getItem(AUTH_USER_PROFILE_KEY);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // ignore
-    }
-    return null;
-  });
-
+  // Memory-only authenticated user state (never hydrated from localStorage)
+  const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Purge any legacy localStorage account/password keys so credentials live strictly in Supabase
+  // Purge any legacy localStorage account/password/profile keys
   useEffect(() => {
     try {
+      localStorage.removeItem(LEGACY_AUTH_PROFILE_KEY);
       localStorage.removeItem('nm_super_admin_credentials');
       localStorage.removeItem('nm_saas_organizations_list');
       const keysToRemove: string[] = [];
@@ -58,15 +200,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
-  // Synchronize active user state to persistent storage
-  useEffect(() => {
-    if (user) {
-      localStorage.setItem(AUTH_USER_PROFILE_KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(AUTH_USER_PROFILE_KEY);
-    }
-  }, [user]);
-
   // Initial Supabase Session & Profile Hydration
   useEffect(() => {
     let isMounted = true;
@@ -75,43 +208,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user && isMounted) {
-          // Check if profile exists in database
-          const { data: dbProfile } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', session.user.id)
-            .maybeSingle();
-
-          const isFounderEmail = (session.user.email || '').trim().toLowerCase() === 'naman@namanmishra.in';
-          if (dbProfile) {
-            setUser({
-              id: dbProfile.id,
-              email: dbProfile.email || session.user.email || '',
-              fullName: dbProfile.full_name || (isFounderEmail ? 'Naman Mishra' : 'Company Operator'),
-              title: dbProfile.title || (isFounderEmail ? 'Founder & Super Administrator' : 'Director'),
-              role: isFounderEmail ? 'super_admin' : ((dbProfile.role as any) || 'director'),
-              isSuperAdmin: isFounderEmail || dbProfile.role === 'super_admin',
-              assignedBusinessIds: dbProfile.assigned_business_ids || ['all'],
-              organizationId: isFounderEmail ? 'master-nm-infotech' : dbProfile.organization_id,
-              avatarUrl: dbProfile.avatar_url,
-              phone: dbProfile.phone,
-            });
-          } else if (isFounderEmail) {
-            setUser({
-              id: session.user.id,
-              email: session.user.email || 'naman@namanmishra.in',
-              fullName: 'Naman Mishra',
-              title: 'Founder & Super Administrator',
-              role: 'super_admin',
-              isSuperAdmin: true,
-              isCompanyAdmin: true,
-              assignedBusinessIds: ['all'],
-              organizationId: 'master-nm-infotech',
-            });
-          }
+          const resolved = await resolveAuthenticatedUser(session.user);
+          if (isMounted) setUser(resolved);
+        } else if (isMounted) {
+          setUser(null);
         }
       } catch (err) {
         console.warn('Session hydration notice:', err);
+        if (isMounted) setUser(null);
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -119,29 +223,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     hydrateSession();
 
-    // Listen for auth state changes
     const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_OUT') {
-        setUser(null);
-        localStorage.removeItem(AUTH_USER_PROFILE_KEY);
-      } else if (event === 'SIGNED_IN' && session?.user) {
-        const { data: dbProfile } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', session.user.id)
-          .maybeSingle();
-
-        if (dbProfile) {
-          setUser({
-            id: dbProfile.id,
-            email: dbProfile.email || session.user.email || '',
-            fullName: dbProfile.full_name || 'Healthcare Operator',
-            title: dbProfile.title || 'Director',
-            role: (dbProfile.role as any) || 'director',
-            assignedBusinessIds: dbProfile.assigned_business_ids || ['all'],
-            avatarUrl: dbProfile.avatar_url,
-            phone: dbProfile.phone,
-          });
+        queryClient.clear();
+        if (isMounted) setUser(null);
+      } else if (
+        (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') &&
+        session?.user
+      ) {
+        const resolved = await resolveAuthenticatedUser(session.user);
+        if (isMounted && resolved) {
+          setUser(resolved);
         }
       }
     });
@@ -231,27 +323,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 2. Clear queryClient cache completely to isolate customer sessions
     queryClient.clear();
 
-    // 3. Clear user profile state and all session/tenant keys
+    // 3. Clear user profile state and all legacy session/tenant keys
     setUser(null);
-    localStorage.removeItem(AUTH_USER_PROFILE_KEY);
+    Object.keys(localStorage)
+      .filter((key) => /(token|api_key|meta_user|meta_logged_in)/i.test(key) && /^(nm|sbh)_/.test(key))
+      .forEach((key) => localStorage.removeItem(key));
+    localStorage.removeItem(LEGACY_AUTH_PROFILE_KEY);
     localStorage.removeItem('sbh_auth_user_id');
     localStorage.removeItem('sbh_selected_business_id');
     localStorage.removeItem('nm_selected_business_id');
     localStorage.removeItem('nm_active_desk_org_id');
   }, []);
 
-  const switchUser = (profile: UserProfile) => {
-    setUser(profile);
+  const switchUser = (_profile: UserProfile) => {
+    console.warn('Client-side user impersonation is disabled.');
   };
 
   const hasPermission = (permission: PermissionKey): boolean => {
     if (!effectiveUser) return false;
-    if (
-      effectiveUser.isSuperAdmin ||
-      effectiveUser.isCompanyAdmin ||
-      effectiveUser.role === 'super_admin' ||
-      effectiveUser.role === 'director'
-    ) {
+    if (effectiveUser.isSuperAdmin || effectiveUser.role === 'super_admin') {
       return true;
     }
     if (Array.isArray(effectiveUser.customPermissions)) {
@@ -262,25 +352,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const hasBusinessAccess = (businessId: string): boolean => {
-    if (!user) return false;
-    if (user.assignedBusinessIds.includes('all')) return true;
-    return user.assignedBusinessIds.includes(businessId);
+    if (!effectiveUser) return false;
+    if (effectiveUser.assignedBusinessIds.includes('all')) return true;
+    return effectiveUser.assignedBusinessIds.includes(businessId);
   };
 
-  // Enforce live suspension / pending approval check on active company sessions
+  // Enforce live suspension check against Supabase organizations table
   useEffect(() => {
     if (!user || user.isSuperAdmin || user.role === 'super_admin' || !user.organizationId) return;
-    try {
-      const orgsRaw = localStorage.getItem('nm_saas_organizations_list');
-      if (!orgsRaw) return;
-      const orgs = JSON.parse(orgsRaw);
-      const companyOrg = orgs.find((o: any) => o.id === user.organizationId);
-      if (companyOrg && (companyOrg.status === 'SUSPENDED' || companyOrg.status === 'PENDING_APPROVAL')) {
-        logout();
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase
+          .from('organizations')
+          .select('settings')
+          .eq('id', user.organizationId)
+          .maybeSingle();
+        if (cancelled) return;
+        const st = (data?.settings as Record<string, any> | undefined)?.status;
+        if (st === 'SUSPENDED' || st === 'PENDING_APPROVAL') {
+          logout();
+        }
+      } catch {
+        // ignore transient network error
       }
-    } catch {
-      // ignore
-    }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [user, logout]);
 
   const activeDeskOrgId =

@@ -79,7 +79,7 @@ export const DEFAULT_SAAS_PLANS: Plan[] = [
       'All Social & Video Platforms (FB, IG, YT, LinkedIn)',
       'Unlimited Visual Automation Workflows',
       'REST API Access & Webhook Integrations',
-      'Custom Brand Voice & Claude AI Studio',
+      'Custom Brand Voice & Google Gemini AI Studio',
       '1,000 Posts / Month',
       'Cross-Platform Unified Inbox & Realtime CRM',
       '15 Team Members & Dedicated Account Manager',
@@ -99,6 +99,27 @@ export const DEFAULT_SAAS_PLANS: Plan[] = [
 const STORAGE_KEY_SUB = 'sbh_active_saas_subscription';
 const STORAGE_KEY_INVOICES = 'sbh_saas_invoices_list';
 
+interface EntitlementRow {
+  max_users?: number;
+  max_social_accounts?: number;
+  max_posts_per_month?: number;
+  max_workflows?: number;
+  max_ai_credits?: number;
+  features_enabled?: string[];
+}
+
+/** Database columns are snake_case; the app reads camelCase. */
+export function toEntitlements(row: EntitlementRow | null | undefined, fallback: Plan['entitlements']): Plan['entitlements'] {
+  return {
+    ...fallback,
+    maxUsers: row?.max_users ?? fallback.maxUsers,
+    maxSocialAccounts: row?.max_social_accounts ?? fallback.maxSocialAccounts,
+    maxPostsPerMonth: row?.max_posts_per_month ?? fallback.maxPostsPerMonth,
+    maxWorkflows: row?.max_workflows ?? fallback.maxWorkflows,
+    maxAiCredits: row?.max_ai_credits ?? fallback.maxAiCredits,
+  };
+}
+
 export async function fetchPlans(): Promise<Plan[]> {
   try {
     const { data, error } = await supabase.from('plans').select('*, plan_entitlements(*)');
@@ -115,7 +136,10 @@ export async function fetchPlans(): Promise<Plan[]> {
         isPopular: d.is_popular,
         badgeLabel: d.badge_label,
         features: DEFAULT_SAAS_PLANS.find((p) => p.code === d.code)?.features || [],
-        entitlements: d.plan_entitlements?.[0] || DEFAULT_SAAS_PLANS[0].entitlements,
+        entitlements: toEntitlements(
+          Array.isArray(d.plan_entitlements) ? d.plan_entitlements[0] : d.plan_entitlements,
+          (DEFAULT_SAAS_PLANS.find((p) => p.code === d.code) || DEFAULT_SAAS_PLANS[0]).entitlements
+        ),
       }));
     }
   } catch {
@@ -262,6 +286,157 @@ export async function processCheckoutPayment(params: {
   };
 }
 
+export interface UsageSummary {
+  aiCreditsUsed: number;
+  postsPublished: number;
+  workflowsActive: number;
+  usersCount: number;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function fetchOrganizationSubscription(organizationId?: string): Promise<Subscription | null> {
+  if (!organizationId || !UUID_REGEX.test(organizationId)) {
+    return null;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('subscriptions')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    const matchedPlan =
+      DEFAULT_SAAS_PLANS.find((p) => p.id === data.plan_id || p.code === data.plan_code) ||
+      DEFAULT_SAAS_PLANS[1];
+
+    return {
+      id: data.id,
+      organizationId: data.organization_id,
+      planId: data.plan_id || matchedPlan.id,
+      plan: matchedPlan,
+      billingCycle: (data.billing_cycle as 'MONTHLY' | 'YEARLY') || 'MONTHLY',
+      currentPeriodStart: data.current_period_start || data.created_at,
+      currentPeriodEnd: data.current_period_end || data.created_at,
+      status: data.status || 'ACTIVE',
+      cancelAtPeriodEnd: Boolean(data.cancel_at_period_end),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchOrganizationInvoices(organizationId?: string): Promise<Invoice[]> {
+  if (!organizationId || !UUID_REGEX.test(organizationId)) {
+    return [];
+  }
+  try {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('*')
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: false });
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      invoiceNumber: row.invoice_number,
+      organizationId: row.organization_id,
+      billingName: row.billing_name || '',
+      billingEmail: row.billing_email || '',
+      billingPhone: row.billing_phone || '',
+      billingAddress: row.billing_address || '',
+      placeOfSupply: row.place_of_supply || 'India',
+      items: Array.isArray(row.items) ? row.items : [],
+      subtotal: Number(row.subtotal) || 0,
+      discount: Number(row.discount) || 0,
+      taxAmount: Number(row.tax_amount) || 0,
+      grandTotal: Number(row.grand_total) || 0,
+      status: row.status || 'PAID',
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchUsageSummary(organizationId?: string): Promise<UsageSummary> {
+  if (!organizationId || !UUID_REGEX.test(organizationId)) {
+    return { aiCreditsUsed: 0, postsPublished: 0, workflowsActive: 0, usersCount: 0 };
+  }
+  try {
+    const { data } = await supabase
+      .from('usage_ledger')
+      .select('metric_key, quantity')
+      .eq('organization_id', organizationId);
+
+    const rows = Array.isArray(data) ? data : [];
+    const sumKey = (k: string) =>
+      rows.filter((r: any) => r.metric_key === k).reduce((s: number, r: any) => s + (Number(r.quantity) || 0), 0);
+
+    return {
+      aiCreditsUsed: sumKey('ai_credits'),
+      postsPublished: sumKey('posts_published'),
+      workflowsActive: sumKey('workflows_active'),
+      usersCount: sumKey('users_count'),
+    };
+  } catch {
+    return { aiCreditsUsed: 0, postsPublished: 0, workflowsActive: 0, usersCount: 0 };
+  }
+}
+
+export async function createRazorpayOrder(params: {
+  organizationId: string;
+  planId: string;
+  billingCycle: 'MONTHLY' | 'YEARLY';
+  couponCode?: string;
+  billingName: string;
+  billingEmail: string;
+  billingPhone: string;
+  billingAddress: string;
+  gstin?: string;
+}): Promise<{
+  success: boolean;
+  orderId?: string;
+  amountPaise?: number;
+  currency?: string;
+  keyId?: string;
+  error?: string;
+}> {
+  try {
+    const { data, error } = await supabase.functions.invoke('razorpay-create-order', {
+      body: params,
+    });
+    if (error) {
+      return {
+        success: false,
+        error: error.message || 'Razorpay order service is not configured yet. Please deploy razorpay-create-order.',
+      };
+    }
+    if (!data?.orderId) {
+      return {
+        success: false,
+        error: data?.error || 'Could not initialize Razorpay order.',
+      };
+    }
+    return {
+      success: true,
+      orderId: data.orderId,
+      amountPaise: data.amountPaise,
+      currency: data.currency || 'INR',
+      keyId: data.keyId,
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to reach Razorpay Edge Function.',
+    };
+  }
+}
+
 export function getInvoices(): Invoice[] {
   try {
     const saved = localStorage.getItem(STORAGE_KEY_INVOICES);
@@ -269,33 +444,5 @@ export function getInvoices(): Invoice[] {
   } catch {
     // ignore
   }
-
-  // Default initial invoice matching Reference Image 4
-  const defaultInvoice: Invoice = {
-    id: 'inv-seed-01',
-    invoiceNumber: 'INV-2026-9482',
-    organizationId: 'org-sbh-master',
-    billingName: 'Rajkamal',
-    billingEmail: 'edtechbrokamal@gmail.com',
-    billingPhone: '+91 917827427602',
-    billingAddress: 'Sector 16, Noida, Uttar Pradesh, India - 201301',
-    placeOfSupply: 'Other Territory (97)',
-    items: [
-      {
-        name: 'Business Groww GMB Automation — REVIEWS_GROWTH Plan',
-        sku: 'REVIEWS_GROWTH_YEARLY',
-        qty: 1,
-        rate: 1898.06,
-        discount: 0.0,
-        amount: 1898.06,
-      },
-    ],
-    subtotal: 1898.06,
-    discount: 0,
-    taxAmount: 0,
-    grandTotal: 1898.06,
-    status: 'PAID',
-    createdAt: '2026-09-26T10:00:00.000Z',
-  };
-  return [defaultInvoice];
+  return [];
 }

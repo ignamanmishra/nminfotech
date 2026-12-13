@@ -109,6 +109,9 @@ export interface GmbLocation {
 export interface GmbSettings {
   autoReplyPositive: boolean;
   autoReplyNegative: boolean;
+  /** Publish replies to new reviews without a click. Off unless the company switches it on. */
+  autoPublishPositive?: boolean;
+  autoPublishNegative?: boolean;
   tone: 'Friendly' | 'Professional' | 'Formal';
   length: 'Short' | 'Medium' | 'Long';
   keywords: string[];

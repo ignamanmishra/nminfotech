@@ -14,7 +14,7 @@ export const Card: React.FC<CardProps> = ({
   return (
     <div
       className={cn(
-        'fluent-card p-6 bg-white border border-[#f0f1f8]',
+        'fluent-card p-6 bg-white border border-[#E6E8F0] rounded-[18px]',
         hover && 'fluent-card-hover',
         className
       )}

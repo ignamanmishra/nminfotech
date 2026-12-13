@@ -7,15 +7,20 @@ import {
   AlertCircle,
   Loader2,
   RefreshCw,
-  ShieldCheck,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, resolveAuthenticatedUser } from '@/contexts/AuthContext';
+
+import { AuthShell } from '@/components/public/AuthShell';
 
 function generateAlphanumericCaptcha(length = 5): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
   let result = '';
   for (let i = 0; i < length; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
+    result += chars.charAt(bytes[i] % chars.length);
   }
   return result;
 }
@@ -26,6 +31,7 @@ export const SaaSLogin: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [captchaCode, setCaptchaCode] = useState(() => generateAlphanumericCaptcha(5));
   const [captchaInput, setCaptchaInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -56,11 +62,14 @@ export const SaaSLogin: React.FC = () => {
       setSubmitting(false);
 
       if (ok) {
-        if (email.trim().toLowerCase() === 'naman@namanmishra.in') {
-          navigate('/admin');
-        } else {
-          navigate('/dashboard');
-        }
+        const { data: { session } } = await import('@/services/supabase/client').then((m) => m.supabase.auth.getSession());
+        const resolved = session?.user ? await resolveAuthenticatedUser(session.user) : null;
+        const isAdmin =
+          Boolean(resolved?.isSuperAdmin) ||
+          session?.user?.app_metadata?.platform_role === 'super_admin' ||
+          session?.user?.app_metadata?.role === 'super_admin' ||
+          session?.user?.app_metadata?.is_super_admin === true;
+        navigate(isAdmin ? '/admin' : '/dashboard');
       } else {
         setErrorMsg('Invalid login credentials. Please verify your email and password or register a new company account.');
         refreshCaptcha();
@@ -74,42 +83,11 @@ export const SaaSLogin: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50/70 via-white to-orange-50/70 text-slate-900 flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 relative overflow-hidden selection:bg-emerald-600 selection:text-white">
-      <div className="absolute -top-24 left-1/4 w-96 h-96 bg-emerald-300/25 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-orange-300/25 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <Link to="/" className="flex items-center justify-center gap-3 mb-6 group">
-          <img
-            src="/nm-logo.jpg"
-            alt="NM Infotech"
-            className="w-12 h-12 rounded-2xl object-contain bg-white p-1 border border-emerald-200 shadow-lg shadow-emerald-500/15 group-hover:scale-105 transition-transform"
-          />
-          <div className="text-left">
-            <div className="flex items-center gap-2">
-              <span className="font-black text-xl text-slate-900 tracking-tight">NM INFOTECH</span>
-              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-emerald-100 to-orange-100 text-emerald-800 border border-emerald-200">
-                CLOUD
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-semibold">AI Marketing, Reviews &amp; Automation Suite</p>
-          </div>
-        </Link>
+    <AuthShell>
+      <div className="mb-7">
+        <h2 className="text-[26px] font-bold">Welcome back</h2>
+        <p className="text-sm text-[#5B647A] mt-1.5">Sign in to your company workspace.</p>
       </div>
-
-      <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
-        <div className="bg-white/95 border border-emerald-200/80 rounded-3xl p-7 sm:p-8 shadow-2xl shadow-emerald-900/10 backdrop-blur-xl">
-          <div className="mb-6">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-black uppercase tracking-wider mb-2.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Multi-Tenant Secure Portal</span>
-            </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight mb-1">Command Center Sign In</h2>
-            <p className="text-xs text-slate-500 font-medium">
-              Access your unified workspace for reviews, campaigns, social channels &amp; smart automation.
-            </p>
-          </div>
-
           {errorMsg && (
             <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2.5 font-semibold">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -121,14 +99,14 @@ export const SaaSLogin: React.FC = () => {
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">Business or Account Email</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-4" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.com"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 text-xs font-medium placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 transition-all"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 text-xs font-medium placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#5B5BF6] focus:ring-2 focus:ring-[#5B5BF6]/15 transition-all"
                 />
               </div>
             </div>
@@ -136,18 +114,28 @@ export const SaaSLogin: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-bold text-slate-700">Password</label>
-                <span className="text-[10px] font-semibold text-emerald-700">Encrypted Access</span>
+                <Link to="/forgot-password" className="text-[11px] font-semibold text-[#5B5BF6] hover:underline">
+                  Forgot password?
+                </Link>
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-4" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 text-xs font-medium placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/15 transition-all"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50/80 border border-slate-200 text-slate-900 text-xs font-medium placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#5B5BF6] focus:ring-2 focus:ring-[#5B5BF6]/15 transition-all"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-3.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -158,7 +146,7 @@ export const SaaSLogin: React.FC = () => {
                 <button
                   type="button"
                   onClick={refreshCaptcha}
-                  className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#5B5BF6] hover:text-[#4A47E0] cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
                   <span>Refresh</span>
@@ -167,7 +155,7 @@ export const SaaSLogin: React.FC = () => {
               <div className="flex items-center gap-3">
                 <div
                   aria-label="CAPTCHA Code"
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-900 via-teal-800 to-orange-700 text-white font-mono font-black text-base tracking-[0.35em] select-none shadow-inner shrink-0"
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#5B5BF6] via-[#4A47E0] to-indigo-700 text-white font-mono font-bold text-base tracking-[0.35em] select-none shadow-inner shrink-0"
                 >
                   {captchaCode}
                 </div>
@@ -186,7 +174,7 @@ export const SaaSLogin: React.FC = () => {
             <button
               type="submit"
               disabled={submitting || isLoading}
-              className="w-full py-3.5 rounded-xl text-xs font-black text-white bg-gradient-to-r from-emerald-600 via-teal-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 shadow-lg shadow-emerald-600/25 transition-all flex items-center justify-center gap-2 group disabled:opacity-70 mt-2 cursor-pointer active:scale-[0.99]"
+              className="w-full py-3.5 rounded-xl text-xs font-bold text-white bg-[#5B5BF6] hover:bg-[#4A47E0] shadow-lg shadow-[#5B5BF6]/25 transition-all flex items-center justify-center gap-2 group disabled:opacity-70 mt-2 cursor-pointer active:scale-[0.99]"
             >
               {submitting || isLoading ? (
                 <>
@@ -204,12 +192,10 @@ export const SaaSLogin: React.FC = () => {
 
           <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
             <span>New organization?</span>
-            <Link to="/register" className="font-bold text-emerald-600 hover:text-emerald-700">
+            <Link to="/register" className="font-bold text-[#5B5BF6] hover:text-[#4A47E0]">
               Register Your Company
             </Link>
           </div>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 };

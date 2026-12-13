@@ -108,10 +108,10 @@ export const NewspaperAdsModule: React.FC = () => {
       ) : filteredAds.length === 0 ? (
         /* CLEAN EMPTY STATE */
         <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/60">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center mx-auto mb-3">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-[#5B5BF6] flex items-center justify-center mx-auto mb-3">
             <Newspaper className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-black text-slate-800">No Print Insertions Scheduled</h3>
+          <h3 className="text-sm font-bold text-slate-800">No Print Insertions Scheduled</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
             Your database is fresh. Click below to book newspaper insertions, pullout ads, or front-page strip releases.
           </p>
@@ -123,11 +123,11 @@ export const NewspaperAdsModule: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {filteredAds.map((ad) => (
-            <Card key={ad.id} hover className="p-4 space-y-3.5 border border-[#f0f1f8]">
-              <div className="flex items-center justify-between pb-2 border-b border-[#f0f1f8]">
+            <Card key={ad.id} hover className="p-4 space-y-3.5 border border-[#EFF1F7]">
+              <div className="flex items-center justify-between pb-2 border-b border-[#EFF1F7]">
                 <div className="flex items-center gap-2">
-                  <Newspaper className="w-4 h-4 text-[#7065f0]" />
-                  <h3 className="font-black text-slate-900 text-sm">{ad.newspaperName}</h3>
+                  <Newspaper className="w-4 h-4 text-[#5B5BF6]" />
+                  <h3 className="font-bold text-slate-900 text-sm">{ad.newspaperName}</h3>
                 </div>
                 <Badge variant={ad.clippingProofVerified ? 'success' : 'warning'} size="sm">
                   {ad.clippingProofVerified ? 'CLIPPING VERIFIED' : 'PROOF PENDING'}
@@ -136,7 +136,7 @@ export const NewspaperAdsModule: React.FC = () => {
 
               <div className="space-y-1.5 text-xs text-slate-600">
                 <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                  <Building className="w-3.5 h-3.5 text-[#7065f0]" />
+                  <Building className="w-3.5 h-3.5 text-[#5B5BF6]" />
                   <span>{ad.businessName}</span>
                 </div>
                 <div>Edition: <strong className="text-slate-800">{ad.edition}</strong></div>
@@ -146,7 +146,7 @@ export const NewspaperAdsModule: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2.5 border-t border-[#f0f1f8]">
+              <div className="flex items-center justify-between pt-2.5 border-t border-[#EFF1F7]">
                 <span className="text-[11px] text-slate-500 font-bold flex items-center gap-1">
                   <Calendar className="w-3.5 h-3.5" />
                   Published: {ad.publicationDate}
@@ -170,7 +170,7 @@ export const NewspaperAdsModule: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">Book Newspaper Insertion</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Book Newspaper Insertion</h3>
               <button
                 onClick={() => setIsModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
@@ -188,7 +188,7 @@ export const NewspaperAdsModule: React.FC = () => {
                   value={newspaperName}
                   onChange={(e) => setNewspaperName(e.target.value)}
                   placeholder="e.g. Dainik Bhaskar, Patrika, Times of India"
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -197,7 +197,7 @@ export const NewspaperAdsModule: React.FC = () => {
                 <select
                   value={businessId}
                   onChange={(e) => setBusinessId(e.target.value)}
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 >
                   {businesses.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -214,7 +214,7 @@ export const NewspaperAdsModule: React.FC = () => {
                   value={edition}
                   onChange={(e) => setEdition(e.target.value)}
                   placeholder="e.g. Bhopal City Main + Mandideep Pullout"
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -226,7 +226,7 @@ export const NewspaperAdsModule: React.FC = () => {
                     value={adSize}
                     onChange={(e) => setAdSize(e.target.value)}
                     placeholder="16cm x 25cm (Color)"
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
                 <div>
@@ -236,7 +236,7 @@ export const NewspaperAdsModule: React.FC = () => {
                     required
                     value={publicationDate}
                     onChange={(e) => setPublicationDate(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
               </div>
@@ -248,7 +248,7 @@ export const NewspaperAdsModule: React.FC = () => {
                     type="number"
                     value={rate}
                     onChange={(e) => setRate(Number(e.target.value))}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
                 <div>
@@ -256,7 +256,7 @@ export const NewspaperAdsModule: React.FC = () => {
                   <select
                     value={paymentStatus}
                     onChange={(e) => setPaymentStatus(e.target.value as any)}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   >
                     <option value="pending">Pending</option>
                     <option value="paid">Paid</option>

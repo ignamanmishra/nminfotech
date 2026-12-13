@@ -1,9 +1,12 @@
 import React from 'react';
 import { cn } from '@/utils/cn';
+import { Breadcrumbs, BreadcrumbItem } from '@/components/ui/Breadcrumbs';
+import { PageHero } from '@/components/ui/PageHero';
 
 interface PageContainerProps {
   title?: string;
   subtitle?: string;
+  breadcrumbs?: BreadcrumbItem[];
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -12,28 +15,18 @@ interface PageContainerProps {
 export const PageContainer: React.FC<PageContainerProps> = ({
   title,
   subtitle,
+  breadcrumbs,
   actions,
   children,
   className,
 }) => {
   return (
-    <div className={cn('p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto', className)}>
-      {(title || actions) && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2">
-          <div>
-            {title && (
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-                {title}
-              </h1>
-            )}
-            {subtitle && (
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-1.5">
-                {subtitle}
-              </p>
-            )}
-          </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
-        </div>
+    <div className={cn('space-y-6 max-w-[1600px] mx-auto', className)}>
+      {breadcrumbs && breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
+      {title ? (
+        <PageHero title={title} subtitle={subtitle} actions={actions} />
+      ) : (
+        actions && <div className="flex items-center flex-wrap gap-2.5 justify-end">{actions}</div>
       )}
       {children}
     </div>

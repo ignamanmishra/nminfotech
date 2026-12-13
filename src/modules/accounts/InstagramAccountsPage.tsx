@@ -1,3 +1,4 @@
+import { removeSocialAccount, saveSocialAccounts, useSavedSocialAccounts } from '@/services/api/connectedSocial';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
@@ -36,6 +37,8 @@ import {
   Camera,
   TrendingUp,
 } from 'lucide-react';
+import { ConnectedDialog, ConnectedSummary, SelectAccountsDialog, TokenDialog } from '@/components/ui/AccountDialogs';
+import { PageHero } from '@/components/ui/PageHero';
 
 export interface InstagramAccountItem {
   id: string;
@@ -64,10 +67,12 @@ export interface InstagramMediaPost {
 }
 
 export const InstagramAccountsPage: React.FC = () => {
-  const { businesses, selectedBusinessId } = useBusiness();
+  const { businesses, selectedBusinessId, setSelectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
-  const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId);
+  const unitFilter = selectedBusinessId;
+  const setUnitFilter = setSelectedBusinessId;
+  const [connected, setConnected] = useState<ConnectedSummary | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSyncingInsights, setIsSyncingInsights] = useState(true);
   const [growthRange, setGrowthRange] = useState<'today' | 'yesterday' | '7d' | '30d'>('30d');
@@ -116,8 +121,35 @@ export const InstagramAccountsPage: React.FC = () => {
     }
   }, [accounts, storageKey]);
 
+  const toSaved = (a: InstagramAccountItem) => ({
+    externalId: a.id,
+    name: a.username,
+    businessId: a.assignedBusinessId,
+    pictureUrl: a.profilePictureUrl,
+  });
+  useSavedSocialAccounts<InstagramAccountItem>({
+    orgId: effectiveOrgId,
+    platform: 'instagram',
+    localKey: storageKey,
+    setItems: setAccounts,
+    toSaved,
+    fromSaved: (saved) => ({
+      id: saved.externalId,
+      username: saved.name,
+      name: saved.name,
+      followersCount: 0,
+      mediaCount: 0,
+      profilePictureUrl: saved.pictureUrl,
+      bio: '',
+      assignedBusinessId: saved.businessId,
+      assignedBusinessName: businesses.find((b) => b.id === saved.businessId)?.name || 'Unit',
+      status: 'CONNECTED',
+      lastSyncedAt: new Date().toISOString(),
+    }),
+  });
+
   // Posts storage
-  const postsKey = `nm_ig_posts_${user?.organizationId || 'default'}`;
+  const postsKey = `nm_ig_posts_${effectiveOrgId}`;
   const [mediaPosts, setMediaPosts] = useState<InstagramMediaPost[]>(() => {
     try {
       const saved = localStorage.getItem(postsKey);
@@ -168,20 +200,21 @@ export const InstagramAccountsPage: React.FC = () => {
     setIsSyncingInsights(true);
     try {
       const nowSec = Math.floor(Date.now() / 1000);
-      const sinceSec = nowSec - 30 * 24 * 60 * 60;
-      const dayMap = new Map<string, { newFollowers: number; reach: number }>();
+      const sinceSec = nowSec - 28 * 24 * 60 * 60;
+      const dayMap = new Map<string, { newFollowers: number; reach: number; engagement: number }>();
 
-      for (let i = 29; i >= 0; i--) {
+      for (let i = 27; i >= 0; i--) {
         const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
         const key = d.toISOString().slice(0, 10);
-        dayMap.set(key, { newFollowers: 0, reach: 0 });
+        dayMap.set(key, { newFollowers: 0, reach: 0, engagement: 0 });
       }
 
       const updatedFollowerCounts: Record<string, { followers: number; media: number }> = {};
+      const fetchedMedia: InstagramMediaPost[] = [];
 
       for (const acc of filteredAccounts) {
         const token = (acc as any).accessToken || fallbackToken;
-        if (!token) continue;
+        if (!token || token.startsWith('demo_') || token.startsWith('manual_')) continue;
 
         try {
           const profRes = await fetch(
@@ -217,9 +250,53 @@ export const InstagramAccountsPage: React.FC = () => {
               }
             }
           }
+
+          const mediaRes = await fetch(
+            `https://graph.facebook.com/v21.0/${acc.id}/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count&limit=25&access_token=${encodeURIComponent(
+              token
+            )}`
+          );
+          const mediaJson = await mediaRes.json();
+          if (Array.isArray(mediaJson?.data)) {
+            for (const m of mediaJson.data) {
+              const mediaType =
+                m.media_type === 'VIDEO' || m.media_type === 'CAROUSEL_ALBUM' ? m.media_type : 'IMAGE';
+              const likes = Number(m.like_count || 0);
+              const comments = Number(m.comments_count || 0);
+              const ts = m.timestamp || new Date().toISOString();
+              fetchedMedia.push({
+                id: String(m.id),
+                accountId: acc.id,
+                username: acc.username,
+                caption: String(m.caption || ''),
+                mediaType,
+                mediaUrl: String(m.media_url || m.thumbnail_url || ''),
+                likes,
+                comments,
+                timestamp: ts,
+              });
+              const dayKey = String(ts).slice(0, 10);
+              if (dayMap.has(dayKey)) {
+                dayMap.get(dayKey)!.engagement += likes + comments;
+              }
+            }
+          }
         } catch {
           // ignore per-account error
         }
+      }
+
+      if (fetchedMedia.length > 0) {
+        setMediaPosts((prev) => {
+          const byId = new Map<string, InstagramMediaPost>();
+          for (const item of fetchedMedia) byId.set(item.id, item);
+          for (const item of prev) {
+            if (!byId.has(item.id)) byId.set(item.id, item);
+          }
+          return Array.from(byId.values()).sort(
+            (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          );
+        });
       }
 
       if (Object.keys(updatedFollowerCounts).length > 0) {
@@ -242,6 +319,7 @@ export const InstagramAccountsPage: React.FC = () => {
         label: new Date(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
         newFollowers: vals.newFollowers,
         reach: vals.reach,
+        engagement: vals.engagement,
       }));
       setDailyFollowerStats(series);
     } finally {
@@ -270,11 +348,42 @@ export const InstagramAccountsPage: React.FC = () => {
         : growthRange === '7d'
         ? dailyFollowerStats.slice(-7)
         : dailyFollowerStats;
-    return slice.map((d, idx) => ({
-      ...d,
-      isUp: idx === 0 ? d.newFollowers >= 0 : d.newFollowers >= slice[idx - 1].newFollowers,
-    }));
+    const hasFollowerInsights = slice.some((d) => d.newFollowers > 0);
+    const hasReach = slice.some((d) => d.reach > 0);
+    return slice.map((d: any, idx) => {
+      const val = hasFollowerInsights ? d.newFollowers : hasReach ? d.reach : (d.engagement || 0);
+      const prevVal =
+        idx === 0
+          ? val
+          : hasFollowerInsights
+          ? slice[idx - 1].newFollowers
+          : hasReach
+          ? slice[idx - 1].reach
+          : ((slice[idx - 1] as any).engagement || 0);
+      return {
+        ...d,
+        chartValue: val,
+        metricLabel: hasFollowerInsights ? 'New Followers' : hasReach ? 'Daily Reach' : 'Post Engagement',
+        isUp: idx === 0 ? val >= 0 : val >= prevVal,
+      };
+    });
   }, [dailyFollowerStats, growthRange]);
+
+  const [pendingAccounts, setPendingAccounts] = useState<InstagramAccountItem[]>([]);
+
+  const handleAddSelectedAccounts = (ids: string[]) => {
+    const chosen = pendingAccounts.filter((a) => ids.includes(a.id));
+    setAccounts((prev) => [...chosen, ...prev.filter((a) => !ids.includes(a.id))]);
+    setPendingAccounts([]);
+    saveSocialAccounts(effectiveOrgId, 'instagram', chosen.map(toSaved)).catch((err: Error) =>
+      alert(`Added on this device, but could not be saved for your team: ${err.message}`)
+    );
+    setConnected({
+      title: 'Instagram account connected',
+      unitName: businesses.find((b) => b.id === selectedBusinessId)?.name || 'your company',
+      accounts: chosen.map((a) => `@${a.username}`),
+    });
+  };
 
   const handleStartMetaOAuth = async () => {
     setIsConnecting(true);
@@ -289,7 +398,30 @@ export const InstagramAccountsPage: React.FC = () => {
         return;
       }
 
-      const discovery = await fetchFacebookUserAndPages(authRes.accessToken);
+      await offerAccounts(authRes.accessToken);
+    } catch (err: unknown) {
+      alert(`OAuth Error: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const [isTokenDialogOpen, setIsTokenDialogOpen] = useState(false);
+
+  const handleConnectWithToken = async (token: string) => {
+    setIsTokenDialogOpen(false);
+    setIsConnecting(true);
+    try {
+      await offerAccounts(token);
+    } catch (err: unknown) {
+      alert(`Token error: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    } finally {
+      setIsConnecting(false);
+    }
+  };
+
+  const offerAccounts = async (accessToken: string) => {
+      const discovery = await fetchFacebookUserAndPages(accessToken);
       if (!discovery.success || !discovery.pages) {
         alert(`Could not load linked Instagram Business accounts: ${discovery.error || 'Unknown Graph API error'}`);
         return;
@@ -323,17 +455,7 @@ export const InstagramAccountsPage: React.FC = () => {
         return;
       }
 
-      setAccounts((prev) => {
-        const existingIds = new Set(linkedIgAccounts.map((a) => a.id));
-        return [...linkedIgAccounts, ...prev.filter((a) => !existingIds.has(a.id))];
-      });
-      setSuccessToast(`Auto-connected ${linkedIgAccounts.length} linked Instagram Business account(s) via Facebook Auth!`);
-      setTimeout(() => setSuccessToast(null), 5000);
-    } catch (err: unknown) {
-      alert(`OAuth Error: ${err instanceof Error ? err.message : 'Unknown error'}`);
-    } finally {
-      setIsConnecting(false);
-    }
+      setPendingAccounts(linkedIgAccounts);
   };
 
   const handleSaveInstagramAccount = (e: React.FormEvent) => {
@@ -347,8 +469,8 @@ export const InstagramAccountsPage: React.FC = () => {
       id: `ig_${Date.now()}`,
       username: cleanHandle,
       name: formName.trim() || cleanHandle,
-      followersCount: 1250,
-      mediaCount: 12,
+      followersCount: 0,
+      mediaCount: 0,
       bio: `Official Instagram Profile of ${assignedBiz?.name || 'our company'}`,
       assignedBusinessId: formUnit,
       assignedBusinessName: assignedBiz?.name || 'Main Unit',
@@ -367,6 +489,7 @@ export const InstagramAccountsPage: React.FC = () => {
   const handleDisconnect = (id: string) => {
     if (!confirm('Disconnect this Instagram Business Account from your workspace?')) return;
     setAccounts((prev) => prev.filter((a) => a.id !== id));
+    removeSocialAccount(effectiveOrgId, 'instagram', id).catch((err: Error) => alert(`Could not remove it: ${err.message}`));
     setSuccessToast('Instagram account disconnected.');
     setTimeout(() => setSuccessToast(null), 3000);
   };
@@ -400,6 +523,7 @@ export const InstagramAccountsPage: React.FC = () => {
 
   return (
     <PageContainer>
+      <TokenDialog open={isTokenDialogOpen} onCancel={() => setIsTokenDialogOpen(false)} onSubmit={handleConnectWithToken} />
       {/* Toast Notification */}
       {successToast && (
         <div className="fixed top-5 right-5 z-50 flex items-center gap-2 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-xl font-medium text-sm animate-in fade-in">
@@ -412,35 +536,28 @@ export const InstagramAccountsPage: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white flex items-center justify-center font-bold">
-              <Instagram className="w-5 h-5" />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900">Instagram Business Accounts</h1>
-            <Badge variant="info" className="text-xs">
-              Instagram Graph API
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Connect verified Instagram Business & Creator accounts, publish Reels, and track follower growth.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
+      <PageHero
+        eyebrow="Instagram · Graph API"
+        icon={<Instagram className="w-7 h-7" />}
+        title={<>Instagram Business Accounts</>}
+        subtitle={<>Connect verified Instagram Business & Creator accounts, publish Reels, and track follower growth.</>}
+        actions={
+          <>
           <select
             value={unitFilter}
             onChange={(e) => setUnitFilter(e.target.value)}
             className="text-xs font-medium border border-slate-200 bg-white text-slate-700 rounded-lg px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-pink-500"
           >
-            <option value="all">All Workspace Units</option>
             {businesses.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
           </select>
+
+          <Button variant="outline" onClick={() => setIsTokenDialogOpen(true)}>
+            Add with access token
+          </Button>
 
           <Button
             onClick={handleStartMetaOAuth}
@@ -459,30 +576,32 @@ export const InstagramAccountsPage: React.FC = () => {
               </>
             )}
           </Button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {/* Instagram Follower Growth KPIs & Up-Down Live Graph */}
       <div className="space-y-4 mb-6">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-4 rounded-2xl bg-gradient-to-br from-pink-500 via-rose-500 to-purple-600 text-white shadow-md">
             <div className="text-[11px] font-bold uppercase tracking-wider text-pink-50">Total Followers</div>
-            <div className="text-2xl font-black font-mono mt-1">{totalFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-2xl font-bold font-mono mt-1">{totalFollowers.toLocaleString('en-IN')}</div>
             <div className="text-[11px] text-pink-50/90 mt-0.5">{filteredAccounts.length} Connected Profile(s)</div>
           </div>
           <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-50">Today New Followers</div>
-            <div className="text-2xl font-black font-mono mt-1">+{todayNewFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-2xl font-bold font-mono mt-1">+{todayNewFollowers.toLocaleString('en-IN')}</div>
             <div className="text-[11px] text-emerald-50/90 mt-0.5">Live Graph API Sync</div>
           </div>
           <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-md">
             <div className="text-[11px] font-bold uppercase tracking-wider text-amber-50">Yesterday New Followers</div>
-            <div className="text-2xl font-black font-mono mt-1">+{yesterdayNewFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-2xl font-bold font-mono mt-1">+{yesterdayNewFollowers.toLocaleString('en-IN')}</div>
             <div className="text-[11px] text-amber-50/90 mt-0.5">Previous 24 Hours</div>
           </div>
           <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md">
             <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-50">Last 30 Days Gained</div>
-            <div className="text-2xl font-black font-mono mt-1">+{monthNewFollowers.toLocaleString('en-IN')}</div>
+            <div className="text-2xl font-bold font-mono mt-1">+{monthNewFollowers.toLocaleString('en-IN')}</div>
             <div className="text-[11px] text-indigo-50/90 mt-0.5">Monthly Follower Velocity</div>
           </div>
         </div>
@@ -491,7 +610,7 @@ export const InstagramAccountsPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-pink-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                 Instagram Daily Follower Growth Up-Down Graph
               </h3>
             </div>
@@ -524,14 +643,12 @@ export const InstagramAccountsPage: React.FC = () => {
                 <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b' }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} />
                 <Tooltip
-                  formatter={(value: any, name: any, props: any) => {
-                    if (name === 'newFollowers') {
-                      return [`+${value} followers (Reach: ${props?.payload?.reach?.toLocaleString('en-IN') || 0})`, 'New Followers'];
-                    }
-                    return [value, name];
-                  }}
+                  formatter={(value: any, _name: any, props: any) => [
+                    `${Number(value).toLocaleString('en-IN')} (${props?.payload?.metricLabel || 'Metric'}, Reach: ${props?.payload?.reach?.toLocaleString('en-IN') || 0})`,
+                    props?.payload?.metricLabel || 'Instagram Growth',
+                  ]}
                 />
-                <Bar dataKey="newFollowers" radius={[5, 5, 0, 0]}>
+                <Bar dataKey="chartValue" radius={[5, 5, 0, 0]}>
                   {visibleFollowerChart.map((entry, idx) => (
                     <Cell key={`ig-cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
                   ))}
@@ -597,7 +714,7 @@ export const InstagramAccountsPage: React.FC = () => {
                       <p className="text-[11px] text-slate-500">{account.name}</p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
+                  <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
                     <CheckCircle2 className="w-2.5 h-2.5" /> Connected
                   </span>
                 </div>
@@ -608,11 +725,11 @@ export const InstagramAccountsPage: React.FC = () => {
 
                 <div className="grid grid-cols-2 gap-2 text-center bg-slate-50 rounded-xl p-2.5 mb-4 text-xs">
                   <div>
-                    <span className="text-[10px] text-slate-400 block">Followers</span>
+                    <span className="text-[11px] text-slate-400 block">Followers</span>
                     <span className="font-bold text-slate-900">{account.followersCount.toLocaleString('en-IN')}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block">Posts / Reels</span>
+                    <span className="text-[11px] text-slate-400 block">Posts / Reels</span>
                     <span className="font-bold text-slate-900">{account.mediaCount}</span>
                   </div>
                 </div>
@@ -694,7 +811,7 @@ export const InstagramAccountsPage: React.FC = () => {
                     <Instagram className="w-3.5 h-3.5 text-pink-600" />
                     @{post.username}
                   </div>
-                  <Badge variant="success" className="text-[10px]">
+                  <Badge variant="success" className="text-[11px]">
                     Live
                   </Badge>
                 </div>
@@ -880,6 +997,15 @@ export const InstagramAccountsPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ConnectedDialog summary={connected} onClose={() => setConnected(null)} />
+      <SelectAccountsDialog
+        open={pendingAccounts.length > 0}
+        title="Choose Instagram accounts"
+        unitName={businesses.find((b) => b.id === selectedBusinessId)?.name || 'your company'}
+        options={pendingAccounts.map((a) => ({ id: a.id, name: `@${a.username}`, detail: a.bio }))}
+        onCancel={() => setPendingAccounts([])}
+        onConfirm={handleAddSelectedAccounts}
+      />
     </PageContainer>
   );
 };

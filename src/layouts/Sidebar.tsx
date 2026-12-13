@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import {
   LayoutDashboard,
@@ -19,90 +19,287 @@ import {
   BarChart3,
   FileText,
   Bot,
+  CreditCard,
   Building2,
   Users,
   Workflow,
   Settings,
   X,
-  Lock,
-  Zap,
+  Plug,
+  Globe,
+  Bell,
+  History,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Facebook,
   Instagram,
   Youtube,
+  Briefcase,
+  Mail,
+  Image,
+  Search,
+  KeyRound,
+  HelpCircle,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useAuth } from '@/hooks/useAuth';
 import { PermissionKey } from '@/types/auth';
 import { getActiveDeskOrgMeta } from '@/services/saas/superAdminService';
+import { RiavraLogo } from '@/components/ui/RiavraLogo';
 
-interface NavItem {
+interface NavSubItem {
   name: string;
   href: string;
   icon: React.ElementType;
   badge?: string;
-  badgeColor?: string;
   permission?: PermissionKey;
 }
 
-interface NavSection {
-  title: string;
-  items: NavItem[];
+interface NavSubGroup {
+  id: string;
+  name: string;
+  icon: React.ElementType;
+  items: NavSubItem[];
 }
 
-const NAVIGATION_SECTIONS: NavSection[] = [
+interface NavGroup {
+  id: string;
+  name: string;
+  icon: React.ElementType;
+  iconBg: string;
+  items: NavSubItem[];
+  subGroups?: NavSubGroup[];
+}
+
+const CUSTOMER_NAV_GROUPS: NavGroup[] = [
   {
-    title: 'Core Engine',
+    id: 'dashboard',
+    name: 'Dashboard',
+    icon: LayoutDashboard,
+    iconBg: 'bg-[#5B5BF6]',
     items: [
-      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, permission: 'dashboard.view' },
-      { name: 'Accounts & Units', href: '/businesses', icon: Building2, permission: 'businesses.view' },
+      { name: 'Overview', href: '/dashboard', icon: LayoutDashboard, permission: 'dashboard.view' },
+      { name: 'Performance', href: '/analytics', icon: BarChart3, permission: 'analytics.view' },
     ],
   },
   {
-    title: 'Accounts & Channels',
+    id: 'crm',
+    name: 'CRM & Sales',
+    icon: Users,
+    iconBg: 'bg-[#168BFA]',
     items: [
-      { name: 'Facebook Pages', href: '/accounts/facebook', icon: Facebook, permission: 'social.view' },
-      { name: 'Instagram Business', href: '/accounts/instagram', icon: Instagram, permission: 'social.view' },
-      { name: 'YouTube Channels', href: '/accounts/youtube', icon: Youtube, permission: 'social.view' },
-      { name: 'Google My Business', href: '/accounts/gmb', icon: Star, permission: 'reviews.view' },
-      { name: 'Meta Ads & Spend', href: '/meta-ads', icon: TrendingUp, permission: 'ads.view' },
+      { name: 'Leads', href: '/leads', icon: Users, permission: 'dashboard.view' },
+      { name: 'Contacts', href: '/contacts', icon: Users, permission: 'dashboard.view' },
+      { name: 'Companies', href: '/crm/companies', icon: Building2, permission: 'dashboard.view' },
+      { name: 'Pipeline', href: '/crm/pipeline', icon: Briefcase, permission: 'dashboard.view' },
+      { name: 'Follow-ups', href: '/crm/follow-ups', icon: Calendar, permission: 'dashboard.view' },
+      { name: 'WhatsApp', href: '/whatsapp', icon: MessageSquare, permission: 'whatsapp.view' },
     ],
   },
   {
-    title: 'Omnichannel & Publishing',
+    id: 'marketing',
+    name: 'Marketing',
+    icon: Megaphone,
+    iconBg: 'bg-[#F59E0B]',
     items: [
-      { name: 'Social Hub', href: '/social', icon: Share2, badge: 'Live', permission: 'social.view' },
-      { name: 'Content Studio', href: '/publishing', icon: PenTool, permission: 'social.create' },
-      { name: 'Content Calendar', href: '/calendar', icon: Calendar, permission: 'social.view' },
       { name: 'Campaigns', href: '/campaigns', icon: Megaphone, permission: 'campaigns.view' },
-    ],
-  },
-  {
-    title: 'Ads & Customer Growth',
-    items: [
-      { name: 'Google Reviews', href: '/reviews', icon: Star, permission: 'reviews.view' },
-      { name: 'WhatsApp Automation', href: '/whatsapp', icon: MessageSquare, permission: 'whatsapp.view' },
-      { name: 'Unified Inbox', href: '/inbox', icon: Inbox, permission: 'inbox.view' },
-    ],
-  },
-  {
-    title: 'Offline & Operations',
-    items: [
+      { name: 'Ads Management', href: '/meta-ads', icon: TrendingUp, permission: 'ads.view' },
+      { name: 'Email Marketing', href: '/marketing/email', icon: Mail, permission: 'campaigns.view' },
       { name: 'Camps & Events', href: '/camps', icon: Tent, permission: 'camps.view' },
-      { name: 'Hoardings & Outdoor', href: '/hoardings', icon: Layers, permission: 'hoardings.view' },
+      { name: 'Hoardings', href: '/hoardings', icon: Layers, permission: 'hoardings.view' },
       { name: 'Newspaper Ads', href: '/newspaper-ads', icon: Newspaper, permission: 'newspaper.view' },
-      { name: 'Tasks & Delegation', href: '/tasks', icon: CheckSquare, permission: 'tasks.view' },
-      { name: 'Approvals Center', href: '/approvals', icon: ShieldCheck, permission: 'approvals.view' },
     ],
   },
   {
-    title: 'Intelligence & Management',
+    id: 'social',
+    name: 'Social Media',
+    icon: Share2,
+    iconBg: 'bg-[#E83EBC]',
     items: [
-      { name: 'Claude AI Studio', href: '/ai-assistant', icon: Bot, badge: 'PRO', permission: 'ai.query' },
-      { name: 'Analytics & ROI', href: '/analytics', icon: BarChart3, permission: 'analytics.view' },
+      { name: 'All Platforms Overview', href: '/social', icon: Share2, badge: 'Live', permission: 'social.view' },
+      { name: 'Approval Studio & Queue', href: '/publishing/studio', icon: PenTool, badge: 'New', permission: 'social.create' },
+      { name: 'Content Studio & Queue', href: '/publishing', icon: PenTool, permission: 'social.create' },
+      { name: 'Unified Calendar', href: '/calendar', icon: Calendar, permission: 'social.view' },
+      { name: 'Unified Inbox', href: '/inbox', icon: Inbox, permission: 'inbox.view' },
+      { name: 'AI Comment Inbox', href: '/social/comments', icon: MessageSquare, permission: 'social.view' },
+      { name: 'Media Library', href: '/media-library', icon: Image, permission: 'social.view' },
+    ],
+    subGroups: [
+      {
+        id: 'social-facebook',
+        name: 'Facebook',
+        icon: Facebook,
+        items: [
+          { name: 'Facebook Dashboard', href: '/social/facebook/dashboard', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Status', href: '/social/facebook/status', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Pages', href: '/accounts/facebook', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Posts', href: '/social/facebook/posts', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Reels', href: '/social/facebook/reels', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Comments', href: '/social/facebook/comments', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Calendar', href: '/social/facebook/calendar', icon: Facebook, permission: 'social.view' },
+          { name: 'Facebook Analytics', href: '/social/facebook/analytics', icon: Facebook, permission: 'social.view' },
+        ],
+      },
+      {
+        id: 'social-instagram',
+        name: 'Instagram',
+        icon: Instagram,
+        items: [
+          { name: 'Instagram Dashboard', href: '/social/instagram/dashboard', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Status', href: '/social/instagram/status', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Accounts', href: '/accounts/instagram', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Posts', href: '/social/instagram/posts', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Reels', href: '/social/instagram/reels', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Comments', href: '/social/instagram/comments', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Calendar', href: '/social/instagram/calendar', icon: Instagram, permission: 'social.view' },
+          { name: 'Instagram Analytics', href: '/social/instagram/analytics', icon: Instagram, permission: 'social.view' },
+        ],
+      },
+      {
+        id: 'social-youtube',
+        name: 'YouTube',
+        icon: Youtube,
+        items: [
+          { name: 'YouTube Dashboard', href: '/social/youtube/dashboard', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Status', href: '/social/youtube/status', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Channels', href: '/accounts/youtube', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Videos', href: '/social/youtube/videos', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Shorts', href: '/social/youtube/shorts', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Comments', href: '/social/youtube/comments', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Calendar', href: '/social/youtube/calendar', icon: Youtube, permission: 'social.view' },
+          { name: 'YouTube Analytics', href: '/social/youtube/analytics', icon: Youtube, permission: 'social.view' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ai',
+    name: 'AI Studio',
+    icon: Bot,
+    iconBg: 'bg-[#12BDEB]',
+    items: [
+      { name: 'AI Studio & Generator', href: '/ai-assistant', icon: Bot, badge: 'PRO', permission: 'ai.query' },
+      { name: 'SEO Assistant', href: '/ai/seo', icon: Search, permission: 'ai.query' },
+      { name: 'Prompt Library', href: '/ai/prompts', icon: FileText, permission: 'ai.query' },
+    ],
+  },
+  {
+    id: 'automation',
+    name: 'Automation Cloud',
+    icon: Workflow,
+    iconBg: 'bg-[#13B981]',
+    items: [
+      { name: 'Workflow Dashboard', href: '/automation', icon: Workflow, permission: 'automation.manage' },
+      { name: 'Workflow Builder', href: '/automation/builder/new', icon: Workflow, permission: 'automation.manage' },
+    ],
+  },
+  {
+    id: 'director-approvals',
+    name: 'Director Approval & Campaigns',
+    icon: ShieldCheck,
+    iconBg: 'bg-rose-500',
+    items: [
+      { name: 'Director Dashboard', href: '/director-approvals/dashboard', icon: LayoutDashboard, permission: 'approvals.view' },
+      { name: 'Director Approval Panel', href: '/approvals/director', icon: ShieldCheck, badge: 'New', permission: 'approvals.view' },
+      { name: 'Approval Inbox', href: '/director-approvals/inbox', icon: Inbox, badge: 'Hub', permission: 'approvals.view' },
+      { name: 'Pending Approvals', href: '/director-approvals/pending', icon: CheckSquare, permission: 'approvals.view' },
+      { name: 'Approved Campaigns', href: '/director-approvals/approved', icon: ShieldCheck, permission: 'approvals.view' },
+      { name: 'Rejected Campaigns', href: '/director-approvals/rejected', icon: X, permission: 'approvals.view' },
+      { name: 'Scheduled Campaigns', href: '/director-approvals/scheduled', icon: Calendar, permission: 'approvals.view' },
+      { name: 'Publishing Calendar', href: '/director-approvals/calendar', icon: Calendar, permission: 'approvals.view' },
+      { name: 'Outdoor Advertising', href: '/director-approvals/outdoor', icon: Layers, permission: 'hoardings.view' },
+      { name: 'Newspaper Advertising', href: '/director-approvals/newspaper', icon: Newspaper, permission: 'newspaper.view' },
+      { name: 'WhatsApp Broadcast', href: '/director-approvals/whatsapp', icon: MessageSquare, permission: 'whatsapp.view' },
+      { name: 'Execution Tracking', href: '/director-approvals/execution', icon: TrendingUp, permission: 'approvals.view' },
+      { name: 'Renewal Management', href: '/director-approvals/renewals', icon: History, permission: 'hoardings.view' },
+      { name: 'Reminder & Escalation Center', href: '/director-approvals/escalations', icon: Bell, permission: 'approvals.view' },
+      { name: 'Reports & Analytics', href: '/director-approvals/reports', icon: BarChart3, permission: 'reports.view' },
+      { name: 'Approval Settings', href: '/director-approvals/settings', icon: Settings, permission: 'settings.manage' },
+    ],
+  },
+  {
+    id: 'projects',
+    name: 'Projects & Tasks',
+    icon: CheckSquare,
+    iconBg: 'bg-indigo-500',
+    items: [
+      { name: 'Tasks', href: '/tasks', icon: CheckSquare, permission: 'tasks.view' },
+      { name: 'Approvals', href: '/approvals', icon: ShieldCheck, permission: 'approvals.view' },
+    ],
+  },
+  {
+    id: 'team',
+    name: 'Team & Access',
+    icon: ShieldCheck,
+    iconBg: 'bg-violet-500',
+    items: [
+      { name: 'Team Members', href: '/users', icon: Users, permission: 'users.manage' },
+      { name: 'Business Units', href: '/businesses', icon: Building2, permission: 'businesses.view' },
+      { name: 'Notifications', href: '/notifications', icon: Bell, permission: 'dashboard.view' },
+      { name: 'Audit Logs', href: '/audit-logs', icon: History, permission: 'settings.manage' },
+    ],
+  },
+  {
+    id: 'reports',
+    name: 'Reports & Analytics',
+    icon: FileText,
+    iconBg: 'bg-sky-500',
+    items: [
       { name: 'Reports & Export', href: '/reports', icon: FileText, permission: 'reports.view' },
-      { name: 'Team & Seats', href: '/users', icon: Users, permission: 'users.manage' },
-      { name: 'Automation Engine', href: '/automation', icon: Workflow, permission: 'automation.manage' },
-      { name: 'Settings & API', href: '/settings', icon: Settings, permission: 'settings.manage' },
+    ],
+  },
+  {
+    id: 'google',
+    name: 'Google',
+    icon: Globe,
+    iconBg: 'bg-blue-500',
+    items: [
+      { name: 'Search Console', href: '/search-console', icon: Search, permission: 'analytics.view' },
+      { name: 'Google Analytics', href: '/ga4', icon: BarChart3, permission: 'analytics.view' },
+    ],
+    subGroups: [
+      {
+        id: 'google-business',
+        name: 'Google Business',
+        icon: Star,
+        items: [
+          { name: 'Manage Accounts', href: '/accounts/gmb', icon: Star, permission: 'reviews.view' },
+          { name: 'Reviews', href: '/reviews', icon: MessageSquare, permission: 'reviews.view' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'integrations',
+    name: 'Integrations',
+    icon: Plug,
+    iconBg: 'bg-teal-500',
+    items: [
+      { name: 'Integration Center', href: '/integrations', icon: Plug, permission: 'settings.manage' },
+      { name: 'LinkedIn', href: '/linkedin', icon: Share2, permission: 'social.view' },
+      { name: 'API Keys', href: '/developer/api-keys', icon: KeyRound, permission: 'settings.manage' },
+    ],
+  },
+  {
+    id: 'billing',
+    name: 'Billing & Subscription',
+    icon: CreditCard,
+    iconBg: 'bg-amber-500',
+    items: [
+      { name: 'Current Plan', href: '/subscription', icon: CreditCard, permission: 'settings.manage' },
+      { name: 'Invoices', href: '/billing', icon: FileText, permission: 'settings.manage' },
+      { name: 'Usage & Credits', href: '/billing/usage', icon: BarChart3, permission: 'settings.manage' },
+    ],
+  },
+  {
+    id: 'settings',
+    name: 'Settings',
+    icon: Settings,
+    iconBg: 'bg-slate-600',
+    items: [
+      { name: 'Organization & API', href: '/settings', icon: Settings, permission: 'settings.manage' },
+      { name: 'Support & Help', href: '/support', icon: HelpCircle, permission: 'dashboard.view' },
     ],
   },
 ];
@@ -114,203 +311,262 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { hasPermission, user } = useAuth();
-  const [isUpgradeDismissed, setIsUpgradeDismissed] = useState(false);
   const { startNavigation } = useNavigationLoading();
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
+
+  const visibleGroups = CUSTOMER_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+    subGroups: group.subGroups
+      ?.map((sg) => ({
+        ...sg,
+        items: sg.items.filter((item) => !item.permission || hasPermission(item.permission)),
+      }))
+      .filter((sg) => sg.items.length > 0),
+  })).filter((group) => group.items.length > 0 || (group.subGroups && group.subGroups.length > 0));
+
+  const activeGroupId =
+    visibleGroups.find(
+      (g) =>
+        g.items.some((i) => location.pathname.startsWith(i.href)) ||
+        g.subGroups?.some((sg) => sg.items.some((i) => location.pathname.startsWith(i.href)))
+    )?.id || 'dashboard';
+
+  const activeSubGroupId =
+    visibleGroups
+      .flatMap((g) => g.subGroups || [])
+      .find((sg) => sg.items.some((i) => location.pathname.startsWith(i.href)))?.id || '';
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    dashboard: true,
+    crm: true,
+    marketing: true,
+    social: true,
+    [activeGroupId]: true,
+    ...(activeSubGroupId ? { [activeSubGroupId]: true } : {}),
+  });
+
+  useEffect(() => {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [activeGroupId]: true,
+      ...(activeSubGroupId ? { [activeSubGroupId]: true } : {}),
+    }));
+  }, [activeGroupId, activeSubGroupId]);
+
+  const toggleGroup = (id: string) => {
+    if (collapsed) {
+      setCollapsed(false);
+      setOpenGroups((prev) => ({ ...prev, [id]: true }));
+      return;
+    }
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const handleMenuClick = (href: string) => {
     startNavigation(href);
     if (window.innerWidth < 1024) onClose();
   };
 
+  const activeDeskOrgMeta = getActiveDeskOrgMeta(user?.isSuperAdmin);
+
   return (
     <>
-      {/* Mobile Backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-[#070B1C]/55 backdrop-blur-xs lg:hidden"
           onClick={onClose}
         />
       )}
 
-      {/* Modern Minimalist Sidebar matching Reference UI */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-68 flex-col bg-white border-r border-slate-200/70 transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 select-none shadow-xs',
+          'fixed inset-y-0 left-0 z-50 flex flex-col bg-gradient-to-b from-[#0B1026] via-[#181B4B] to-[#7C3AED] text-white transition-all duration-200 ease-in-out lg:static lg:translate-x-0 select-none shadow-xl',
+          collapsed ? 'w-[76px]' : 'w-[256px]',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        {/* Modern Brand Header */}
-        <div className="flex h-16 items-center justify-between px-6 border-b border-slate-100 bg-white">
-          <Link to="/dashboard" className="flex items-center gap-2.5 group">
-            <img
-              src="/nm-logo.jpg"
-              alt="NM Infotech"
-              className="w-9 h-9 rounded-xl object-contain bg-white p-0.5 border border-slate-200 shadow-xs group-hover:scale-105 transition-transform"
+        {/* Header */}
+        <div className="flex h-[68px] items-center justify-between px-4 border-b border-white/10">
+          <Link to="/dashboard" className="min-w-0 flex items-center">
+            <RiavraLogo
+              variant="light"
+              collapsed={collapsed}
+              subtitle={activeDeskOrgMeta?.name || 'Automation Cloud'}
             />
-            <div>
-              <span className="font-extrabold text-base tracking-tight text-slate-900 block leading-tight">
-                NM INFOTECH
-              </span>
-              <span className="text-[9px] text-emerald-600 font-bold uppercase tracking-wider block">
-                Automation Cloud
-              </span>
-            </div>
           </Link>
+
           <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 lg:hidden"
-            aria-label="Close sidebar"
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden lg:flex w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 items-center justify-center text-white/80 hover:text-white cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+            className="lg:hidden w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Navigation Sections */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5">
-          {NAVIGATION_SECTIONS.map((section) => (
-            <div key={section.title} className="space-y-1">
-              <h3 className="px-3 text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
-                {section.title}
-              </h3>
-              <div className="space-y-0.5">
-                {section.items.map((item) => {
-                  const Icon = item.icon;
-                  const isPermitted = !item.permission || hasPermission(item.permission);
+        {/* Scrollable Navigation */}
+        <nav className="riavra-menu-scroll flex-1 overflow-y-auto px-3 py-4 space-y-1.5" aria-label="Customer Navigation">
+          {visibleGroups.map((group) => {
+            const GroupIcon = group.icon;
+            const isExpanded = Boolean(openGroups[group.id]);
+            const hasActiveChild = group.items.some((i) => location.pathname === i.href);
 
-                  if (!isPermitted) {
-                    return (
-                      <div
-                        key={item.href}
-                        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-400 opacity-50 cursor-not-allowed"
-                        title={`Restricted for ${user?.role}`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <Icon className="w-4 h-4 text-slate-400" />
-                          <span>{item.name}</span>
-                        </div>
-                        <Lock className="w-3.5 h-3.5 text-slate-400" />
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <NavLink
-                      key={item.href}
-                      to={item.href}
-                      onClick={() => handleMenuClick(item.href)}
-                      className={({ isActive }) =>
-                        cn(
-                          'flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all duration-150 relative group',
-                          isActive
-                            ? 'bg-gradient-to-r from-emerald-50 to-orange-50/70 text-emerald-900 shadow-2xs font-extrabold border border-emerald-200/70'
-                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                        )
-                      }
+            return (
+              <div key={group.id} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  title={collapsed ? group.name : undefined}
+                  className={cn(
+                    'w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer',
+                    hasActiveChild
+                      ? 'bg-white/15 text-white'
+                      : 'text-purple-100/85 hover:bg-white/10 hover:text-white',
+                    collapsed && 'justify-center px-0'
+                  )}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={cn(
+                        'w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0 shadow-xs',
+                        group.iconBg
+                      )}
                     >
-                      {({ isActive }) => (
-                        <>
-                          {/* Left active fluid green-orange pill indicator */}
-                          {isActive && (
-                            <div className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-r-full bg-gradient-to-b from-emerald-500 to-orange-500" />
-                          )}
+                      <GroupIcon className="w-4 h-4" />
+                    </span>
+                    {!collapsed && <span className="truncate">{group.name}</span>}
+                  </span>
+                  {!collapsed && (
+                    <ChevronDown
+                      className={cn(
+                        'w-3.5 h-3.5 text-purple-200/75 transition-transform shrink-0',
+                        isExpanded && 'rotate-180'
+                      )}
+                    />
+                  )}
+                </button>
 
-                          <div className="flex items-center gap-2.5 truncate">
-                            <Icon
-                              className={cn(
-                                'w-4 h-4 shrink-0 transition-colors',
-                                isActive ? 'text-emerald-600' : 'text-slate-400 group-hover:text-emerald-600'
-                              )}
-                            />
+                {!collapsed && isExpanded && (
+                  <div className="pl-4 space-y-0.5">
+                    {group.items.map((item) => {
+                      const ItemIcon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.href}
+                          to={item.href}
+                          onClick={() => handleMenuClick(item.href)}
+                          className={({ isActive }) =>
+                            cn(
+                              'flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-medium transition-all',
+                              isActive
+                                ? 'bg-white text-[#0B1026] font-bold shadow-md'
+                                : 'text-purple-100/80 hover:bg-white/10 hover:text-white'
+                            )
+                          }
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <ItemIcon className="w-3.5 h-3.5 shrink-0 opacity-85" />
                             <span className="truncate">{item.name}</span>
-                          </div>
-
+                          </span>
                           {item.badge && (
-                            <span className="text-[10px] font-black px-1.5 py-0.2 rounded-full bg-gradient-to-r from-emerald-600 to-orange-500 text-white shrink-0">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#12BDEB]/20 text-[#12BDEB]">
                               {item.badge}
                             </span>
                           )}
-                        </>
-                      )}
-                    </NavLink>
-                  );
-                })}
+                        </NavLink>
+                      );
+                    })}
+                    {group.subGroups?.map((sg) => {
+                      const SubGroupIcon = sg.icon;
+                      const isSubExpanded = Boolean(openGroups[sg.id]);
+                      const hasActiveSubChild = sg.items.some((i) => location.pathname === i.href);
+                      return (
+                        <div key={sg.id} className="pt-1 space-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => setOpenGroups((prev) => ({ ...prev, [sg.id]: !prev[sg.id] }))}
+                            className={cn(
+                              'w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer',
+                              hasActiveSubChild
+                                ? 'bg-white/15 text-white'
+                                : 'text-purple-100/85 hover:bg-white/10 hover:text-white'
+                            )}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <SubGroupIcon className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{sg.name}</span>
+                            </span>
+                            <ChevronDown
+                              className={cn(
+                                'w-3.5 h-3.5 text-purple-200/75 transition-transform shrink-0',
+                                isSubExpanded && 'rotate-180'
+                              )}
+                            />
+                          </button>
+
+                          {isSubExpanded && (
+                            <div className="pl-3 space-y-0.5">
+                              {sg.items.map((subItem) => {
+                                const SubItemIcon = subItem.icon;
+                                return (
+                                  <NavLink
+                                    key={subItem.href}
+                                    to={subItem.href}
+                                    onClick={() => handleMenuClick(subItem.href)}
+                                    className={({ isActive }) =>
+                                      cn(
+                                        'flex items-center gap-2 px-3 py-1.5 rounded-xl text-[12px] font-medium transition-all',
+                                        isActive
+                                          ? 'bg-white text-[#0B1026] font-bold shadow-md'
+                                          : 'text-purple-100/80 hover:bg-white/10 hover:text-white'
+                                      )
+                                    }
+                                  >
+                                    <SubItemIcon className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                                    <span className="truncate">{subItem.name}</span>
+                                  </NavLink>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
-        </div>
+            );
+          })}
+        </nav>
 
-        {/* Bottom Card: Upgrade to Pro! (Matching Reference UI) */}
-        {!isUpgradeDismissed && (
-          <div className="p-3.5 mx-3.5 mb-2 rounded-2xl bg-slate-50 border border-slate-200/80 shadow-2xs relative">
-            <button
-              onClick={() => setIsUpgradeDismissed(true)}
-              className="absolute top-2 right-2 text-slate-400 hover:text-slate-600 p-0.5"
-              title="Dismiss"
-            >
-              <X size={12} />
-            </button>
-            <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center mb-2 shadow-xs">
-              <Zap size={14} className="fill-white" />
-            </div>
-            <h4 className="text-xs font-black text-slate-900 mb-0.5">Upgrade to Pro!</h4>
-            <p className="text-[11px] text-slate-500 mb-2.5 leading-snug">
-              Unlock Claude Pro AI, unlimited channels, and live Meta Ads sync.
-            </p>
-            <Link
-              to="/pricing"
-              onClick={() => handleMenuClick('/pricing')}
-              className="block w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-center text-xs font-bold transition-all shadow-xs"
-            >
-              Upgrade now
-            </Link>
-          </div>
-        )}
-
-        {/* Founder Admin Quick Pill if Super Admin */}
-        {(user?.role === 'super_admin' || user?.isSuperAdmin) && (
-          <div className="px-3.5 pb-2">
+        {/* Bottom Founder Link (strictly for verified Super Admin) */}
+        {user?.isSuperAdmin && !collapsed && (
+          <div className="p-3 border-t border-white/10">
             <Link
               to="/admin"
-              onClick={() => handleMenuClick('/admin')}
-              className="flex items-center justify-between p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100/70 transition-colors text-xs font-bold"
+              className="flex items-center justify-between px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-[13px] font-semibold text-white transition-colors"
             >
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-700" />
-                <span>Super Admin Portal</span>
-              </div>
-              <span className="text-[9px] font-black px-1 rounded bg-amber-200 text-amber-900">FOUNDER</span>
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#12BDEB]" />
+                Founder Console
+              </span>
+              <ChevronRight className="w-4 h-4 opacity-75" />
             </Link>
           </div>
         )}
-
-        {/* User Mini Profile / Collapse Indicator at Bottom */}
-        {(() => {
-          const activeDeskOrgMeta = getActiveDeskOrgMeta(user?.isSuperAdmin);
-          const sidebarName = activeDeskOrgMeta?.name || user?.fullName || 'Naman Mishra';
-          const sidebarSub = activeDeskOrgMeta
-            ? activeDeskOrgMeta.ownerName || 'Company Workspace'
-            : user?.title || user?.role || 'Founder';
-          return (
-            <div className="p-3 border-t border-slate-100 bg-white">
-              <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50/70 border border-slate-100">
-                <div className="flex items-center gap-2 truncate">
-                  <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center text-xs font-bold uppercase shrink-0">
-                    {sidebarName.charAt(0)}
-                  </div>
-                  <div className="truncate text-left">
-                    <div className="text-xs font-bold text-slate-900 truncate leading-tight">
-                      {sidebarName}
-                    </div>
-                    <div className="text-[10px] text-slate-400 truncate">
-                      {sidebarSub}
-                    </div>
-                  </div>
-                </div>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" title="Active Session" />
-              </div>
-            </div>
-          );
-        })()}
       </aside>
     </>
   );

@@ -167,10 +167,10 @@ export const CampaignsModule: React.FC = () => {
             </div>
           </div>
           <div>
-            <div className="text-xl font-black font-mono">
+            <div className="text-xl font-bold font-mono">
               ₹{totalBudget.toLocaleString('en-IN')}
             </div>
-            <div className="text-[10px] text-white/80 font-semibold mt-0.5">
+            <div className="text-[11px] text-white/80 font-semibold mt-0.5">
               Across {filteredCampaigns.length} campaigns
             </div>
           </div>
@@ -186,10 +186,10 @@ export const CampaignsModule: React.FC = () => {
             </div>
           </div>
           <div>
-            <div className="text-xl font-black font-mono">
+            <div className="text-xl font-bold font-mono">
               ₹{totalSpend.toLocaleString('en-IN')}
             </div>
-            <div className="text-[10px] text-white/80 font-semibold mt-0.5">
+            <div className="text-[11px] text-white/80 font-semibold mt-0.5">
               {Math.round((totalSpend / (totalBudget || 1)) * 100)}% budget utilized
             </div>
           </div>
@@ -197,7 +197,7 @@ export const CampaignsModule: React.FC = () => {
 
         <div className="gradient-mint-card rounded-xl p-4 text-slate-900 shadow-xs flex flex-col justify-between h-28">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
               Active Campaigns
             </span>
             <div className="w-7 h-7 rounded-lg bg-slate-900/15 backdrop-blur-md flex items-center justify-center text-slate-900">
@@ -205,10 +205,10 @@ export const CampaignsModule: React.FC = () => {
             </div>
           </div>
           <div>
-            <div className="text-xl font-black font-mono">
+            <div className="text-xl font-bold font-mono">
               {filteredCampaigns.filter((c) => c.status === 'active').length} Active
             </div>
-            <div className="text-[10px] text-slate-700 font-semibold mt-0.5">
+            <div className="text-[11px] text-slate-700 font-semibold mt-0.5">
               Live in Database
             </div>
           </div>
@@ -224,7 +224,7 @@ export const CampaignsModule: React.FC = () => {
             placeholder="Search campaigns by name or objective..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#7065f0]"
+            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#5B5BF6]"
           />
         </div>
 
@@ -233,7 +233,7 @@ export const CampaignsModule: React.FC = () => {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs font-semibold py-2 px-3 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-[#7065f0]"
+            className="text-xs font-semibold py-2 px-3 rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-[#5B5BF6]"
           >
             <option value="all">All Statuses</option>
             <option value="active">Active</option>
@@ -253,10 +253,10 @@ export const CampaignsModule: React.FC = () => {
         ) : filteredCampaigns.length === 0 ? (
           /* Clean Fresh Empty State */
           <div className="fluent-card p-12 text-center space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-[#5B5BF6] flex items-center justify-center">
               <Sparkles className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-black text-slate-900 tracking-tight">
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
               No Campaigns in Database
             </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
@@ -275,10 +275,10 @@ export const CampaignsModule: React.FC = () => {
         ) : (
           filteredCampaigns.map((c) => (
             <Card key={c.id} hover className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#f0f1f8]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EFF1F7]">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-black text-slate-900 tracking-tight">{c.name}</h3>
+                    <h3 className="text-sm font-bold text-slate-900 tracking-tight">{c.name}</h3>
                     <Badge
                       variant={
                         c.status === 'active'
@@ -293,7 +293,7 @@ export const CampaignsModule: React.FC = () => {
                     </Badge>
                   </div>
                   <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400 font-semibold">
-                    <span className="flex items-center gap-1 text-[#7065f0]">
+                    <span className="flex items-center gap-1 text-[#5B5BF6]">
                       <Building className="w-3 h-3" />
                       {c.businessName || c.businessId}
                     </span>
@@ -305,7 +305,7 @@ export const CampaignsModule: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setEditingCampaign(c)}
-                    className="p-1.5 text-slate-400 hover:text-[#7065f0] rounded-lg hover:bg-[#eff0fe] transition-colors"
+                    className="p-1.5 text-slate-400 hover:text-[#5B5BF6] rounded-lg hover:bg-[#EEF0FF] transition-colors"
                     title="Edit Campaign"
                   >
                     <Edit2 className="w-4 h-4" />
@@ -326,15 +326,15 @@ export const CampaignsModule: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 bg-slate-50/80 rounded-xl text-center text-xs">
                 <div>
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Planned Budget</div>
-                  <div className="font-black text-slate-900">₹{c.plannedBudget.toLocaleString('en-IN')}</div>
+                  <div className="text-[11px] uppercase font-bold text-slate-400">Planned Budget</div>
+                  <div className="font-bold text-slate-900">₹{c.plannedBudget.toLocaleString('en-IN')}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Actual Spend</div>
-                  <div className="font-black text-[#7065f0]">₹{c.actualSpend.toLocaleString('en-IN')}</div>
+                  <div className="text-[11px] uppercase font-bold text-slate-400">Actual Spend</div>
+                  <div className="font-bold text-[#5B5BF6]">₹{c.actualSpend.toLocaleString('en-IN')}</div>
                 </div>
                 <div>
-                  <div className="text-[10px] uppercase font-bold text-slate-400">Timeline</div>
+                  <div className="text-[11px] uppercase font-bold text-slate-400">Timeline</div>
                   <div className="font-bold text-slate-700">
                     {c.startDate ? `${c.startDate} to ${c.endDate}` : 'Ongoing'}
                   </div>
@@ -350,7 +350,7 @@ export const CampaignsModule: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900">Launch New Marketing Campaign</h3>
+              <h3 className="text-sm font-bold text-slate-900">Launch New Marketing Campaign</h3>
               <button
                 onClick={() => setIsCreateModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 text-xs font-bold"
@@ -368,7 +368,7 @@ export const CampaignsModule: React.FC = () => {
                   placeholder="e.g. Free Cataract Screening & Laser Camp"
                   value={formCampaign.name}
                   onChange={(e) => setFormCampaign({ ...formCampaign, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -378,7 +378,7 @@ export const CampaignsModule: React.FC = () => {
                   <select
                     value={formCampaign.businessId}
                     onChange={(e) => setFormCampaign({ ...formCampaign, businessId: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                   >
                     {businesses.map((b) => (
                       <option key={b.id} value={b.id}>{b.name}</option>
@@ -391,7 +391,7 @@ export const CampaignsModule: React.FC = () => {
                   <select
                     value={formCampaign.campaignType}
                     onChange={(e) => setFormCampaign({ ...formCampaign, campaignType: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                   >
                     <option value="Lead Generation">Lead Generation</option>
                     <option value="Camp & Leads">Camp & Leads</option>
@@ -408,7 +408,7 @@ export const CampaignsModule: React.FC = () => {
                   placeholder="e.g. Drive 150 consultations from Central District"
                   value={formCampaign.objective}
                   onChange={(e) => setFormCampaign({ ...formCampaign, objective: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -419,7 +419,7 @@ export const CampaignsModule: React.FC = () => {
                     type="number"
                     value={formCampaign.plannedBudget}
                     onChange={(e) => setFormCampaign({ ...formCampaign, plannedBudget: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                   />
                 </div>
                 <div>
@@ -428,7 +428,7 @@ export const CampaignsModule: React.FC = () => {
                     type="date"
                     value={formCampaign.startDate}
                     onChange={(e) => setFormCampaign({ ...formCampaign, startDate: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                   />
                 </div>
               </div>
@@ -456,7 +456,7 @@ export const CampaignsModule: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900">Edit Campaign Details</h3>
+              <h3 className="text-sm font-bold text-slate-900">Edit Campaign Details</h3>
               <button
                 onClick={() => setEditingCampaign(null)}
                 className="text-slate-400 hover:text-slate-600 text-xs font-bold"
@@ -473,7 +473,7 @@ export const CampaignsModule: React.FC = () => {
                   required
                   value={editingCampaign.name}
                   onChange={(e) => setEditingCampaign({ ...editingCampaign, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -484,7 +484,7 @@ export const CampaignsModule: React.FC = () => {
                     type="number"
                     value={editingCampaign.plannedBudget}
                     onChange={(e) => setEditingCampaign({ ...editingCampaign, plannedBudget: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                   />
                 </div>
 
@@ -493,7 +493,7 @@ export const CampaignsModule: React.FC = () => {
                   <select
                     value={editingCampaign.status}
                     onChange={(e) => setEditingCampaign({ ...editingCampaign, status: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                   >
                     <option value="active">Active</option>
                     <option value="scheduled">Scheduled</option>
@@ -509,7 +509,7 @@ export const CampaignsModule: React.FC = () => {
                   type="text"
                   value={editingCampaign.objective || ''}
                   onChange={(e) => setEditingCampaign({ ...editingCampaign, objective: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 

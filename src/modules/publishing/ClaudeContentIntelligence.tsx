@@ -147,10 +147,10 @@ export const ClaudeContentIntelligence: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-black tracking-tight">
+              <h2 className="text-xl font-bold tracking-tight">
                 Claude AI Pro Content Intelligence & SEO Engine
               </h2>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-900">
+              <span className="text-[11px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-900">
                 CLAUDE 3.5 SONNET
               </span>
             </div>
@@ -173,7 +173,7 @@ export const ClaudeContentIntelligence: React.FC = () => {
           <button
             onClick={handleTriggerAnalysis}
             disabled={isAnalyzing}
-            className="flex items-center gap-1.5 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black rounded-xl shadow-xs transition-all disabled:opacity-50"
+            className="flex items-center gap-1.5 px-4 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50"
           >
             <Zap size={14} />
             <span>{isAnalyzing ? 'Analyzing Reach & Keywords...' : 'Run Claude AI Audit'}</span>
@@ -205,7 +205,7 @@ export const ClaudeContentIntelligence: React.FC = () => {
                 onClick={() => setActiveUnit(b.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   activeUnit === b.id
-                    ? 'bg-[#7065f0] text-white shadow-xs'
+                    ? 'bg-[#5B5BF6] text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -225,18 +225,18 @@ export const ClaudeContentIntelligence: React.FC = () => {
       {/* Overview Metric Pills */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="fluent-card p-4 border-l-4 border-l-indigo-600 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Total Monthly Posts</div>
-          <div className="text-2xl font-black text-slate-900">{data.totalPosts} Uploads</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Total Monthly Posts</div>
+          <div className="text-2xl font-bold text-slate-900">{data.totalPosts} Uploads</div>
           <div className="text-[11px] text-slate-500 font-medium">Across FB, Instagram, YouTube & GMB</div>
         </div>
         <div className="fluent-card p-4 border-l-4 border-l-emerald-600 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Total Organic Reach</div>
-          <div className="text-2xl font-black text-emerald-600">{data.totalReach} Patients</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Total Organic Reach</div>
+          <div className="text-2xl font-bold text-emerald-600">{data.totalReach} Patients</div>
           <div className="text-[11px] text-slate-500 font-medium">+24.8% growth vs previous 30 days</div>
         </div>
         <div className="fluent-card p-4 border-l-4 border-l-purple-600 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Average Engagement Rate</div>
-          <div className="text-2xl font-black text-[#7065f0]">{data.avgEngagement}</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Average Engagement Rate</div>
+          <div className="text-2xl font-bold text-[#5B5BF6]">{data.avgEngagement}</div>
           <div className="text-[11px] text-slate-500 font-medium">Likes, comments & WhatsApp shares</div>
         </div>
       </div>
@@ -248,11 +248,11 @@ export const ClaudeContentIntelligence: React.FC = () => {
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
               <AlertTriangle size={18} className="text-amber-500" />
-              <h3 className="text-sm font-black text-slate-900 tracking-tight">
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                 Content Gaps Diagnosed ("Kya Kami Hai")
               </h3>
             </div>
-            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+            <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
               {data.gaps.length} Gaps Detected
             </span>
           </div>
@@ -261,7 +261,7 @@ export const ClaudeContentIntelligence: React.FC = () => {
             {data.gaps.map((gap, idx) => (
               <div key={idx} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-black text-slate-900">{gap.title}</h4>
+                  <h4 className="text-xs font-bold text-slate-900">{gap.title}</h4>
                   <Badge variant={gap.severity === 'HIGH' ? 'danger' : 'warning'} size="sm">
                     {gap.severity} IMPACT
                   </Badge>
@@ -284,19 +284,19 @@ export const ClaudeContentIntelligence: React.FC = () => {
         <div className="lg:col-span-6 fluent-card p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <Key size={18} className="text-[#7065f0]" />
-              <h3 className="text-sm font-black text-slate-900 tracking-tight">
+              <Key size={18} className="text-[#5B5BF6]" />
+              <h3 className="text-sm font-bold text-slate-900 tracking-tight">
                 High-Converting Keywords ("Kya Keyword Dalein")
               </h3>
             </div>
-            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-[#7065f0]">
+            <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-[#5B5BF6]">
               Local Healthcare SEO
             </span>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-400">
+              <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="py-2.5 px-3">Target Keyword / Query</th>
                   <th className="py-2.5 px-3">Monthly Searches</th>
@@ -307,14 +307,14 @@ export const ClaudeContentIntelligence: React.FC = () => {
                 {data.keywords.map((kw, i) => (
                   <tr key={i} className="hover:bg-slate-50 transition-colors">
                     <td className="py-2.5 px-3 font-bold text-slate-900">
-                      <span className="text-[#7065f0]">#</span> {kw.keyword}
+                      <span className="text-[#5B5BF6]">#</span> {kw.keyword}
                     </td>
                     <td className="py-2.5 px-3 font-mono font-bold text-slate-700">
                       {kw.monthlySearches}/mo
                     </td>
                     <td className="py-2.5 px-3">
                       <span
-                        className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                           kw.intent.startsWith('Commercial')
                             ? 'bg-purple-100 text-purple-800'
                             : 'bg-emerald-100 text-emerald-800'
@@ -350,32 +350,32 @@ export const ClaudeContentIntelligence: React.FC = () => {
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <TrendingUp size={18} className="text-emerald-600" />
-            <h3 className="text-sm font-black text-slate-900 tracking-tight">
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
               Top Performing Creative Anatomy ("Kaun Sa Video Achha Ja Raha Hai")
             </h3>
           </div>
-          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+          <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
             Top #1 Viral Creative
           </span>
         </div>
 
         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
           <div className="md:col-span-4 flex items-center gap-3">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-rose-500 to-amber-500 text-white flex items-center justify-center font-black text-xl shrink-0 shadow-md">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-rose-500 to-amber-500 text-white flex items-center justify-center font-bold text-xl shrink-0 shadow-md">
               <Video size={28} />
             </div>
             <div>
-              <span className="text-[10px] font-black uppercase tracking-wider text-rose-600 block">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-rose-600 block">
                 {data.winningVideo.platform}
               </span>
-              <h4 className="text-xs font-black text-slate-900 leading-snug">
+              <h4 className="text-xs font-bold text-slate-900 leading-snug">
                 "{data.winningVideo.title}"
               </h4>
               <a
                 href={data.winningVideo.permalinkUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[11px] font-bold text-[#7065f0] hover:underline flex items-center gap-1 mt-1"
+                className="text-[11px] font-bold text-[#5B5BF6] hover:underline flex items-center gap-1 mt-1"
               >
                 <span>Watch Live Reel</span>
                 <ExternalLink size={11} />
@@ -385,12 +385,12 @@ export const ClaudeContentIntelligence: React.FC = () => {
 
           <div className="md:col-span-3 grid grid-cols-2 gap-2 text-center">
             <div className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs">
-              <div className="text-[10px] text-slate-400 font-bold uppercase">Total Views</div>
-              <div className="text-sm font-black text-slate-900">{data.winningVideo.views}</div>
+              <div className="text-[11px] text-slate-400 font-bold uppercase">Total Views</div>
+              <div className="text-sm font-bold text-slate-900">{data.winningVideo.views}</div>
             </div>
             <div className="bg-white p-2 rounded-xl border border-slate-100 shadow-2xs">
-              <div className="text-[10px] text-slate-400 font-bold uppercase">Retention Score</div>
-              <div className="text-sm font-black text-emerald-600">{data.winningVideo.retention}</div>
+              <div className="text-[11px] text-slate-400 font-bold uppercase">Retention Score</div>
+              <div className="text-sm font-bold text-emerald-600">{data.winningVideo.retention}</div>
             </div>
           </div>
 
@@ -407,12 +407,12 @@ export const ClaudeContentIntelligence: React.FC = () => {
       <div className="fluent-card p-5 space-y-4">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
-            <Calendar size={18} className="text-[#7065f0]" />
-            <h3 className="text-sm font-black text-slate-900 tracking-tight">
+            <Calendar size={18} className="text-[#5B5BF6]" />
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
               Claude AI Tailored Content Plan for {data.unitName}
             </h3>
           </div>
-          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-[#7065f0]">
+          <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-indigo-100 text-[#5B5BF6]">
             Actionable Next 7 Days
           </span>
         </div>
@@ -421,19 +421,19 @@ export const ClaudeContentIntelligence: React.FC = () => {
           {data.plan.map((item, i) => (
             <div
               key={i}
-              className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-[#7065f0] transition-all space-y-2 shadow-2xs"
+              className="p-4 rounded-2xl border border-slate-200 bg-white hover:border-[#5B5BF6] transition-all space-y-2 shadow-2xs"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black text-slate-900 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#7065f0]" />
+                <span className="text-xs font-bold text-slate-900 flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-[#5B5BF6]" />
                   {item.day} • {item.channel}
                 </span>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
                   {item.format} • Best Time: {item.bestTime}
                 </span>
               </div>
 
-              <div className="text-xs font-black text-slate-800 leading-snug">
+              <div className="text-xs font-bold text-slate-800 leading-snug">
                 "{item.hindiHook}"
               </div>
 
@@ -441,13 +441,13 @@ export const ClaudeContentIntelligence: React.FC = () => {
                 {item.scriptIdea}
               </p>
 
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px]">
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
                 <span className="text-slate-400 font-semibold">
                   Keywords: {item.keywords.join(', ')}
                 </span>
                 <button
                   onClick={() => alert(`Copied script hook for ${item.day} to clipboard!`)}
-                  className="font-bold text-[#7065f0] hover:underline"
+                  className="font-bold text-[#5B5BF6] hover:underline"
                 >
                   Use Script
                 </button>
@@ -463,8 +463,8 @@ export const ClaudeContentIntelligence: React.FC = () => {
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <Sparkles size={18} className="text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900">
+                <Sparkles size={18} className="text-[#5B5BF6]" />
+                <h3 className="text-sm font-bold text-slate-900">
                   Connect Claude AI (Anthropic Pro / API)
                 </h3>
               </div>
@@ -496,7 +496,7 @@ export const ClaudeContentIntelligence: React.FC = () => {
                   placeholder="sk-ant-api03-..."
                   value={claudeApiKey}
                   onChange={(e) => setClaudeApiKey(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 

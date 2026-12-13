@@ -89,10 +89,7 @@ export async function getCompanyEscalationConfig(
     // ignore transient Supabase read error
   }
 
-  return {
-    ...DEFAULT_ESCALATION_CONFIG,
-    verifiedSenderEmail: localStorage.getItem(`nm_gmail_sender_email_${organizationId}`) || '',
-  };
+  return { ...DEFAULT_ESCALATION_CONFIG };
 }
 
 export async function saveCompanyEscalationConfig(
@@ -132,17 +129,104 @@ export async function saveCompanyEscalationConfig(
   }
 }
 
-function encodeBase64Url(str: string): string {
-  const utf8Bytes = new TextEncoder().encode(str);
-  let binary = '';
-  utf8Bytes.forEach((b) => {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildEscalationHtmlEmail(params: {
+  businessName?: string;
+  reviewerName?: string;
+  rating?: number;
+  reviewText?: string;
+  reviewDate?: string;
+  aiSuggestedReply?: string;
+  reason?: string;
+  subject: string;
+  bodyText: string;
+}): string {
+  const biz = escapeHtml(params.businessName || 'Business Reputation Center');
+  const reviewer = escapeHtml(params.reviewerName || 'Customer');
+  const rating = typeof params.rating === 'number' ? params.rating : null;
+  const starsHtml =
+    rating !== null
+      ? `<span style="color:#F59E0B;font-size:18px;letter-spacing:2px;">${'★'.repeat(rating)}</span><span style="color:#CBD5E1;font-size:18px;letter-spacing:2px;">${'☆'.repeat(Math.max(0, 5 - rating))}</span>`
+      : '';
+  const reviewComment = escapeHtml(params.reviewText || params.bodyText || '(No written comment)');
+  const dateStr = params.reviewDate ? escapeHtml(params.reviewDate) : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  const reasonHtml = params.reason
+    ? `<div style="margin-top:12px;padding:10px 14px;background:#FFF7ED;border-left:4px solid #F97316;border-radius:8px;font-size:13px;color:#9A3412;"><strong>Flagged Reason:</strong> ${escapeHtml(params.reason)}</div>`
+    : '';
+  const aiReplyHtml = params.aiSuggestedReply
+    ? `<div style="margin-top:16px;padding:14px 16px;background:#EEF2FF;border:1px solid #C7D2FE;border-left:4px solid #6366F1;border-radius:10px;">
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#4338CA;margin-bottom:6px;">✨ AI Suggested Reply</div>
+        <div style="font-size:13px;line-height:1.5;color:#1E1B4B;">"${escapeHtml(params.aiSuggestedReply)}"</div>
+      </div>`
+    : '';
+
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;padding:0;background:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F1F5F9;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#FFFFFF;border-radius:16px;overflow:hidden;box-shadow:0 10px 25px rgba(15,23,42,0.08);border:1px solid #E2E8F0;">
+          <tr>
+            <td style="background:linear-gradient(135deg,#E11D48 0%,#9F1239 100%);padding:22px 24px;color:#FFFFFF;">
+              <div style="display:inline-block;background:rgba(255,255,255,0.2);padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;margin-bottom:8px;">
+                ⚠️ Urgent Review Escalation
+              </div>
+              <div style="font-size:20px;font-weight:800;line-height:1.3;">${biz}</div>
+              <div style="font-size:12px;color:#FFE4E6;margin-top:4px;">Immediate customer callback &amp; resolution required</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px;">
+                <tr>
+                  <td style="font-size:13px;color:#475569;padding-bottom:6px;">
+                    <strong style="color:#0F172A;">Reviewer:</strong> ${reviewer}
+                  </td>
+                  <td align="right" style="font-size:12px;color:#64748B;padding-bottom:6px;">
+                    ${dateStr}
+                  </td>
+                </tr>
+                ${
+                  rating !== null
+                    ? `<tr><td colspan="2" style="padding-top:4px;">${starsHtml} <span style="display:inline-block;margin-left:8px;background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;vertical-align:middle;">${rating} / 5 Stars</span></td></tr>`
+                    : ''
+                }
+              </table>
+              ${reasonHtml}
+              <div style="margin-top:16px;padding:16px;background:#FFF1F2;border:1px solid #FECDD3;border-left:4px solid #E11D48;border-radius:10px;">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#9F1239;margin-bottom:6px;">Customer Feedback</div>
+                <div style="font-size:14px;line-height:1.6;color:#1E293B;font-style:italic;">"${reviewComment}"</div>
+              </div>
+              ${aiReplyHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:14px 24px;text-align:center;">
+              <div style="font-size:11px;color:#64748B;font-weight:600;">
+                This is an automated reminder by <span style="color:#4F46E5;font-weight:700;">NM Infotech</span>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 }
 
 /**
- * Dispatches an escalation email via the company's verified Gmail OAuth sender if available,
+ * Sends an escalation email through the send-saas-email Edge Function
  * and logs the event in Supabase organizations.settings.escalationConfig.
  */
 export async function dispatchEscalationAlert(params: {
@@ -154,6 +238,13 @@ export async function dispatchEscalationAlert(params: {
   title: string;
   details: string;
   fallbackEmail?: string;
+  businessName?: string;
+  reviewerName?: string;
+  rating?: number;
+  reviewText?: string;
+  reviewDate?: string;
+  aiSuggestedReply?: string;
+  reason?: string;
 }): Promise<{
   sentViaGmail: boolean;
   recipients: string[];
@@ -167,44 +258,40 @@ export async function dispatchEscalationAlert(params: {
       ? [params.fallbackEmail]
       : [];
 
-  const gmailToken =
-    localStorage.getItem(`nm_gmail_sender_token_${params.organizationId}`) || '';
-  const senderEmail =
-    cfg.verifiedSenderEmail ||
-    localStorage.getItem(`nm_gmail_sender_email_${params.organizationId}`) ||
-    '';
+  const senderEmail = cfg.verifiedSenderEmail || '';
 
   let sentViaGmail = false;
   let sendError: string | undefined;
+  const htmlBody = buildEscalationHtmlEmail(params);
+  const displayName = (params.businessName || 'Business Alerts').replace(/[<>"]/g, '').trim();
 
-  if (gmailToken && senderEmail && recipients.length > 0) {
+  if (recipients.length > 0) {
     try {
-      const mime = [
-        `From: ${senderEmail}`,
-        `To: ${recipients.join(', ')}`,
-        `Subject: ${params.subject}`,
-        'Content-Type: text/plain; charset="UTF-8"',
-        '',
-        params.bodyText,
-      ].join('\r\n');
-
-      const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${gmailToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ raw: encodeBase64Url(mime) }),
-      });
-
-      if (res.ok) {
+      let anySent = false;
+      for (const recipient of recipients) {
+        const { data, error } = await supabase.functions.invoke('send-saas-email', {
+          body: {
+            to: recipient,
+            organizationId: params.organizationId,
+            templateId: 'system_notice',
+            subject: params.subject,
+            html: htmlBody,
+            senderName: displayName,
+            replyTo: senderEmail || undefined,
+          },
+        });
+        if (!error && (data?.sent || data?.success || data?.id)) {
+          anySent = true;
+        } else if (error) {
+          sendError = error.message || sendError || 'send-saas-email failed';
+        }
+      }
+      if (anySent) {
         sentViaGmail = true;
-      } else {
-        const errJson = await res.json().catch(() => ({}));
-        sendError = errJson?.error?.message || `Gmail API HTTP ${res.status}`;
+        sendError = undefined;
       }
     } catch (err: any) {
-      sendError = err?.message || 'Gmail API network error';
+      sendError = err?.message || sendError || 'send-saas-email network error';
     }
   }
 

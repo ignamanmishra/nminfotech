@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { removeSocialAccount, saveSocialAccounts, useSavedSocialAccounts } from '@/services/api/connectedSocial';
+import React, { useState, useEffect, useCallback } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +25,8 @@ import {
   Share2,
   X,
 } from 'lucide-react';
+import { ConnectedDialog, ConnectedSummary } from '@/components/ui/AccountDialogs';
+import { PageHero } from '@/components/ui/PageHero';
 
 export interface FacebookPageItem {
   id: string;
@@ -54,10 +57,12 @@ export interface FacebookPost {
 }
 
 export const FacebookAccountsPage: React.FC = () => {
-  const { businesses, selectedBusinessId } = useBusiness();
+  const { businesses, selectedBusinessId, setSelectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
-  const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId);
+  const unitFilter = selectedBusinessId;
+  const setUnitFilter = setSelectedBusinessId;
+  const [connected, setConnected] = useState<ConnectedSummary | null>(null);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
@@ -103,6 +108,26 @@ export const FacebookAccountsPage: React.FC = () => {
     }
   }, [pages, storageKey]);
 
+  const toSaved = (p: FacebookPageItem) => ({ externalId: p.id, name: p.name, businessId: p.assignedBusinessId });
+  useSavedSocialAccounts<FacebookPageItem>({
+    orgId: effectiveOrgId,
+    platform: 'facebook',
+    localKey: storageKey,
+    setItems: setPages,
+    toSaved,
+    fromSaved: (saved) => ({
+      id: saved.externalId,
+      name: saved.name,
+      category: 'Facebook Page',
+      fanCount: 0,
+      assignedBusinessId: saved.businessId,
+      assignedBusinessName: businesses.find((b) => b.id === saved.businessId)?.name || 'Unit',
+      accessToken: '',
+      status: 'CONNECTED',
+      lastSyncedAt: new Date().toISOString(),
+    }),
+  });
+
   // Posts Catalog
   const postsKey = `nm_fb_posts_${effectiveOrgId}`;
   const [posts, setPosts] = useState<FacebookPost[]>(() => {
@@ -143,6 +168,72 @@ export const FacebookAccountsPage: React.FC = () => {
 
   const [isOAuthHelpOpen, setIsOAuthHelpOpen] = useState(false);
   const [customTokenInput, setCustomTokenInput] = useState('');
+  const [isSyncingPosts, setIsSyncingPosts] = useState(false);
+
+  const syncFacebookPagePosts = useCallback(async () => {
+    if (filteredPages.length === 0) return;
+    const fallbackToken =
+      localStorage.getItem(`nm_meta_user_token_${effectiveOrgId}`) ||
+      localStorage.getItem(`nm_meta_ads_token_${effectiveOrgId}`) ||
+      localStorage.getItem('sbh_meta_user_token') ||
+      '';
+
+    setIsSyncingPosts(true);
+    try {
+      const fetched: FacebookPost[] = [];
+      for (const page of filteredPages) {
+        const token = page.accessToken || fallbackToken;
+        if (!token || token.startsWith('demo_') || token.startsWith('manual_')) continue;
+        try {
+          const res = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(
+              page.id
+            )}/posts?fields=id,message,story,created_time,likes.summary(true),comments.summary(true),shares&limit=25&access_token=${encodeURIComponent(
+              token
+            )}`
+          );
+          const json = await res.json();
+          if (Array.isArray(json?.data)) {
+            for (const item of json.data) {
+              const text = String(item?.message || item?.story || '').trim();
+              if (!text) continue;
+              fetched.push({
+                id: String(item.id),
+                pageId: page.id,
+                pageName: page.name,
+                message: text,
+                createdTime: item.created_time || new Date().toISOString(),
+                likes: Number(item?.likes?.summary?.total_count || 0),
+                comments: Number(item?.comments?.summary?.total_count || 0),
+                shares: Number(item?.shares?.count || 0),
+              });
+            }
+          }
+        } catch {
+          // ignore per-page fetch error
+        }
+      }
+
+      if (fetched.length > 0) {
+        setPosts((prev) => {
+          const byId = new Map<string, FacebookPost>();
+          for (const p of fetched) byId.set(p.id, p);
+          for (const p of prev) {
+            if (!byId.has(p.id)) byId.set(p.id, p);
+          }
+          return Array.from(byId.values()).sort(
+            (a, b) => new Date(b.createdTime).getTime() - new Date(a.createdTime).getTime()
+          );
+        });
+      }
+    } finally {
+      setIsSyncingPosts(false);
+    }
+  }, [effectiveOrgId, filteredPages]);
+
+  useEffect(() => {
+    syncFacebookPagePosts();
+  }, [filteredPages.length]);
 
   // Handle Meta OAuth Popup -> auto-connect all granted Facebook Pages & linked Instagram accounts
   const handleStartMetaOAuth = async () => {
@@ -166,65 +257,9 @@ export const FacebookAccountsPage: React.FC = () => {
         localStorage.setItem(`nm_meta_user_name_${effectiveOrgId}`, op.name);
         localStorage.setItem(`nm_meta_user_id_${effectiveOrgId}`, op.id);
 
-        const defaultUnit = unitFilter !== 'all' ? unitFilter : businesses[0]?.id || 'main';
-        const defaultBiz = businesses.find((b) => b.id === defaultUnit);
-
-        const connectedItems: FacebookPageItem[] = discovery.pages.map((p) => ({
-          id: p.id,
-          name: p.name,
-          category: p.category || 'Business Page',
-          fanCount: p.fanCount || 0,
-          assignedBusinessId: defaultUnit,
-          assignedBusinessName: defaultBiz?.name || 'Company Unit',
-          accessToken: p.accessToken || authRes.accessToken!,
-          status: 'CONNECTED',
-          lastSyncedAt: new Date().toISOString(),
-          igAccount: p.igAccount,
-        }));
-
-        setPages((prev) => {
-          const newIds = new Set(connectedItems.map((c) => c.id));
-          return [...connectedItems, ...prev.filter((p) => !newIds.has(p.id))];
-        });
-
-        // Also auto-save any linked Instagram Business accounts
-        const linkedIg = discovery.pages
-          .filter((p) => p.igAccount?.id)
-          .map((p) => ({
-            id: p.igAccount!.id,
-            username: p.igAccount!.username || p.name,
-            name: p.igAccount!.username || p.name,
-            followersCount: 0,
-            mediaCount: 0,
-            profilePictureUrl: p.igAccount!.profilePictureUrl,
-            bio: `Linked to Facebook Page: ${p.name}`,
-            assignedBusinessId: defaultUnit,
-            assignedBusinessName: defaultBiz?.name || 'Company Unit',
-            linkedFacebookPageId: p.id,
-            accessToken: p.accessToken,
-            status: 'CONNECTED',
-            lastSyncedAt: new Date().toISOString(),
-          }));
-
-        if (linkedIg.length > 0) {
-          try {
-            const igKey = `nm_instagram_accounts_${effectiveOrgId}`;
-            const rawIg = localStorage.getItem(igKey);
-            const prevIg = rawIg ? JSON.parse(rawIg) : [];
-            const newIgIds = new Set(linkedIg.map((a) => a.id));
-            localStorage.setItem(
-              igKey,
-              JSON.stringify([...linkedIg, ...(Array.isArray(prevIg) ? prevIg.filter((a: any) => !newIgIds.has(a.id)) : [])])
-            );
-          } catch {
-            // ignore
-          }
-        }
-
-        setSuccessToast(
-          `Connected ${connectedItems.length} Facebook Page(s)${linkedIg.length > 0 ? ` & ${linkedIg.length} linked Instagram account(s)` : ''} via Facebook Auth!`
-        );
-        setTimeout(() => setSuccessToast(null), 5000);
+        setDiscoveredPages(discovery.pages);
+        setSelectedPagesForConnect([]);
+        setIsSelectorModalOpen(true);
       } else {
         alert(`Meta authorization succeeded, but could not load pages: ${discovery.error}`);
       }
@@ -243,7 +278,7 @@ export const FacebookAccountsPage: React.FC = () => {
       if (discovery.success && discovery.pages && discovery.pages.length > 0) {
         setMetaUser(discovery.user || { id: 'meta_user', name: 'Authenticated Operator' });
         setDiscoveredPages(discovery.pages);
-        setSelectedPagesForConnect(discovery.pages.map((p) => p.id));
+        setSelectedPagesForConnect([]);
         setIsOAuthHelpOpen(false);
         setIsSelectorModalOpen(true);
       } else {
@@ -284,13 +319,20 @@ export const FacebookAccountsPage: React.FC = () => {
     });
 
     setIsSelectorModalOpen(false);
-    setSuccessToast(`Successfully connected and assigned ${newItems.length} Facebook Page(s)!`);
-    setTimeout(() => setSuccessToast(null), 4000);
+    saveSocialAccounts(effectiveOrgId, 'facebook', newItems.map(toSaved)).catch((err: Error) =>
+      alert(`Added on this device, but could not be saved for your team: ${err.message}`)
+    );
+    setConnected({
+      title: 'Facebook Page connected',
+      unitName: businesses.find((b) => b.id === selectedBusinessId)?.name || 'your company',
+      accounts: newItems.map((i) => i.name),
+    });
   };
 
   const handleDisconnectPage = (pageId: string) => {
     if (!confirm('Are you sure you want to disconnect this Facebook Page from this workspace unit?')) return;
     setPages((prev) => prev.filter((p) => p.id !== pageId));
+    removeSocialAccount(effectiveOrgId, 'facebook', pageId).catch((err: Error) => alert(`Could not remove it: ${err.message}`));
     setSuccessToast('Facebook Page disconnected.');
     setTimeout(() => setSuccessToast(null), 3000);
   };
@@ -351,36 +393,29 @@ export const FacebookAccountsPage: React.FC = () => {
       )}
 
       {/* Header & Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-lg">
-              f
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900">Facebook Pages</h1>
-            <Badge variant="info" className="text-xs">
-              Official Meta Graph v21.0
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage official Facebook Pages, publish updates, and sync audience engagement per workspace unit.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
+      <PageHero
+        eyebrow="Facebook · Official Meta Graph"
+        icon={<span className="text-2xl font-bold">f</span>}
+        title={<>Facebook Pages</>}
+        subtitle={<>Manage official Facebook Pages, publish updates, and sync audience engagement per workspace unit.</>}
+        actions={
+          <>
           {/* Unit Filter */}
           <select
             value={unitFilter}
             onChange={(e) => setUnitFilter(e.target.value)}
             className="text-xs font-medium border border-slate-200 bg-white text-slate-700 rounded-lg px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            <option value="all">All Workspace Units</option>
             {businesses.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
           </select>
+
+          <Button variant="outline" onClick={() => setIsOAuthHelpOpen(true)}>
+            Add with access token
+          </Button>
 
           {/* Connect Button */}
           <Button
@@ -400,8 +435,10 @@ export const FacebookAccountsPage: React.FC = () => {
               </>
             )}
           </Button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {/* Operator Session Bar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 mb-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -504,7 +541,7 @@ export const FacebookAccountsPage: React.FC = () => {
                       <span className="text-[11px] text-slate-500">{page.category}</span>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
+                  <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
                     <CheckCircle2 className="w-2.5 h-2.5" /> Active
                   </span>
                 </div>
@@ -573,19 +610,31 @@ export const FacebookAccountsPage: React.FC = () => {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="font-bold text-slate-900 text-base">Published Page Posts</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Posts published through NM Infotech Automation Cloud</p>
+            <p className="text-xs text-[#5B647A] mt-0.5">Posts published &amp; synced through RIAVRA Automation Cloud</p>
           </div>
           {filteredPages.length > 0 && (
-            <Button
-              size="sm"
-              onClick={() => {
-                setTargetPostPageId(filteredPages[0]?.id || '');
-                setIsPostModalOpen(true);
-              }}
-              className="bg-blue-600 hover:bg-blue-700 text-white text-xs flex items-center gap-1.5"
-            >
-              <Send className="w-3.5 h-3.5" /> New Post
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => syncFacebookPagePosts()}
+                disabled={isSyncingPosts}
+                className="text-xs flex items-center gap-1.5"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingPosts ? 'animate-spin' : ''}`} />
+                {isSyncingPosts ? 'Syncing...' : 'Sync Posts'}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setTargetPostPageId(filteredPages[0]?.id || '');
+                  setIsPostModalOpen(true);
+                }}
+                className="bg-blue-600 hover:bg-blue-700 text-white text-xs flex items-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5" /> New Post
+              </Button>
+            </div>
           )}
         </div>
 
@@ -609,7 +658,7 @@ export const FacebookAccountsPage: React.FC = () => {
                       • {new Date(post.createdTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                     </span>
                   </div>
-                  <Badge variant="success" className="text-[10px]">
+                  <Badge variant="success" className="text-[11px]">
                     Published
                   </Badge>
                 </div>
@@ -673,7 +722,7 @@ export const FacebookAccountsPage: React.FC = () => {
                       <div className="flex-1">
                         <div className="flex items-center justify-between">
                           <h4 className="font-bold text-slate-900 text-xs">{p.name}</h4>
-                          <span className="text-[10px] font-mono text-slate-400">ID: {p.id}</span>
+                          <span className="text-[11px] font-mono text-slate-400">ID: {p.id}</span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">{p.category}</p>
 
@@ -838,7 +887,7 @@ export const FacebookAccountsPage: React.FC = () => {
               <p className="text-slate-600 text-[11px] leading-relaxed">
                 If the Facebook OAuth popup was blocked by your browser or redirected with an error, please ensure your Facebook App whitelist includes this Valid OAuth Redirect URI:
               </p>
-              <div className="bg-white p-2 rounded-lg font-mono text-[10px] text-slate-700 select-all border border-blue-100">
+              <div className="bg-white p-2 rounded-lg font-mono text-[11px] text-slate-700 select-all border border-blue-100">
                 {window.location.origin}/oauth/callback
               </div>
             </div>
@@ -858,7 +907,7 @@ export const FacebookAccountsPage: React.FC = () => {
 
               <div className="relative flex py-1 items-center">
                 <div className="flex-grow border-t border-slate-200"></div>
-                <span className="flex-shrink mx-3 text-slate-400 text-[10px] font-bold uppercase">Or Paste Meta Access Token</span>
+                <span className="flex-shrink mx-3 text-slate-400 text-[11px] font-bold uppercase">Or Paste Meta Access Token</span>
                 <div className="flex-grow border-t border-slate-200"></div>
               </div>
 
@@ -887,6 +936,7 @@ export const FacebookAccountsPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ConnectedDialog summary={connected} onClose={() => setConnected(null)} />
     </PageContainer>
   );
 };

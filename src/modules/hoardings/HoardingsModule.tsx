@@ -109,10 +109,10 @@ export const HoardingsModule: React.FC = () => {
       ) : filteredHoardings.length === 0 ? (
         /* CLEAN EMPTY STATE */
         <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/60">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center mx-auto mb-3">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-[#5B5BF6] flex items-center justify-center mx-auto mb-3">
             <MapPin className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-black text-slate-800">No Hoarding Sites Registered</h3>
+          <h3 className="text-sm font-bold text-slate-800">No Hoarding Sites Registered</h3>
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
             Your database is fresh. Click below to add your first outdoor media asset, highway billboard, or gantry contract.
           </p>
@@ -124,7 +124,7 @@ export const HoardingsModule: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredHoardings.map((h) => (
-            <Card key={h.id} hover className="p-4 space-y-3.5 flex flex-col justify-between border border-[#f0f1f8]">
+            <Card key={h.id} hover className="p-4 space-y-3.5 flex flex-col justify-between border border-[#EFF1F7]">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <Badge
@@ -133,14 +133,14 @@ export const HoardingsModule: React.FC = () => {
                   >
                     {h.status === 'expiring_soon' ? 'EXPIRING SOON' : 'ACTIVE SITE'}
                   </Badge>
-                  <span className="text-[10px] font-mono text-slate-400">{h.size}</span>
+                  <span className="text-[11px] font-mono text-slate-400">{h.size}</span>
                 </div>
-                <h3 className="font-black text-slate-900 text-sm tracking-tight">
+                <h3 className="font-bold text-slate-900 text-sm tracking-tight">
                   {h.name}
                 </h3>
                 <div className="space-y-1 text-xs text-slate-600">
                   <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                    <Building className="w-3.5 h-3.5 text-[#7065f0]" />
+                    <Building className="w-3.5 h-3.5 text-[#5B5BF6]" />
                     <span>{h.businessName}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -150,18 +150,18 @@ export const HoardingsModule: React.FC = () => {
                 </div>
               </div>
 
-              <div className="p-2.5 rounded-xl bg-[#f8fafc] border border-[#f0f1f8] flex items-center justify-between text-xs font-mono">
+              <div className="p-2.5 rounded-xl bg-[#f8fafc] border border-[#EFF1F7] flex items-center justify-between text-xs font-mono">
                 <div>
-                  <span className="text-[9px] text-slate-400 block uppercase font-sans font-bold">Monthly Rent</span>
+                  <span className="text-[11px] text-slate-400 block uppercase font-sans font-bold">Monthly Rent</span>
                   <span className="font-bold text-slate-900">₹{h.monthlyCost.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[9px] text-slate-400 block uppercase font-sans font-bold">Renewal Date</span>
+                  <span className="text-[11px] text-slate-400 block uppercase font-sans font-bold">Renewal Date</span>
                   <span className="font-bold text-rose-600">{h.renewalDate}</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-[#f0f1f8]">
+              <div className="flex items-center justify-between pt-2 border-t border-[#EFF1F7]">
                 <span className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {h.vendor}
@@ -187,7 +187,7 @@ export const HoardingsModule: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">Add New Hoarding Site</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Add New Hoarding Site</h3>
               <button
                 onClick={() => setIsModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
@@ -205,7 +205,7 @@ export const HoardingsModule: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Airport Road Flyover Gantry"
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -214,7 +214,7 @@ export const HoardingsModule: React.FC = () => {
                 <select
                   value={businessId}
                   onChange={(e) => setBusinessId(e.target.value)}
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 >
                   {businesses.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -232,7 +232,7 @@ export const HoardingsModule: React.FC = () => {
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="e.g. VIP Road Overbridge, North Face"
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -244,7 +244,7 @@ export const HoardingsModule: React.FC = () => {
                     value={size}
                     onChange={(e) => setSize(e.target.value)}
                     placeholder="30ft x 15ft"
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
                 <div>
@@ -254,7 +254,7 @@ export const HoardingsModule: React.FC = () => {
                     value={vendor}
                     onChange={(e) => setVendor(e.target.value)}
                     placeholder="Apex Outdoor"
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
               </div>
@@ -266,7 +266,7 @@ export const HoardingsModule: React.FC = () => {
                     type="number"
                     value={monthlyCost}
                     onChange={(e) => setMonthlyCost(Number(e.target.value))}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
                 <div>
@@ -275,7 +275,7 @@ export const HoardingsModule: React.FC = () => {
                     type="date"
                     value={renewalDate}
                     onChange={(e) => setRenewalDate(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                    className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                   />
                 </div>
               </div>

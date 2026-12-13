@@ -4,7 +4,9 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { ClaudeContentIntelligence } from '@/modules/publishing/ClaudeContentIntelligence';
+import { enqueuePublishJob, submitForApproval } from '@/services/saas/publishingService';
 import {
   PenTool,
   Sparkles,
@@ -21,6 +23,7 @@ import {
 
 export const ContentStudio: React.FC = () => {
   const { businesses, selectedBusiness } = useBusiness();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'composer' | 'claude_intelligence'>('composer');
 
   const activeUnitName =
@@ -69,35 +72,60 @@ export const ContentStudio: React.FC = () => {
     setIsGenerating(true);
     setTimeout(() => {
       setIsGenerating(false);
-      alert('Claude AI generated multi-platform variants adhering to approved SBH communication guidelines.');
-    }, 800);
+    }, 300);
   };
 
-  const handleSubmitForApproval = () => {
-    setStatus('awaiting_approval');
-    alert('Submitted to Marketing Head & Director for formal sign-off. Post cannot be published without approval.');
+  const handleSubmitForApproval = async () => {
+    if (!user?.organizationId) return;
+    setIsPublishing(true);
+    const res = await submitForApproval({
+      organizationId: user.organizationId,
+      businessId: selectedUnit,
+      businessName: activeUnitName,
+      type: 'CONTENT_PUBLISH',
+      title: topic || `${activeUnitName} Multi-Channel Post`,
+      details: variants[activePlatform],
+      requestedBy: user.fullName || user.email || 'Team Member',
+      payload: { channels: selectedChannels, variants },
+    });
+    setIsPublishing(false);
+    if (res.success) {
+      setStatus('awaiting_approval');
+    } else {
+      alert(res.error || 'Could not submit for approval.');
+    }
   };
 
-  const handleOneClickPublish = () => {
+  const handleOneClickPublish = async () => {
     if (selectedChannels.length === 0) {
       alert('Please select at least one channel to publish.');
       return;
     }
+    if (!user?.organizationId) return;
     setIsPublishing(true);
-    setTimeout(() => {
-      setIsPublishing(false);
-      setStatus('published');
-      setPublishedAlert({
-        channels: selectedChannels.map((c) => c.toUpperCase()),
-        timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
-      });
-    }, 1000);
+    const res = await enqueuePublishJob({
+      organizationId: user.organizationId,
+      businessId: selectedUnit,
+      title: topic || `${activeUnitName} Omnichannel Publish`,
+      channels: selectedChannels,
+      variants,
+    });
+    setIsPublishing(false);
+    if (!res.success) {
+      alert(res.error || 'Failed to queue publish job.');
+      return;
+    }
+    setStatus('published');
+    setPublishedAlert({
+      channels: selectedChannels.map((c) => c.toUpperCase()),
+      timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+    });
   };
 
   return (
     <PageContainer
       title="Content Studio & Omnichannel Publishing"
-      subtitle="Create Once, Adapt Across 6 Platforms with Claude AI Intelligence & Medical Guardrails"
+      subtitle="Create Once, Adapt Across 6 Platforms with Gemini AI Intelligence & Guardrails"
       actions={
         <div className="flex items-center gap-2">
           {/* Top Mode Tabs */}
@@ -106,7 +134,7 @@ export const ContentStudio: React.FC = () => {
               onClick={() => setActiveTab('composer')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
                 activeTab === 'composer'
-                  ? 'bg-white text-[#7065f0] shadow-xs'
+                  ? 'bg-white text-[#5B5BF6] shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -117,7 +145,7 @@ export const ContentStudio: React.FC = () => {
               onClick={() => setActiveTab('claude_intelligence')}
               className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 ${
                 activeTab === 'claude_intelligence'
-                  ? 'bg-[#7065f0] text-white shadow-xs'
+                  ? 'bg-[#5B5BF6] text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -174,7 +202,7 @@ export const ContentStudio: React.FC = () => {
                   ✓
                 </div>
                 <div>
-                  <div className="text-xs font-black">
+                  <div className="text-xs font-bold">
                     Successfully Published to {publishedAlert.channels.join(', ')} @ {publishedAlert.timestamp}!
                   </div>
                   <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
@@ -195,7 +223,7 @@ export const ContentStudio: React.FC = () => {
           <div className="fluent-card p-3.5 bg-white border border-slate-200 rounded-2xl space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                <Radio size={14} className="text-[#7065f0]" />
+                <Radio size={14} className="text-[#5B5BF6]" />
                 <span>Simultaneous Dispatch Channels: (Check platforms to publish together)</span>
               </span>
               <span className="text-[11px] font-semibold text-slate-400">
@@ -220,13 +248,13 @@ export const ContentStudio: React.FC = () => {
                     onClick={() => toggleChannel(ch.id)}
                     className={`p-2.5 rounded-xl border cursor-pointer flex items-center gap-2 transition-all ${
                       isSelected
-                        ? 'border-[#7065f0] bg-[#eff0fe]/70 text-slate-900 font-bold shadow-2xs'
+                        ? 'border-[#5B5BF6] bg-[#EEF0FF]/70 text-slate-900 font-bold shadow-2xs'
                         : 'border-slate-200 bg-slate-50 text-slate-500'
                     }`}
                   >
                     <div
-                      className={`w-4 h-4 rounded-md flex items-center justify-center text-[10px] ${
-                        isSelected ? 'bg-[#7065f0] text-white' : 'border border-slate-300'
+                      className={`w-4 h-4 rounded-md flex items-center justify-center text-[11px] ${
+                        isSelected ? 'bg-[#5B5BF6] text-white' : 'border border-slate-300'
                       }`}
                     >
                       {isSelected && '✓'}
@@ -243,8 +271,8 @@ export const ContentStudio: React.FC = () => {
             {/* Left Composer */}
             <div className="lg:col-span-7 space-y-5">
               <Card className="space-y-4">
-                <h3 className="text-sm font-black text-slate-900 tracking-tight flex items-center gap-2">
-                  <PenTool className="w-4 h-4 text-[#7065f0]" />
+                <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                  <PenTool className="w-4 h-4 text-[#5B5BF6]" />
                   Core Content Master
                 </h3>
 
@@ -254,7 +282,7 @@ export const ContentStudio: React.FC = () => {
                     type="text"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#7065f0] text-slate-900 font-bold"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#5B5BF6] text-slate-900 font-bold"
                   />
                 </div>
 
@@ -286,14 +314,14 @@ export const ContentStudio: React.FC = () => {
                 </div>
 
                 {/* Media Box */}
-                <div className="p-4 border border-dashed border-[#7065f0]/30 rounded-2xl bg-[#eff0fe]/20 flex items-center justify-between">
+                <div className="p-4 border border-dashed border-[#5B5BF6]/30 rounded-2xl bg-[#EEF0FF]/20 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white text-[#7065f0] flex items-center justify-center shadow-xs">
+                    <div className="w-10 h-10 rounded-xl bg-white text-[#5B5BF6] flex items-center justify-center shadow-xs">
                       <ImageIcon className="w-5 h-5" />
                     </div>
                     <div>
                       <div className="text-xs font-bold text-slate-800">diabetic_retina_camp_banner.png</div>
-                      <div className="text-[10px] text-slate-400">1080x1080 • Verified High Res Artwork</div>
+                      <div className="text-[11px] text-slate-400">1080x1080 • Verified High Res Artwork</div>
                     </div>
                   </div>
                   <Badge variant="teal" size="sm">
@@ -323,7 +351,7 @@ export const ContentStudio: React.FC = () => {
                           onClick={() => setActivePlatform(p.id as any)}
                           className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
                             isActive
-                              ? 'bg-[#7065f0] text-white shadow-xs'
+                              ? 'bg-[#5B5BF6] text-white shadow-xs'
                               : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                           }`}
                         >
@@ -340,12 +368,12 @@ export const ContentStudio: React.FC = () => {
                     onChange={(e) =>
                       setVariants({ ...variants, [activePlatform]: e.target.value })
                     }
-                    className="w-full p-3.5 rounded-xl border border-slate-200 focus:border-[#7065f0] text-xs font-medium text-slate-800 leading-relaxed font-sans"
+                    className="w-full p-3.5 rounded-xl border border-slate-200 focus:border-[#5B5BF6] text-xs font-medium text-slate-800 leading-relaxed font-sans"
                   />
                 </div>
 
                 {/* Submission / Publish Controls */}
-                <div className="flex items-center justify-between pt-4 border-t border-[#f0f1f8]">
+                <div className="flex items-center justify-between pt-4 border-t border-[#EFF1F7]">
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <ShieldCheck className="w-4 h-4 text-emerald-500" />
                     <span>Zero Medical Advice Policy Compliant</span>
@@ -375,8 +403,8 @@ export const ContentStudio: React.FC = () => {
             {/* Right Live Social Simulator */}
             <div className="lg:col-span-5 space-y-4">
               <Card className="space-y-4">
-                <div className="flex items-center justify-between pb-2 border-b border-[#f0f1f8]">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                <div className="flex items-center justify-between pb-2 border-b border-[#EFF1F7]">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                     Live Channel Simulator ({activePlatform.toUpperCase()})
                   </h3>
                   <Badge variant="primary" size="sm">
@@ -391,10 +419,10 @@ export const ContentStudio: React.FC = () => {
                       {(businesses.find((b) => b.id === selectedUnit)?.name || 'CO').slice(0, 2).toUpperCase()}
                     </div>
                     <div>
-                      <div className="text-xs font-black text-slate-900">
+                      <div className="text-xs font-bold text-slate-900">
                         {businesses.find((b) => b.id === selectedUnit)?.name || 'Company Workspace'}
                       </div>
-                      <div className="text-[10px] text-slate-400">Sponsored • Official Workspace</div>
+                      <div className="text-[11px] text-slate-400">Sponsored • Official Workspace</div>
                     </div>
                   </div>
 
@@ -403,7 +431,7 @@ export const ContentStudio: React.FC = () => {
                   </p>
 
                   <div className="w-full h-44 rounded-xl bg-gradient-to-tr from-indigo-100 to-purple-50 border border-slate-200 flex flex-col items-center justify-center text-slate-400 text-xs">
-                    <ImageIcon className="w-8 h-8 text-[#7065f0]/40 mb-1" />
+                    <ImageIcon className="w-8 h-8 text-[#5B5BF6]/40 mb-1" />
                     <span>[diabetic_retina_camp_banner.png — 1080x1080]</span>
                   </div>
                 </div>

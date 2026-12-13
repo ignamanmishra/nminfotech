@@ -1,595 +1,371 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  TrendingUp,
-  Sparkles,
-  Send,
-  MoreHorizontal,
-  Bot,
+  Activity,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
+  BarChart3,
+  CalendarDays,
+  CheckCircle2,
+  CircleAlert,
+  Clock3,
+  Facebook,
+  Instagram,
+  MessageSquareText,
+  Plus,
+  RefreshCw,
+  Sparkles,
   Star,
+  Target,
+  Youtube,
+  Zap,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-} from 'recharts';
+import { Link } from 'react-router-dom';
 import { useBusiness } from '@/hooks/useBusiness';
 import { useAuth } from '@/hooks/useAuth';
-import { Link } from 'react-router-dom';
+import { KpiCard } from '@/components/ui/KpiCard';
+import { DirectorAnalyticsSection } from './DirectorAnalyticsSection';
 import {
+  fetchDirectorContentPosts,
   fetchDirectorMetrics,
-  DirectorMetricsSummary,
+  type DirectorMetricsSummary,
+  type DirectorPostRecord,
 } from '@/services/saas/directorDashboardService';
+import { PageHero } from '@/components/ui/PageHero';
+
+const EMPTY_METRICS: DirectorMetricsSummary = {
+  marketingSpend: 0,
+  metaAdSpend: 0,
+  inboundLeads: 0,
+  avgCpl: 0,
+  overdueTasks: 0,
+  criticalEscalations: 0,
+  inProgressTasks: 0,
+};
+
+type LoadState = 'loading' | 'ready' | 'error';
+type Range = '7d' | '30d' | '90d';
+
+const money = (value: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(Number.isFinite(value) ? value : 0);
+
+const compactNumber = (value: number) =>
+  new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(value || 0);
+
+const formatDate = (date: Date) =>
+  date.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+
+const channelMeta = {
+  instagram: { label: 'Instagram', Icon: Instagram, tone: 'bg-pink-50 text-pink-600' },
+  facebook: { label: 'Facebook', Icon: Facebook, tone: 'bg-blue-50 text-blue-600' },
+  youtube: { label: 'YouTube', Icon: Youtube, tone: 'bg-red-50 text-red-600' },
+} as const;
+
+const SectionHeading: React.FC<{ eyebrow?: string; title: string; description?: string; action?: React.ReactNode }> = ({ eyebrow, title, description, action }) => (
+  <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div>
+      {eyebrow && <p className="mb-1 text-[11px] font-bold uppercase tracking-[.14em] text-[#5B5BF6]">{eyebrow}</p>}
+      <h2 className="text-base font-bold tracking-tight text-slate-900">{title}</h2>
+      {description && <p className="mt-1 text-xs text-slate-500">{description}</p>}
+    </div>
+    {action}
+  </div>
+);
 
 export const DirectorDashboard: React.FC = () => {
-  const { selectedBusiness, selectedBusinessId, isAllBusinesses, businesses, setSelectedBusinessId } = useBusiness();
+  const { selectedBusiness, selectedBusinessId, isAllBusinesses } = useBusiness();
   const { user } = useAuth();
+  const [range, setRange] = useState<Range>('30d');
+  const [metrics, setMetrics] = useState<DirectorMetricsSummary>(EMPTY_METRICS);
+  const [posts, setPosts] = useState<DirectorPostRecord[]>([]);
+  const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  const [timeRange, setTimeRange] = useState<'7d' | '30d' | '90d'>('7d');
-  const [selectedDayHover, setSelectedDayHover] = useState<number | null>(3); // Wednesday active by default
+  const businessId = isAllBusinesses ? undefined : selectedBusinessId;
+  const workspaceLabel = isAllBusinesses ? 'All business units' : selectedBusiness?.name || 'Selected workspace';
 
-  const orgId = user?.organizationId || 'default';
-
-  // Real Data State (Starts at 0 — populates only from connected Meta Ads / GMB / YouTube accounts)
-  const [metrics, setMetrics] = useState<DirectorMetricsSummary>({
-    marketingSpend: 0,
-    metaAdSpend: 0,
-    inboundLeads: 0,
-    avgCpl: 0,
-    overdueTasks: 0,
-    criticalEscalations: 0,
-    inProgressTasks: 0,
-  });
-
-  const loadData = async () => {
+  const loadDashboard = useCallback(async () => {
+    setLoadState('loading');
     try {
-      const hasMeta = Boolean(localStorage.getItem(`nm_meta_token_${orgId}`));
-      if (!hasMeta) {
-        setMetrics({
-          marketingSpend: 0,
-          metaAdSpend: 0,
-          inboundLeads: 0,
-          avgCpl: 0,
-          overdueTasks: 0,
-          criticalEscalations: 0,
-          inProgressTasks: 0,
-        });
-        return;
-      }
-      const m = await fetchDirectorMetrics(isAllBusinesses ? undefined : selectedBusinessId, 'this_month');
-      if (m) setMetrics(m);
-    } catch (err) {
-      console.warn('Dashboard load notice:', err);
+      const [metricResult, postResult] = await Promise.all([
+        fetchDirectorMetrics(businessId, 'this_month', user?.organizationId),
+        fetchDirectorContentPosts(businessId, 'all', user?.organizationId),
+      ]);
+      setMetrics(metricResult || EMPTY_METRICS);
+      setPosts(postResult || []);
+      setLastUpdated(new Date());
+      setLoadState('ready');
+    } catch (error) {
+      console.error('Dashboard data could not be loaded:', error);
+      setLoadState('error');
     }
-  };
+  }, [businessId, user?.organizationId]);
 
   useEffect(() => {
-    loadData();
-  }, [selectedBusinessId, isAllBusinesses, orgId]);
+    void loadDashboard();
+  }, [loadDashboard]);
 
-  // Chart data derived from real metrics (0 when no ad accounts connected)
-  const dailySpendUnit = metrics.marketingSpend > 0 ? Math.round(metrics.marketingSpend / 7) : 0;
-  const chartDays = [
-    { day: 'Sun', savings: Math.round(dailySpendUnit * 0.2), reach: Math.round(metrics.inboundLeads * 1.1), expenses: dailySpendUnit, total: dailySpendUnit },
-    { day: 'Mon', savings: Math.round(dailySpendUnit * 0.25), reach: Math.round(metrics.inboundLeads * 1.3), expenses: dailySpendUnit, total: dailySpendUnit },
-    { day: 'Tue', savings: Math.round(dailySpendUnit * 0.22), reach: Math.round(metrics.inboundLeads * 1.2), expenses: dailySpendUnit, total: dailySpendUnit },
-    { day: 'Wed', savings: Math.round(dailySpendUnit * 0.3), reach: Math.round(metrics.inboundLeads * 1.5), expenses: dailySpendUnit, total: dailySpendUnit },
-    { day: 'Thu', savings: Math.round(dailySpendUnit * 0.26), reach: Math.round(metrics.inboundLeads * 1.4), expenses: dailySpendUnit, total: dailySpendUnit },
-    { day: 'Fri', savings: Math.round(dailySpendUnit * 0.32), reach: Math.round(metrics.inboundLeads * 1.6), expenses: dailySpendUnit, total: dailySpendUnit },
-    { day: 'Sat', savings: Math.round(dailySpendUnit * 0.35), reach: Math.round(metrics.inboundLeads * 1.8), expenses: dailySpendUnit, total: dailySpendUnit },
-  ];
+  const filteredPosts = useMemo(() => {
+    if (range === '90d') return posts;
+    if (range === '30d') return posts.filter((post) => post.datePeriod !== 'last_month');
+    return posts.filter((post) => ['today', 'yesterday', 'last_7_days'].includes(post.datePeriod));
+  }, [posts, range]);
+
+  const greetingName = user?.fullName?.split(' ')[0] || user?.email?.split('@')[0] || 'there';
+  const roleLabel =
+    user?.role === 'viewer'
+      ? 'Read-Only Analyst View'
+      : user?.role === 'social_media_manager' || user?.role === 'marketing_executive'
+      ? 'Social & Content Staff View'
+      : user?.role === 'marketing_manager' || user?.role === 'marketing_head'
+      ? 'Marketing Manager View'
+      : 'Executive Director View';
+  const isReadOnlyAnalyst = user?.role === 'viewer';
+  const hasMarketingData = metrics.marketingSpend > 0 || metrics.inboundLeads > 0;
+  const hasPublishedPosts = filteredPosts.length > 0;
+
+  const recommendations = useMemo(() => {
+    const items: { title: string; detail: string; to: string; icon: React.ElementType; tone: string }[] = [];
+    if (metrics.overdueTasks > 0) {
+      items.push({ title: 'Review overdue tasks', detail: `${metrics.overdueTasks} task${metrics.overdueTasks === 1 ? '' : 's'} need attention.`, to: '/tasks', icon: Clock3, tone: 'text-amber-600 bg-amber-50' });
+    }
+    if (!hasPublishedPosts) {
+      items.push({ title: 'Plan your next social post', detail: 'No published posts were found for this period. Create a draft to get started.', to: '/publishing', icon: CalendarDays, tone: 'text-[#5B5BF6] bg-[#f0efff]' });
+    }
+    if (!hasMarketingData) {
+      items.push({ title: 'Connect a marketing data source', detail: 'Connect an authorized account to populate spend and lead metrics.', to: '/integrations', icon: Activity, tone: 'text-sky-600 bg-sky-50' });
+    }
+    if (items.length === 0) {
+      items.push({ title: 'Review your latest performance', detail: 'Your workspace has data available. Check analytics for channel-level detail.', to: '/analytics', icon: BarChart3, tone: 'text-emerald-600 bg-emerald-50' });
+    }
+    return items.slice(0, 3);
+  }, [metrics.overdueTasks, hasPublishedPosts, hasMarketingData]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto font-sans text-slate-900 pb-12">
-      {/* =========================================================================
-          TOP ROW: HERO BALANCE CHART (LEFT) + METRIC STATS & CARD (RIGHT)
-          Faithfully matches the reference image layout
-         ========================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {/* Left Column: Big Hero Performance & Bar Graph (8 Columns) */}
-        <div className="lg:col-span-8 bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col justify-between relative">
-          {/* Header Row */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
-            <div>
-              <div className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight flex items-baseline gap-1">
-                <span>₹{metrics.marketingSpend.toLocaleString('en-IN')}</span>
-              </div>
-              <p className="text-xs font-semibold text-slate-400 mt-1">
-                Performance & Balance Overview • {isAllBusinesses ? 'All Units Consolidated' : selectedBusiness?.name}
+    <div className="mx-auto w-full max-w-[1500px] space-y-7 pb-10 text-slate-900">
+      {/* Page intro */}
+      <PageHero
+        eyebrow={roleLabel}
+        title={<>Good day, {greetingName}</>}
+        subtitle={<>Here&apos;s what&apos;s happening across {workspaceLabel.toLowerCase()}.</>}
+        actions={
+          <>
+          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">
+            {formatDate(new Date())}
+          </div>
+          <button onClick={() => void loadDashboard()} disabled={loadState === 'loading'} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 shadow-sm hover:border-[#c9c4ff] hover:text-[#4A47E0] disabled:cursor-wait disabled:opacity-60">
+            <RefreshCw size={14} className={loadState === 'loading' ? 'animate-spin' : ''} /> Refresh
+          </button>
+          {!isReadOnlyAnalyst && (
+            <Link to="/publishing" className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-[#5B5BF6] to-[#4A47E0] px-4 text-xs font-bold text-white shadow-[0_5px_14px_rgba(112,101,240,.22)] hover:shadow-[0_8px_18px_rgba(112,101,240,.3)]">
+              <Plus size={15} /> Create content
+            </Link>
+          )}
+        
+          </>
+        }
+      />
+
+      {loadState === 'error' && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3"><CircleAlert className="mt-0.5 text-rose-600" size={18} /><div><p className="text-sm font-bold text-rose-800">Dashboard data could not be refreshed</p><p className="mt-0.5 text-xs text-rose-700">Check your connection and try again. Existing data may be out of date.</p></div></div>
+          <button onClick={() => void loadDashboard()} className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-bold text-rose-700">Try again</button>
+        </div>
+      )}
+
+      {/* KPI grid: values come from the existing data service; no synthetic chart values */}
+      <section>
+        <SectionHeading eyebrow="Performance snapshot" title="Your workspace at a glance" description="Metrics are shown only when available from connected sources and workspace records." action={lastUpdated && <span className="text-[11px] font-medium text-slate-400">Updated {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span>} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Link to="/meta-ads" className="block">
+            <KpiCard
+              title="Marketing Spend"
+              value={loadState === 'loading' ? '—' : money(metrics.marketingSpend)}
+              subtitle="Synced Meta Ads spend"
+              accent="violet"
+              icon={<Target className="w-4 h-4" />}
+              loading={loadState === 'loading'}
+            />
+          </Link>
+          <Link to="/leads" className="block">
+            <KpiCard
+              title="Inbound Leads"
+              value={loadState === 'loading' ? '—' : compactNumber(metrics.inboundLeads)}
+              subtitle="Recorded workspace leads"
+              accent="blue"
+              icon={<MessageSquareText className="w-4 h-4" />}
+              loading={loadState === 'loading'}
+            />
+          </Link>
+          <Link to="/analytics" className="block">
+            <KpiCard
+              title="Average Cost Per Lead"
+              value={loadState === 'loading' ? '—' : metrics.inboundLeads > 0 ? money(metrics.avgCpl) : '—'}
+              subtitle={metrics.inboundLeads > 0 ? 'Spend / recorded leads' : 'Awaiting lead & spend sync'}
+              accent="green"
+              icon={<BarChart3 className="w-4 h-4" />}
+              loading={loadState === 'loading'}
+            />
+          </Link>
+          <Link to="/tasks" className="block">
+            <KpiCard
+              title="Overdue Tasks"
+              value={loadState === 'loading' ? '—' : compactNumber(metrics.overdueTasks)}
+              subtitle={`${metrics.inProgressTasks} tasks in progress`}
+              accent="orange"
+              icon={<Clock3 className="w-4 h-4" />}
+              loading={loadState === 'loading'}
+            />
+          </Link>
+        </div>
+
+        {/* RIAVRA AI Assistant Banner + Quick Actions Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mt-5">
+          <div className="lg:col-span-5 rounded-[20px] p-6 bg-gradient-to-br from-[#0B1026] via-[#7C3AED] to-[#5B5BF6] text-white shadow-lg shadow-[#5B5BF6]/20 flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[12px] font-bold">
+                <Sparkles className="w-3.5 h-3.5 text-[#12BDEB]" /> RIAVRA AI Assistant
+              </span>
+              <h3 className="text-[20px] font-bold leading-snug">
+                Your smart copilot for marketing, sales, automation &amp; reporting.
+              </h3>
+              <p className="text-[13px] text-purple-100/85">
+                Generate campaigns, SEO briefs, and review replies powered by configured AI providers.
               </p>
             </div>
-
-            <div className="flex items-center gap-3">
-              {/* Legend matching reference UI */}
-              <div className="hidden sm:flex items-center gap-3 text-[11px] font-bold">
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#a3e635]" /> Savings / ROI
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#facc15]" /> Reach
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#fb923c]" /> Expenses
-                </span>
-              </div>
-
-              {/* Timeframe Pill Switcher */}
-              <div className="flex items-center bg-slate-50 border border-slate-200/70 p-1 rounded-xl text-xs font-bold text-slate-700">
-                <button
-                  onClick={() => setTimeRange('7d')}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${
-                    timeRange === '7d' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
-                  }`}
-                >
-                  7d
-                </button>
-                <button
-                  onClick={() => setTimeRange('30d')}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${
-                    timeRange === '30d' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
-                  }`}
-                >
-                  30d
-                </button>
-                <button
-                  onClick={() => setTimeRange('90d')}
-                  className={`px-2.5 py-1 rounded-lg transition-all ${
-                    timeRange === '90d' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-400 hover:text-slate-700'
-                  }`}
-                >
-                  90d
-                </button>
-              </div>
+            <div>
+              <Link
+                to="/ai-assistant"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-[#0B1026] text-[13px] font-bold shadow-sm hover:bg-[#EEF0FF] transition-colors"
+              >
+                <Sparkles className="w-4 h-4 text-[#5B5BF6]" /> Ask AI Anything
+              </Link>
             </div>
           </div>
 
-          {/* Segmented Column Bar Chart with Floating Tooltip (Matching Reference UI) */}
-          <div className="relative pt-6 pb-2">
-            <div className="grid grid-cols-7 gap-3 sm:gap-6 items-end h-56 w-full">
-              {chartDays.map((col, idx) => {
-                const isSelected = selectedDayHover === idx;
-                const savingsHeight = Math.round((col.savings / 600) * 80);
-                const reachHeight = Math.round((col.reach / 900) * 110);
-                const expensesHeight = Math.round((col.expenses / 600) * 70);
-
-                return (
-                  <div
-                    key={col.day}
-                    onMouseEnter={() => setSelectedDayHover(idx)}
-                    className="flex flex-col items-center justify-end h-full group cursor-pointer relative"
-                  >
-                    {/* Floating Tooltip matching Reference UI over selected day */}
-                    {isSelected && (
-                      <div className="absolute -top-12 z-20 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-2.5 shadow-xl text-left min-w-[120px] pointer-events-none animate-fadeIn">
-                        <div className="text-[10px] font-bold text-slate-400 mb-1 border-b border-slate-100 pb-0.5">
-                          {col.day}, 7 Nov 2026
-                        </div>
-                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-700">
-                          <span className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#a3e635]" /> Savings:
-                          </span>
-                          <span className="font-bold">₹{col.savings}</span>
-                        </div>
-                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-700">
-                          <span className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#facc15]" /> Reach:
-                          </span>
-                          <span className="font-bold">{col.reach}</span>
-                        </div>
-                        <div className="flex justify-between items-center text-[10px] font-semibold text-slate-700">
-                          <span className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#fb923c]" /> Expenses:
-                          </span>
-                          <span className="font-bold">₹{col.expenses}</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Column Bars */}
-                    <div className="w-full max-w-[42px] flex flex-col justify-end rounded-xl overflow-hidden transition-all group-hover:scale-105">
-                      {isSelected ? (
-                        <>
-                          <div
-                            style={{ height: `${savingsHeight}px` }}
-                            className="w-full bg-[#a3e635] rounded-t-lg transition-all"
-                          />
-                          <div
-                            style={{ height: `${reachHeight}px` }}
-                            className="w-full bg-[#fde047] transition-all"
-                          />
-                          <div
-                            style={{ height: `${expensesHeight}px` }}
-                            className="w-full bg-[#fb923c] rounded-b-lg transition-all"
-                          />
-                        </>
-                      ) : (
-                        <div
-                          style={{ height: `${reachHeight + savingsHeight}px` }}
-                          className="w-full bg-slate-100/90 hover:bg-slate-200/90 rounded-xl transition-all"
-                        />
-                      )}
-                    </div>
-
-                    <span className={`text-xs font-bold mt-3 ${isSelected ? 'text-slate-900 font-black' : 'text-slate-400'}`}>
-                      {col.day}
-                    </span>
-                  </div>
-                );
-              })}
+          <div className="lg:col-span-7 rounded-[20px] border border-[#E6E8F0] bg-white p-5 shadow-xs">
+            <div className="text-[14px] font-bold text-[#0F172A] mb-3">Quick Actions</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: 'Add Lead', to: '/leads', tone: 'bg-[#EEF0FF] text-[#5B5BF6]' },
+                { label: 'Create Campaign', to: '/campaigns', tone: 'bg-pink-50 text-[#E83EBC]' },
+                { label: 'Schedule Post', to: '/publishing', tone: 'bg-sky-50 text-[#168BFA]' },
+                { label: 'New Task', to: '/tasks', tone: 'bg-emerald-50 text-[#13B981]' },
+                { label: 'Automate Workflow', to: '/automation/builder/new', tone: 'bg-amber-50 text-[#F59E0B]' },
+                { label: 'Generate Report', to: '/reports', tone: 'bg-indigo-50 text-indigo-600' },
+              ].map((qa) => (
+                <Link
+                  key={qa.to}
+                  to={qa.to}
+                  className="p-3.5 rounded-2xl border border-[#E6E8F0] hover:border-[#5B5BF6] bg-[#F6F7FB]/60 hover:bg-white transition-all flex items-center gap-2.5 text-[13px] font-bold text-[#0F172A]"
+                >
+                  <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${qa.tone}`}>
+                    <Plus className="w-4 h-4" />
+                  </span>
+                  <span className="truncate">{qa.label}</span>
+                </Link>
+              ))}
             </div>
           </div>
         </div>
+      </section>
 
-        {/* Right Column: Live Cross-Channel KPIs + GMB & Leads Graph (4 Columns) */}
-        <div className="lg:col-span-4 flex flex-col gap-6">
-          {/* Top 3 Live Stat Cards Summary (0 when disconnected, live when connected) */}
-          {(() => {
-            let liveGmbReviews: Array<{ starRating?: number; reviewDate?: string }> = [];
-            let liveFbFollowers = 0;
-            let liveYtSubs = 0;
-            let connectedChannelsCount = 0;
-            try {
-              liveGmbReviews = JSON.parse(localStorage.getItem(`nm_gmb_reviews_${orgId}`) || '[]');
-              const gmbLocs = JSON.parse(localStorage.getItem(`nm_gmb_locations_${orgId}`) || '[]');
-              const fbPages = JSON.parse(localStorage.getItem(`nm_facebook_pages_${orgId}`) || '[]');
-              const ytChans = JSON.parse(localStorage.getItem(`nm_youtube_channels_${orgId}`) || '[]');
-              liveFbFollowers = fbPages.reduce((s: number, p: any) => s + (p.fanCount || 0), 0);
-              liveYtSubs = ytChans.reduce((s: number, c: any) => s + (c.subscriberCount || 0), 0);
-              connectedChannelsCount = gmbLocs.length + fbPages.length + ytChans.length;
-            } catch {
-              // ignore
-            }
-            const totalAudience = liveFbFollowers + liveYtSubs;
-            const avgRating =
-              liveGmbReviews.length > 0
-                ? (liveGmbReviews.reduce((s, r) => s + (r.starRating || 5), 0) / liveGmbReviews.length).toFixed(1)
-                : '0.0';
+      {/* Action centre and performance */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_18px_-12px_rgba(15,23,42,.18)] xl:col-span-7 sm:p-6">
+          <SectionHeading eyebrow="Action centre" title="Recommended next steps" description="Based on the current data available in your workspace." action={<span className="rounded-lg bg-[#F3F4FF] px-2.5 py-1 text-[11px] font-bold text-[#4A47E0]">Workspace signals</span>} />
+          <div className="space-y-2.5">
+            {recommendations.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link key={item.title} to={item.to} className="group flex items-center gap-3 rounded-xl border border-slate-100 p-3.5 transition-colors hover:border-[#DDE0FF] hover:bg-[#fbfaff]">
+                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.tone}`}><Icon size={18} /></div>
+                  <div className="min-w-0 flex-1"><p className="text-xs font-bold text-slate-800">{item.title}</p><p className="mt-1 text-[11px] leading-5 text-slate-500">{item.detail}</p></div>
+                  <ArrowRight size={16} className="shrink-0 text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:text-[#5B5BF6]" />
+                </Link>
+              );
+            })}
+          </div>
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-3 text-[11px] leading-5 text-slate-500">
+            <Sparkles size={14} className="shrink-0 text-[#5B5BF6]" /> These are rule-based workspace suggestions, not generated AI recommendations.
+          </div>
+        </section>
 
-            const dayBuckets = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, dayIdx) => ({
-              label: d,
-              count: liveGmbReviews.filter((r) => r.reviewDate && new Date(r.reviewDate).getDay() === dayIdx).length,
-            }));
-            const maxDayCount = Math.max(1, ...dayBuckets.map((b) => b.count));
-
-            return (
-              <>
-                <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-xs space-y-4">
-                  <div>
-                    <div className="text-[11px] font-bold text-slate-400">Connected Audience (FB + YT)</div>
-                    <div className="text-2xl font-black text-slate-900 tracking-tight flex items-baseline justify-between mt-0.5">
-                      <span>{totalAudience.toLocaleString('en-IN')}</span>
-                      <span className="text-[11px] font-bold text-emerald-600">
-                        {connectedChannelsCount} Channel(s)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-slate-100 pt-3">
-                    <div className="text-[11px] font-bold text-slate-400">Total Meta Ad Spend</div>
-                    <div className="text-2xl font-black text-slate-900 tracking-tight flex items-baseline justify-between mt-0.5">
-                      <span>₹{metrics.metaAdSpend.toLocaleString('en-IN')}</span>
-                      <span className="text-[11px] font-bold text-orange-600">
-                        {metrics.inboundLeads} Leads
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-slate-100 pt-3">
-                    <div className="text-[11px] font-bold text-slate-400">Google My Business Reviews</div>
-                    <div className="text-2xl font-black text-slate-900 tracking-tight flex items-baseline justify-between mt-0.5">
-                      <span>{liveGmbReviews.length} Reviews</span>
-                      <span className="text-[11px] font-bold text-amber-500">
-                        {avgRating} ★ Avg
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Overall Reviews & Channel Growth Graph Panel (Replaces Card Details) */}
-                <div className="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-xs flex flex-col justify-between flex-1 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-black text-slate-900 block">GMB Reviews Trend (Day-Wise)</span>
-                      <span className="text-[10px] text-slate-400 font-medium">Live distribution across connected pages</span>
-                    </div>
-                    <Link to="/accounts/gmb" className="text-[11px] font-bold text-emerald-600 hover:underline">
-                      + Add Channel
-                    </Link>
-                  </div>
-
-                  {/* Live Mini Bar Graph */}
-                  <div className="grid grid-cols-7 gap-2 items-end h-28 pt-2 px-1">
-                    {dayBuckets.map((b) => {
-                      const pct = Math.max(8, Math.round((b.count / maxDayCount) * 100));
-                      return (
-                        <div key={b.label} className="flex flex-col items-center justify-end h-full gap-1">
-                          <span className="text-[9px] font-bold text-slate-500">{b.count}</span>
-                          <div className="w-full bg-slate-100 rounded-lg h-20 flex items-end overflow-hidden">
-                            <div
-                              style={{ height: `${b.count === 0 ? 6 : pct}%` }}
-                              className="w-full bg-gradient-to-t from-emerald-500 to-orange-400 rounded-lg transition-all"
-                            />
-                          </div>
-                          <span className="text-[10px] font-bold text-slate-500">{b.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Quick Actions Row underneath */}
-                  <div className="grid grid-cols-5 gap-1 text-center border-t border-slate-100 pt-3">
-                    <Link to="/accounts/gmb" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
-                      <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                        <Sparkles size={14} />
-                      </div>
-                      <span className="text-[10px] font-bold">GMB</span>
-                    </Link>
-                    <Link to="/publishing" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
-                      <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
-                        <Send size={14} />
-                      </div>
-                      <span className="text-[10px] font-bold">Post</span>
-                    </Link>
-                    <Link to="/ai-assistant" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
-                      <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
-                        <Bot size={14} />
-                      </div>
-                      <span className="text-[10px] font-bold">AI</span>
-                    </Link>
-                    <Link to="/analytics" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
-                      <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-                        <TrendingUp size={14} />
-                      </div>
-                      <span className="text-[10px] font-bold">ROI</span>
-                    </Link>
-                    <Link to="/settings" className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900 p-1 rounded-xl hover:bg-slate-50 transition-colors">
-                      <div className="w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center">
-                        <MoreHorizontal size={14} />
-                      </div>
-                      <span className="text-[10px] font-bold">More</span>
-                    </Link>
-                  </div>
-                </div>
-              </>
-            );
-          })()}
-
-            {/* Quick Unit Switcher Avatars */}
-            <div className="bg-white border border-slate-200/80 rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between">
-              <div className="text-[10px] font-bold text-slate-400">Quick Unit Switch:</div>
-              <div className="flex items-center gap-1.5">
-                {businesses.slice(0, 4).map((b) => (
-                  <button
-                    key={b.id}
-                    onClick={() => setSelectedBusinessId(b.id)}
-                    className={`w-6 h-6 rounded-full text-[9px] font-black uppercase text-white flex items-center justify-center transition-transform hover:scale-110 shadow-2xs ${
-                      selectedBusinessId === b.id ? 'ring-2 ring-slate-900' : 'opacity-80'
-                    }`}
-                    style={{ backgroundColor: b.color || '#10b981' }}
-                    title={b.name}
-                  >
-                    {b.name.charAt(0)}
-                  </button>
-                ))}
-              </div>
-            </div>
-        </div>
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_18px_-12px_rgba(15,23,42,.18)] xl:col-span-5 sm:p-6">
+          <SectionHeading eyebrow="Operations" title="Task health" description="Live task counts from your workspace." action={<Link to="/tasks" className="text-[11px] font-bold text-[#4A47E0] hover:text-[#4A47E0]">Open tasks <ArrowRight size={12} className="ml-1 inline" /></Link>} />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl bg-amber-50 p-4"><div className="flex items-center justify-between"><Clock3 size={17} className="text-amber-600" /><span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">Overdue</span></div><p className="mt-3 text-2xl font-bold text-amber-800">{loadState === 'loading' ? '—' : metrics.overdueTasks}</p><p className="mt-1 text-[11px] text-amber-700">Need follow-up</p></div>
+            <div className="rounded-xl bg-[#f2f1ff] p-4"><div className="flex items-center justify-between"><Activity size={17} className="text-[#5B5BF6]" /><span className="text-[11px] font-bold uppercase tracking-wider text-[#4A47E0]">In progress</span></div><p className="mt-3 text-2xl font-bold text-[#4A47E0]">{loadState === 'loading' ? '—' : metrics.inProgressTasks}</p><p className="mt-1 text-[11px] text-[#4A47E0]">Being worked on</p></div>
+          </div>
+          <div className="mt-4 rounded-xl border border-slate-100 p-3.5">
+            <div className="flex items-center gap-2"><CheckCircle2 size={15} className="text-emerald-500" /><p className="text-xs font-bold text-slate-800">Keep work moving</p></div>
+            <p className="mt-1.5 text-[11px] leading-5 text-slate-500">Use task ownership and due dates to keep pending work visible to the team.</p>
+            <Link to="/tasks" className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-[#4A47E0]">Manage tasks <ArrowRight size={12} /></Link>
+          </div>
+        </section>
       </div>
 
-      {/* =========================================================================
-          MIDDLE ROW: LIVE QUOTA + AI ASSISTANT INSIGHTS
-         ========================================================================= */}
-      {(() => {
-        let gmbRevs: Array<{ starRating?: number; reviewerName?: string; locationName?: string; reviewDate?: string }> = [];
-        let gmbLocs: any[] = [];
-        let fbPages: any[] = [];
-        let ytChans: any[] = [];
-        let waCredits = 0;
-        try {
-          gmbRevs = JSON.parse(localStorage.getItem(`nm_gmb_reviews_${orgId}`) || '[]');
-          gmbLocs = JSON.parse(localStorage.getItem(`nm_gmb_locations_${orgId}`) || '[]');
-          fbPages = JSON.parse(localStorage.getItem(`nm_facebook_pages_${orgId}`) || '[]');
-          ytChans = JSON.parse(localStorage.getItem(`nm_youtube_channels_${orgId}`) || '[]');
-          waCredits = Number(localStorage.getItem(`nm_whatsapp_wallet_credits_${orgId}`) || '0');
-        } catch {
-          // ignore
-        }
+      {/* Published content */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_18px_-12px_rgba(15,23,42,.18)] sm:p-6">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <SectionHeading eyebrow="Social publishing" title="Published content" description="Posts retrieved from connected provider sync or saved publishing records." />
+          <div className="mb-4 inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {(['7d', '30d', '90d'] as Range[]).map((item) => <button key={item} onClick={() => setRange(item)} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition-colors ${range === item ? 'bg-white text-[#4A47E0] shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{item}</button>)}
+          </div>
+        </div>
+        {loadState === 'loading' ? (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><div className="h-24 animate-pulse rounded-xl bg-slate-100" /><div className="h-24 animate-pulse rounded-xl bg-slate-100" /><div className="h-24 animate-pulse rounded-xl bg-slate-100" /></div>
+        ) : hasPublishedPosts ? (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {filteredPosts.slice(0, 6).map((post) => {
+              const channel = channelMeta[post.channel] || channelMeta.instagram;
+              const Icon = channel.Icon;
+              return (
+                <article key={post.id} className="rounded-xl border border-slate-100 p-4 transition-colors hover:border-[#DDE0FF]">
+                  <div className="flex items-center justify-between gap-2"><span className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold ${channel.tone}`}><Icon size={12} /> {channel.label}</span><span className="text-[11px] text-slate-400">{post.dateFormatted}</span></div>
+                  <h3 className="mt-3 line-clamp-2 text-xs font-bold leading-5 text-slate-800">{post.title}</h3>
+                  <p className="mt-1 text-[11px] text-slate-400">{post.unitName} · {post.format}</p>
+                  <div className="mt-3 flex items-center gap-4 border-t border-slate-100 pt-3 text-[11px] font-semibold text-slate-500"><span>{compactNumber(post.views)} views</span><span>{compactNumber(post.likes)} likes</span><span>{compactNumber(post.comments)} comments</span></div>
+                  {post.liveUrl && post.liveUrl !== '#' && <a href={post.liveUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-[#4A47E0]">View post <ArrowUpRight size={12} /></a>}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-5 py-10 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-slate-400 shadow-sm"><CalendarDays size={21} /></div>
+            <h3 className="mt-3 text-sm font-bold text-slate-800">No published posts found</h3>
+            <p className="mt-1 max-w-md text-xs leading-5 text-slate-500">When posts are published and synced, they will appear here. You can create a draft or connect a social account to begin.</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2"><Link to="/publishing" className="rounded-lg bg-[#5B5BF6] px-3.5 py-2 text-[11px] font-bold text-white">Open Content Studio</Link><Link to="/social" className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[11px] font-bold text-slate-700">Connect accounts</Link></div>
+          </div>
+        )}
+      </section>
 
-        const totalChannels = gmbLocs.length + fbPages.length + ytChans.length;
-        const pieData = [
-          { name: 'GMB', value: gmbLocs.length, color: '#10b981' },
-          { name: 'Facebook', value: fbPages.length, color: '#3b82f6' },
-          { name: 'YouTube', value: ytChans.length, color: '#ef4444' },
-        ].filter((d) => d.value > 0);
+      <DirectorAnalyticsSection posts={filteredPosts} businessId={businessId} organizationId={user?.organizationId} range={range} />
 
-        const starBarData = [5, 4, 3, 2, 1].map((s) => ({
-          star: `${s}★`,
-          count: gmbRevs.filter((r) => r.starRating === s).length,
-        }));
+      {/* Quick launch */}
+      <section>
+        <SectionHeading eyebrow="Quick access" title="Continue where you left off" description="Shortcuts to the main workspace tools." />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {[
+            { label: 'AI Assistant', detail: 'Ask and create', to: '/ai-assistant', icon: Sparkles, tone: 'bg-violet-50 text-violet-600' },
+            { label: 'Reviews', detail: 'Manage feedback', to: '/reviews', icon: Star, tone: 'bg-amber-50 text-amber-600' },
+            { label: 'Inbox', detail: 'Messages & comments', to: '/inbox', icon: MessageSquareText, tone: 'bg-sky-50 text-sky-600' },
+            { label: 'Calendar', detail: 'Plan publishing', to: '/calendar', icon: CalendarDays, tone: 'bg-emerald-50 text-emerald-600' },
+            { label: 'Automation', detail: 'Workflow tools', to: '/automation', icon: Zap, tone: 'bg-orange-50 text-orange-600' },
+            { label: 'Analytics', detail: 'Measure results', to: '/analytics', icon: BarChart3, tone: 'bg-indigo-50 text-indigo-600' },
+          ].map((item) => {
+            const Icon = item.icon;
+            return <Link key={item.label} to={item.to} className="group rounded-xl border border-slate-200/80 bg-white p-3.5 transition-all hover:-translate-y-0.5 hover:border-[#d9d5ff] hover:shadow-md"><div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${item.tone}`}><Icon size={17} /></div><p className="text-xs font-bold text-slate-800">{item.label}</p><p className="mt-1 text-[11px] text-slate-400">{item.detail}</p><ArrowDownRight size={14} className="mt-2 text-slate-300 transition-colors group-hover:text-[#5B5BF6]" /></Link>;
+          })}
+        </div>
+      </section>
 
-        const unrepliedCount = gmbRevs.filter((r: any) => r.replyStatus !== 'PUBLISHED').length;
-
-        return (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <h3 className="text-xs font-black text-slate-900">Active Channels & Meta Spend</h3>
-                    <span className="text-[11px] font-bold text-emerald-700">{totalChannels} Connected</span>
-                  </div>
-                  <div className="flex items-baseline justify-between text-xs font-bold mb-2.5">
-                    <span className="text-lg font-black text-slate-900">₹{metrics.marketingSpend.toLocaleString('en-IN')}</span>
-                    <span className="text-[11px] text-slate-400">WhatsApp Credits: {waCredits.toLocaleString('en-IN')}</span>
-                  </div>
-                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden p-0.5">
-                    <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-orange-500 rounded-full transition-all"
-                      style={{ width: `${Math.min(100, totalChannels * 15)}%` }}
-                    />
-                  </div>
-                </div>
-                <div className="text-[11px] text-slate-500 font-medium mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
-                  <span>{businesses.length} Active Workspace Unit(s)</span>
-                  <Link to="/businesses" className="text-emerald-600 font-bold hover:underline">
-                    Manage Units &rarr;
-                  </Link>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex items-center justify-between relative overflow-hidden">
-                <div className="space-y-1.5 max-w-sm z-10">
-                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[10px] font-black border border-emerald-200/60">
-                    <Sparkles size={10} className="text-orange-500" /> AI MARKETING STUDIO
-                  </div>
-                  <h3 className="text-xs font-black text-slate-900">
-                    {totalChannels === 0
-                      ? 'Connect your channels to unlock live AI insights'
-                      : `${unrepliedCount} GMB review(s) awaiting human-like AI reply`}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 leading-snug">
-                    {totalChannels === 0
-                      ? 'Add your Facebook, YouTube, or Google My Business profile to start tracking real ROI.'
-                      : `Monitoring ${gmbLocs.length} GMB profile(s), ${fbPages.length} FB page(s), and ${ytChans.length} YouTube channel(s).`}
-                  </p>
-                  <Link
-                    to="/ai-assistant"
-                    className="inline-flex items-center gap-1 text-[11px] font-black text-emerald-700 hover:text-orange-600 transition-colors pt-0.5"
-                  >
-                    <span>Open AI Assistant</span>
-                    <ArrowRight size={12} />
-                  </Link>
-                </div>
-              </div>
-            </div>
-
-            {/* =========================================================================
-                BOTTOM ROW: PIE CHART + STAR BAR GRAPH + UNIT SUMMARY + LIVE STREAM
-               ========================================================================= */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-              {/* 1. Channel Mix Pie Chart */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-black text-slate-900">Channel Mix (Pie)</span>
-                  <span className="text-[10px] font-bold text-slate-400">{totalChannels} Total</span>
-                </div>
-                {pieData.length === 0 ? (
-                  <div className="h-36 flex items-center justify-center text-[11px] text-slate-400 text-center">
-                    No channels connected yet
-                  </div>
-                ) : (
-                  <div className="h-36 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={28} outerRadius={52} paddingAngle={4}>
-                          {pieData.map((entry) => (
-                            <Cell key={entry.name} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2 text-[10px] font-bold text-slate-600 pt-2 border-t border-slate-100">
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> GMB ({gmbLocs.length})</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> FB ({fbPages.length})</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-500" /> YT ({ytChans.length})</span>
-                </div>
-              </div>
-
-              {/* 2. GMB Star Rating Candle / Bar Chart */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-black text-slate-900">GMB Ratings Graph</span>
-                  <span className="text-[10px] font-bold text-amber-500 flex items-center gap-0.5">
-                    <Star size={11} className="fill-amber-400" /> {gmbRevs.length}
-                  </span>
-                </div>
-                <div className="h-36 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={starBarData}>
-                      <XAxis dataKey="star" fontSize={10} stroke="#94a3b8" />
-                      <YAxis fontSize={10} stroke="#94a3b8" width={24} />
-                      <Tooltip />
-                      <Bar dataKey="count" fill="#10b981" radius={[4, 4, 0, 0]} name="Reviews" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
-                  Live 5★ to 1★ breakdown
-                </div>
-              </div>
-
-              {/* 3. Live Channel Quotas */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-black text-slate-900">Live Account Summary</span>
-                    <Link to="/accounts/gmb" className="text-[10px] font-bold text-emerald-600 hover:underline">+ Connect</Link>
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex justify-between font-bold">
-                      <span className="text-slate-600">Google GMB Reviews</span>
-                      <span className="text-slate-900">{gmbRevs.length}</span>
-                    </div>
-                    <div className="flex justify-between font-bold">
-                      <span className="text-slate-600">Meta Ad Leads</span>
-                      <span className="text-slate-900">{metrics.inboundLeads}</span>
-                    </div>
-                    <div className="flex justify-between font-bold">
-                      <span className="text-slate-600">Facebook Pages</span>
-                      <span className="text-slate-900">{fbPages.length}</span>
-                    </div>
-                    <div className="flex justify-between font-bold">
-                      <span className="text-slate-600">YouTube Channels</span>
-                      <span className="text-slate-900">{ytChans.length}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="pt-2.5 border-t border-slate-100 text-[10px] text-slate-400">
-                  100% live company-scoped counts
-                </div>
-              </div>
-
-              {/* 4. Live Activity Stream (Real Reviews / Events only) */}
-              <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-2.5">
-                    <span className="text-xs font-black text-slate-900">Latest Live Reviews</span>
-                    <Link to="/accounts/gmb" className="text-[10px] font-bold text-emerald-600 hover:underline">View all</Link>
-                  </div>
-                  {gmbRevs.length === 0 ? (
-                    <div className="py-8 text-center text-[11px] text-slate-400">
-                      No live activity yet. Connect GMB or Meta Ads to stream updates here.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-slate-100 space-y-2">
-                      {gmbRevs.slice(0, 3).map((r, i) => (
-                        <div key={i} className="pt-1.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-[11px] font-bold text-slate-900 truncate">{r.reviewerName || 'Google User'}</div>
-                            <div className="text-[10px] text-slate-400 truncate">{r.locationName || 'GMB Location'}</div>
-                          </div>
-                          <span className="text-[10px] font-black text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded shrink-0">
-                            {r.starRating || 5}★
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </>
-        );
-      })()}
+      <p className="text-center text-[11px] text-slate-400">Workspace: {workspaceLabel} · Figures are sourced from available records; unavailable data is not estimated.</p>
     </div>
   );
 };

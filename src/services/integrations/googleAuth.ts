@@ -75,13 +75,6 @@ export interface RealGmbReview {
   replyUpdateTime?: string;
 }
 
-const STAR_RATING_MAP: Record<string, number> = {
-  ONE: 1,
-  TWO: 2,
-  THREE: 3,
-  FOUR: 4,
-  FIVE: 5,
-};
 
 export async function fetchGmbLocations(accessToken: string): Promise<GoogleBusinessProfileItem[]> {
   try {
@@ -128,97 +121,6 @@ export async function fetchGmbLocations(accessToken: string): Promise<GoogleBusi
   }
 }
 
-export async function fetchGmbReviews(
-  fullLocationName: string,
-  accessToken: string
-): Promise<{
-  reviews: RealGmbReview[];
-  averageRating?: number;
-  totalReviewCount?: number;
-  error?: string;
-}> {
-  try {
-    const allItems: RealGmbReview[] = [];
-    let pageToken: string | undefined = undefined;
-    let averageRating: number | undefined;
-    let totalReviewCount: number | undefined;
-    let pageCount = 0;
-
-    do {
-      const url = new URL(`https://mybusiness.googleapis.com/v4/${fullLocationName}/reviews`);
-      url.searchParams.set('pageSize', '50');
-      url.searchParams.set('orderBy', 'updateTime desc');
-      if (pageToken) url.searchParams.set('pageToken', pageToken);
-
-      const res = await fetch(url.toString(), {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        if (allItems.length > 0) break;
-        return { reviews: [], error: data?.error?.message || `HTTP ${res.status}` };
-      }
-
-      if (averageRating === undefined && data.averageRating !== undefined) {
-        averageRating = data.averageRating;
-      }
-      if (totalReviewCount === undefined && data.totalReviewCount !== undefined) {
-        totalReviewCount = data.totalReviewCount;
-      }
-
-      const items: RealGmbReview[] = (data.reviews || []).map((r: any) => ({
-        reviewId: r.reviewId || r.name,
-        name: r.name,
-        reviewerName: r.reviewer?.displayName || 'Google User',
-        starRating: STAR_RATING_MAP[r.starRating] || 5,
-        comment: r.comment || '(No written comment)',
-        createTime: r.createTime || r.updateTime || new Date().toISOString(),
-        replyComment: r.reviewReply?.comment,
-        replyUpdateTime: r.reviewReply?.updateTime,
-      }));
-      allItems.push(...items);
-
-      pageToken = data.nextPageToken;
-      pageCount++;
-    } while (pageToken && pageCount < 20);
-
-    return {
-      reviews: allItems,
-      averageRating,
-      totalReviewCount: totalReviewCount ?? allItems.length,
-    };
-  } catch (err: any) {
-    return { reviews: [], error: err?.message || 'Network error fetching GMB reviews' };
-  }
-}
-
-export async function replyToGmbReview(
-  reviewResourceName: string,
-  comment: string,
-  accessToken: string
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    const res = await fetch(
-      `https://mybusiness.googleapis.com/v4/${reviewResourceName}/reply`,
-      {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ comment }),
-      }
-    );
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      return { success: false, error: data?.error?.message || `HTTP ${res.status}` };
-    }
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Network error posting GMB reply' };
-  }
-}
-
 export function loadGoogleSdk(): Promise<boolean> {
   return new Promise((resolve) => {
     if (window.google?.accounts?.oauth2) {
@@ -236,19 +138,22 @@ export function loadGoogleSdk(): Promise<boolean> {
   });
 }
 
+const inMemoryGoogleTokens = new Map<string, string>();
+const inMemoryGmailTokens = new Map<string, { token: string; email: string }>();
+
 export function getOrgGoogleToken(organizationId?: string): string | null {
   if (!organizationId) return null;
-  return localStorage.getItem(`nm_google_access_token_${organizationId}`);
+  return inMemoryGoogleTokens.get(organizationId) || null;
 }
 
 export function setOrgGoogleToken(organizationId: string | undefined, token: string): void {
   if (!organizationId) return;
-  localStorage.setItem(`nm_google_access_token_${organizationId}`, token);
+  inMemoryGoogleTokens.set(organizationId, token);
 }
 
 export function clearOrgGoogleToken(organizationId?: string): void {
   if (!organizationId) return;
-  localStorage.removeItem(`nm_google_access_token_${organizationId}`);
+  inMemoryGoogleTokens.delete(organizationId);
 }
 
 export async function launchGoogleLogin(
@@ -416,8 +321,7 @@ export async function requestGmailSenderVerification(
             const info = await infoRes.json().catch(() => ({}));
             const email = info?.email || '';
             if (organizationId && email) {
-              localStorage.setItem(`nm_gmail_sender_token_${organizationId}`, token);
-              localStorage.setItem(`nm_gmail_sender_email_${organizationId}`, email);
+              inMemoryGmailTokens.set(organizationId, { token, email });
             }
             resolve({ success: true, email, accessToken: token });
           } catch (err: any) {

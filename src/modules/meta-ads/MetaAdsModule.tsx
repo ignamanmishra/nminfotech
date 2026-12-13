@@ -34,6 +34,7 @@ import {
   BarChart3,
   Image as ImageIcon,
 } from 'lucide-react';
+import { PageHero } from '@/components/ui/PageHero';
 
 interface ConnectedAdAccount {
   id: string;
@@ -396,33 +397,13 @@ export const MetaAdsModule: React.FC = () => {
   return (
     <div className="space-y-4 pb-8">
       {/* Compact Header */}
-      <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
-            <Megaphone className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-slate-900 tracking-tight">
-                Meta Ads &amp; Spend Analytics
-              </h1>
-              <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  unitAccounts.length > 0
-                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    : 'bg-slate-100 text-slate-600'
-                }`}
-              >
-                {unitAccounts.length > 0 ? `${unitAccounts.length} Connected` : 'Not Connected'}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Live ad spend, verified leads, CPL, active campaigns &amp; linked ad posts
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+      <PageHero
+        eyebrow={unitAccounts.length > 0 ? `${unitAccounts.length} connected` : 'Not connected'}
+        icon={<Megaphone className="w-7 h-7" />}
+        title={<>Meta Ads &amp; Spend Analytics</>}
+        subtitle={<>Live ad spend, verified leads, CPL, active campaigns &amp; linked ad posts</>}
+        actions={
+          <>
           <select
             value={unitFilter}
             onChange={(e) => setUnitFilter(e.target.value)}
@@ -456,8 +437,10 @@ export const MetaAdsModule: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
             <span>{isSyncing ? 'Syncing...' : 'Sync Live'}</span>
           </button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {toast && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between">
@@ -747,7 +730,7 @@ export const MetaAdsModule: React.FC = () => {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
                         ad.status === 'ACTIVE'
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-amber-100 text-amber-700'
@@ -795,19 +778,19 @@ export const MetaAdsModule: React.FC = () => {
 
                 <div className="grid grid-cols-4 gap-2 pt-1 text-center bg-white rounded-xl p-2.5 border border-slate-100">
                   <div>
-                    <div className="text-[10px] text-slate-400 font-bold">SPENT</div>
+                    <div className="text-[11px] text-slate-400 font-bold">SPENT</div>
                     <div className="text-xs font-bold text-slate-900">₹{ad.amountSpent}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-400 font-bold">LEADS</div>
+                    <div className="text-[11px] text-slate-400 font-bold">LEADS</div>
                     <div className="text-xs font-bold text-emerald-700">{ad.leadsCount}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-400 font-bold">CPL</div>
+                    <div className="text-[11px] text-slate-400 font-bold">CPL</div>
                     <div className="text-xs font-bold text-indigo-700">₹{ad.cpl}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-slate-400 font-bold">CTR</div>
+                    <div className="text-[11px] text-slate-400 font-bold">CTR</div>
                     <div className="text-xs font-bold text-slate-700">{ad.ctr}%</div>
                   </div>
                 </div>

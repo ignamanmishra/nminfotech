@@ -6,7 +6,7 @@ import { supabase } from '@/services/supabase/client';
 interface BusinessContextType {
   businesses: Business[];
   allSystemBusinesses: Business[];
-  selectedBusinessId: string; // 'all' or specific business id
+  selectedBusinessId: string; // a unit id; 'all' only while the company has no units
   selectedBusiness: Business | null;
   setSelectedBusinessId: (id: string) => void;
   isAllBusinesses: boolean;
@@ -113,35 +113,32 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return orgWorkspaces.filter((b) => user.assignedBusinessIds.includes(b.id));
   }, [user, orgWorkspaces]);
 
+  const activeDeskOrg = typeof window !== 'undefined' ? localStorage.getItem('nm_active_desk_org_id') : null;
+  const isSuperUser = Boolean(user?.isSuperAdmin || user?.role === 'super_admin');
+  const effectiveOrgId =
+    isSuperUser && activeDeskOrg && activeDeskOrg !== 'all'
+      ? activeDeskOrg
+      : user?.organizationId || 'master-nm-infotech';
+
   const canViewAllBusinesses = Boolean(user?.assignedBusinessIds.includes('all'));
 
-  const [selectedBusinessId, setSelectedBusinessIdState] = useState<string>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved || 'all';
-  });
+  // 'all' only ever means "this company has no units yet".
+  const [selectedBusinessId, setSelectedBusinessIdState] = useState<string>('all');
 
   const setSelectedBusinessId = (id: string) => {
     setSelectedBusinessIdState(id);
-    localStorage.setItem(STORAGE_KEY, id);
+    localStorage.setItem(`${STORAGE_KEY}_${effectiveOrgId}`, id);
   };
 
-  // Enforce access bounds: if user cannot view all, force their first assigned business
+  // Always keep one specific unit selected; restore this company's saved choice first.
   useEffect(() => {
-    if (!canViewAllBusinesses && selectedBusinessId === 'all') {
-      if (accessibleBusinesses.length > 0) {
-        setSelectedBusinessId(accessibleBusinesses[0].id);
-      }
-    } else if (
-      selectedBusinessId !== 'all' &&
-      !accessibleBusinesses.some((b) => b.id === selectedBusinessId)
-    ) {
-      if (canViewAllBusinesses) {
-        setSelectedBusinessId('all');
-      } else if (accessibleBusinesses.length > 0) {
-        setSelectedBusinessId(accessibleBusinesses[0].id);
-      }
-    }
-  }, [user, canViewAllBusinesses, accessibleBusinesses, selectedBusinessId]);
+    if (accessibleBusinesses.length === 0) return;
+    const has = (id: string | null) => Boolean(id) && accessibleBusinesses.some((b) => b.id === id);
+    const saved = localStorage.getItem(`${STORAGE_KEY}_${effectiveOrgId}`);
+    const next = has(saved) ? (saved as string) : has(selectedBusinessId) ? selectedBusinessId : accessibleBusinesses[0].id;
+    if (next !== selectedBusinessId) setSelectedBusinessIdState(next);
+    if (next !== saved) localStorage.setItem(`${STORAGE_KEY}_${effectiveOrgId}`, next);
+  }, [effectiveOrgId, accessibleBusinesses, selectedBusinessId]);
 
   const addWorkspace = (data: { name: string; description?: string; color?: string }) => {
     if (!user) return;

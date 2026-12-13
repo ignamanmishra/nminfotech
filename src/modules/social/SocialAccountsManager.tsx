@@ -7,7 +7,7 @@ import {
   startFacebookOAuthPopup,
   fetchFacebookUserAndPages,
 } from '@/services/integrations/facebookOAuthService';
-import { getOrgGmbStateFromSupabase } from '@/services/saas/superAdminService';
+import { fetchGmbState } from '@/services/api/gmb';
 import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import {
   detectTwoDayInactivity,
@@ -43,6 +43,7 @@ import {
   AlertTriangle,
   Settings,
 } from 'lucide-react';
+import { PageHero } from '@/components/ui/PageHero';
 
 export interface ConnectedSocialAccount {
   id: string;
@@ -485,8 +486,8 @@ export const SocialAccountsManager: React.FC = () => {
 
     // 4. Load GMB Locations strictly from Supabase
     try {
-      const sbGmb = await getOrgGmbStateFromSupabase(effectiveOrgId);
-      for (const loc of sbGmb.gmbLocations || []) {
+      const sbGmb = await fetchGmbState(effectiveOrgId);
+      for (const loc of sbGmb.locations) {
         mergedAccounts.push({
           id: `gmb-${loc.id}`,
           platform: 'google_business',
@@ -737,22 +738,12 @@ export const SocialAccountsManager: React.FC = () => {
   return (
     <div className="space-y-5 pb-10">
       {/* Clean Header Bar */}
-      <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-emerald-500 via-teal-500 to-orange-500 text-white flex items-center justify-center shadow-sm shrink-0">
-            <Share2 className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-              Social Media Hub &amp; Live Content Analytics
-            </h1>
-            <p className="text-xs text-slate-500 font-medium">
-              Connected Facebook, Instagram, YouTube &amp; GMB insights — Day / Month / Year posts, Reels &amp; Reach
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+      <PageHero
+        icon={<Share2 className="w-7 h-7" />}
+        title={<>Social Media Hub &amp; Live Content Analytics</>}
+        subtitle={<>Connected Facebook, Instagram, YouTube &amp; GMB insights — Day / Month / Year posts, Reels &amp; Reach</>}
+        actions={
+          <>
           <select
             value={unitFilter}
             onChange={(e) => setUnitFilter(e.target.value)}
@@ -782,7 +773,7 @@ export const SocialAccountsManager: React.FC = () => {
               const res = await launchGoogleLogin(undefined, effectiveOrgId);
               if (res.success) loadConnectedAccountsAndPosts();
             }}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-colors cursor-pointer"
           >
             + Connect Google / YT
           </button>
@@ -790,7 +781,7 @@ export const SocialAccountsManager: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsSettingsOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
           >
             <Settings className="w-3.5 h-3.5" />
             <span>Escalation Settings</span>
@@ -804,8 +795,10 @@ export const SocialAccountsManager: React.FC = () => {
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Sync Live</span>
           </button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {notice && (
         <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-between">
@@ -900,7 +893,7 @@ export const SocialAccountsManager: React.FC = () => {
             onClick={handleTriggerSocialEscalation}
             className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer"
           >
-            Dispatch Escalation Email
+            Notify my team
           </button>
         </div>
       )}
@@ -909,7 +902,7 @@ export const SocialAccountsManager: React.FC = () => {
       <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
               12-Month Upload Volume Comparison (Facebook vs Instagram vs YouTube)
             </h3>
             <p className="text-[11px] text-slate-500">
@@ -985,7 +978,7 @@ export const SocialAccountsManager: React.FC = () => {
 
               {latestPost.latestComments.length > 0 && (
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     Recent Comments
                   </div>
                   {latestPost.latestComments.map((c) => (

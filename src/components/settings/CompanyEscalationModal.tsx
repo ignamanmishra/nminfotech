@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CompanyEscalationConfig,
   DEFAULT_ESCALATION_CONFIG,
   getCompanyEscalationConfig,
   saveCompanyEscalationConfig,
 } from '@/services/integrations/escalationService';
-import { requestGmailSenderVerification } from '@/services/integrations/googleAuth';
+import { gmbApi } from '@/services/api/gmb';
 import {
   BellRing,
   CheckCircle2,
@@ -37,11 +38,16 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isVerifyingGmail, setIsVerifyingGmail] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [senderEmail, setSenderEmail] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     let mounted = true;
     setIsLoading(true);
+    gmbApi
+      .emailSender(organizationId)
+      .then((res) => mounted && setSenderEmail(res.email))
+      .catch(() => mounted && setSenderEmail(null));
     getCompanyEscalationConfig(organizationId)
       .then((cfg) => {
         if (mounted) setConfig(cfg);
@@ -77,20 +83,16 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
     }));
   };
 
+  // Full-page Google sign-in: the server keeps the permission, so alerts go out even when nobody is online.
   const handleVerifyGmailSender = async () => {
     setIsVerifyingGmail(true);
     setStatusMsg(null);
     try {
-      const res = await requestGmailSenderVerification(undefined, organizationId);
-      if (res.success && res.email) {
-        const next = { ...config, verifiedSenderEmail: res.email };
-        setConfig(next);
-        await saveCompanyEscalationConfig(organizationId, next);
-        setStatusMsg(`Verified Gmail sender connected: ${res.email}`);
-      } else {
-        setStatusMsg(res.error || 'Gmail verification failed.');
-      }
-    } finally {
+      await saveCompanyEscalationConfig(organizationId, config);
+      const { authUrl } = await gmbApi.startSenderVerification(organizationId, `${window.location.origin}/accounts/gmb`);
+      window.location.assign(authUrl);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Could not start Google verification.');
       setIsVerifyingGmail(false);
     }
   };
@@ -110,8 +112,8 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
@@ -121,7 +123,7 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
             <div>
               <h3 className="text-base font-bold text-slate-900">{title}</h3>
               <p className="text-xs text-slate-500">
-                Configure company-wise Gmail sender verification, escalation recipients, and 2-day inactivity alerts.
+                Sender email, who receives alerts, and when.
               </p>
             </div>
           </div>
@@ -140,30 +142,31 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
 
           {/* Company Escalation & Email Engine */}
           <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-rose-600" />
-                  <span>Escalation Email & Google Auth Sender</span>
-                </h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Har company apna Gmail verify karke escalation emails aur 2-day inactivity alerts automatic bhej sakti hai.
+            <div
+              className={`rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 text-white bg-gradient-to-r ${
+                senderEmail ? 'from-emerald-600 to-teal-500' : 'from-[#3730a3] to-[#8b5cf6]'
+              }`}
+            >
+              <span className="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+                {senderEmail ? <ShieldCheck className="w-6 h-6" /> : <Mail className="w-6 h-6" />}
+              </span>
+              <div className="flex-1 min-w-0">
+                <p className="text-base font-bold break-words">
+                  {senderEmail ? `Alerts are sent from ${senderEmail}` : 'Choose the email your alerts come from'}
+                </p>
+                <p className="text-sm text-white/85">
+                  {senderEmail
+                    ? 'Every contact below receives the alert from this address.'
+                    : 'Verify your company Gmail once. Until then alerts come from the platform address.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleVerifyGmailSender}
                 disabled={isVerifyingGmail}
-                className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-300 text-xs font-bold text-slate-800 inline-flex items-center gap-2 shadow-2xs cursor-pointer"
+                className="min-h-[44px] px-5 rounded-2xl bg-white text-slate-900 text-sm font-bold shrink-0 cursor-pointer disabled:opacity-60"
               >
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                <span>
-                  {isVerifyingGmail
-                    ? 'Verifying...'
-                    : config.verifiedSenderEmail
-                    ? `Verified: ${config.verifiedSenderEmail}`
-                    : 'Verify Company Gmail (Google Auth)'}
-                </span>
+                {isVerifyingGmail ? 'Opening Google…' : senderEmail ? 'Change email' : 'Verify with Google'}
               </button>
             </div>
 
@@ -177,7 +180,7 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
             {/* Recipient Emails */}
             <div className="space-y-2">
               <label className="text-xs font-bold text-slate-700">
-                Escalation Recipient Emails (Company Management / Department Heads)
+                Who should receive alerts?
               </label>
               <div className="flex gap-2">
                 <input
@@ -289,14 +292,15 @@ export const CompanyEscalationModal: React.FC<CompanyEscalationModalProps> = ({
                 type="button"
                 onClick={handleSave}
                 disabled={isSaving}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#5B5BF6] to-[#8B5CF6] text-white text-sm font-bold cursor-pointer min-h-[44px]"
               >
-                {isSaving ? 'Saving...' : 'Save Escalation & Email Settings'}
+                {isSaving ? 'Saving...' : 'Save alert settings'}
               </button>
             </div>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

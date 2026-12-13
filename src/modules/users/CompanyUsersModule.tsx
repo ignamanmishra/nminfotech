@@ -15,14 +15,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import {
   CompanySubUser,
+  OrganizationInvitation,
   getCompanySubUsers,
   createCompanySubUser,
   deleteCompanySubUser,
   updateCompanySubUserPermissions,
+  getOrganizationInvitations,
+  createOrganizationInvitation,
+  revokeOrganizationInvitation,
 } from '@/services/saas/companyUserService';
 import { UserRole, PermissionKey, ROLE_PERMISSIONS } from '@/types/auth';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { PageHero } from '@/components/ui/PageHero';
 
 const ALL_AVAILABLE_PERMISSIONS: { key: PermissionKey; label: string; group: string }[] = [
   { key: 'dashboard.view', label: 'View Analytics Dashboard', group: 'Dashboard' },
@@ -52,8 +57,13 @@ export const CompanyUsersModule: React.FC = () => {
   const orgId = user?.organizationId || 'org-sbh-group';
 
   const [subUsers, setSubUsers] = useState<CompanySubUser[]>([]);
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showEmailInviteModal, setShowEmailInviteModal] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteFullName, setInviteFullName] = useState('');
+  const [inviteRole, setInviteRole] = useState<UserRole>('marketing_manager');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Form states for creating new user
@@ -74,8 +84,12 @@ export const CompanyUsersModule: React.FC = () => {
 
   const loadUsers = async () => {
     setLoading(true);
-    const users = await getCompanySubUsers(orgId);
+    const [users, invites] = await Promise.all([
+      getCompanySubUsers(orgId),
+      getOrganizationInvitations(orgId),
+    ]);
     setSubUsers(users);
+    setInvitations(invites);
     setLoading(false);
   };
 
@@ -178,6 +192,40 @@ export const CompanyUsersModule: React.FC = () => {
     }
   };
 
+  const handleSendEmailInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setModalError('');
+    if (!inviteEmail.trim()) {
+      setModalError('Email address is required.');
+      return;
+    }
+    setIsSubmitting(true);
+    const res = await createOrganizationInvitation(orgId, {
+      email: inviteEmail.trim().toLowerCase(),
+      fullName: inviteFullName.trim() || undefined,
+      role: inviteRole,
+      assignedBusinessIds: selectedWorkspaces,
+    });
+    setIsSubmitting(false);
+    if (!res.success) {
+      setModalError(res.error || 'Failed to send invitation.');
+      return;
+    }
+    setShowEmailInviteModal(false);
+    setInviteEmail('');
+    setInviteFullName('');
+    setSuccessToast(`Invitation recorded for ${inviteEmail.trim().toLowerCase()}`);
+    loadUsers();
+    setTimeout(() => setSuccessToast(''), 4000);
+  };
+
+  const handleRevokeInvite = async (id: string) => {
+    const ok = await revokeOrganizationInvitation(id);
+    if (ok) {
+      setInvitations((prev) => prev.map((inv) => (inv.id === id ? { ...inv, status: 'REVOKED' } : inv)));
+    }
+  };
+
   const filteredUsers = subUsers.filter(
     (u) =>
       u.fullName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -199,30 +247,36 @@ export const CompanyUsersModule: React.FC = () => {
       )}
 
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Badge variant="info" className="text-[10px] uppercase font-bold tracking-wider">
-              Company Administration
-            </Badge>
-            <span className="text-xs text-slate-400">• Multi-User Access Control</span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Team Members & Seat Management</h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Create operator accounts for your company, assign unit permissions, and restrict access per employee.
-          </p>
-        </div>
-
-        <Button
-          onClick={() => {
-            setModalError('');
-            setShowInviteModal(true);
-          }}
-          className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm"
-        >
-          <UserPlus className="w-4 h-4" /> Add Team Member
-        </Button>
-      </div>
+      <PageHero
+        eyebrow="Company administration"
+        icon={<UserPlus className="w-7 h-7" />}
+        title={<>Team Members & Seat Management</>}
+        subtitle={<>Create operator accounts for your company, assign unit permissions, and restrict access per employee.</>}
+        actions={
+          <>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setModalError('');
+              setShowEmailInviteModal(true);
+            }}
+            className="text-xs font-semibold flex items-center gap-1.5"
+          >
+            <Mail className="w-4 h-4 text-[#5B5BF6]" /> Send Invite
+          </Button>
+          <Button
+            onClick={() => {
+              setModalError('');
+              setShowInviteModal(true);
+            }}
+            className="bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+          >
+            <UserPlus className="w-4 h-4" /> Add Team Member
+          </Button>
+        
+          </>
+        }
+      />
 
       {/* Overview Stats Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -305,11 +359,11 @@ export const CompanyUsersModule: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-2">
                       <h4 className="font-bold text-sm text-slate-900">{member.fullName}</h4>
-                      <Badge variant="default" className="text-[10px] capitalize">
+                      <Badge variant="default" className="text-[11px] capitalize">
                         {member.role.replace('_', ' ')}
                       </Badge>
                       {member.isCompanyAdmin && (
-                        <span className="text-[9px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded font-semibold">
+                        <span className="text-[11px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 rounded font-semibold">
                           Admin
                         </span>
                       )}
@@ -350,6 +404,113 @@ export const CompanyUsersModule: React.FC = () => {
           })
         )}
       </div>
+
+      {/* Pending & Recent Invitations */}
+      {invitations.length > 0 && (
+        <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <Mail className="w-4 h-4 text-[#5B5BF6]" />
+              Organization Invitations ({invitations.length})
+            </h2>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {invitations.map((inv) => (
+              <div key={inv.id} className="py-2.5 flex items-center justify-between gap-4 text-xs">
+                <div>
+                  <span className="font-semibold text-slate-800">{inv.email}</span>
+                  {inv.fullName && <span className="text-slate-500 ml-1.5">({inv.fullName})</span>}
+                  <div className="text-[11px] text-slate-400">
+                    Role: <span className="capitalize">{inv.role.replace('_', ' ')}</span> • Expires{' '}
+                    {new Date(inv.expiresAt).toLocaleDateString()}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={inv.status === 'PENDING' ? 'warning' : inv.status === 'ACCEPTED' ? 'success' : 'default'}>
+                    {inv.status}
+                  </Badge>
+                  {inv.status === 'PENDING' && (
+                    <button
+                      onClick={() => handleRevokeInvite(inv.id)}
+                      className="text-[11px] font-semibold text-rose-600 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-rose-50"
+                    >
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Email Invite Modal */}
+      {showEmailInviteModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-[#5B5BF6] text-white flex items-center justify-center">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <h3 className="text-base font-bold text-slate-900">Invite Team Member</h3>
+              </div>
+              <button onClick={() => setShowEmailInviteModal(false)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {modalError && (
+              <div className="mb-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                {modalError}
+              </div>
+            )}
+            <form onSubmit={handleSendEmailInvite} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Work Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="teammate@company.com"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={inviteFullName}
+                  onChange={(e) => setInviteFullName(e.target.value)}
+                  placeholder="Optional"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Role</label>
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as UserRole)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                >
+                  <option value="marketing_manager">Marketing Manager</option>
+                  <option value="social_media_executive">Social Media Executive</option>
+                  <option value="analyst">Analyst</option>
+                  <option value="business_manager">Company / Business Manager</option>
+                </select>
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <Button type="button" variant="secondary" onClick={() => setShowEmailInviteModal(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isSubmitting} className="bg-[#5B5BF6] hover:bg-[#4A47E0] text-white">
+                  {isSubmitting ? 'Sending...' : 'Create Invitation'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal 1: Add Team Member */}
       {showInviteModal && (

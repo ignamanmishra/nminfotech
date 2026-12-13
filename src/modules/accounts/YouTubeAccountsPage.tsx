@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -8,16 +8,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import { launchGoogleLogin, getOrgGoogleToken, YouTubeDiscoveredChannel } from '@/services/integrations/googleAuth';
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  Cell,
-} from 'recharts';
-import {
   CheckCircle2,
   ExternalLink,
   Plus,
@@ -26,8 +16,10 @@ import {
   Youtube,
   Play,
   X,
-  TrendingUp,
+  Video,
 } from 'lucide-react';
+import { ConnectedDialog, ConnectedSummary } from '@/components/ui/AccountDialogs';
+import { PageHero } from '@/components/ui/PageHero';
 
 export interface YouTubeChannelItem {
   id: string;
@@ -53,14 +45,21 @@ export interface YouTubeVideoItem {
 }
 
 export const YouTubeAccountsPage: React.FC = () => {
-  const { businesses, selectedBusinessId } = useBusiness();
+  const { businesses, selectedBusinessId, setSelectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
-  const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId);
+  const unitFilter = selectedBusinessId;
+  const setUnitFilter = setSelectedBusinessId;
+  const [connected, setConnected] = useState<ConnectedSummary | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
-  const storageKey = `nm_youtube_channels_${user?.organizationId || 'default'}`;
+  const effectiveOrgId =
+    (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
+    user?.organizationId ||
+    'default';
+
+  const storageKey = `nm_youtube_channels_${effectiveOrgId}`;
   const [channels, setChannels] = useState<YouTubeChannelItem[]>(() => {
     try {
       const saved = localStorage.getItem(storageKey);
@@ -111,7 +110,7 @@ export const YouTubeAccountsPage: React.FC = () => {
   }, [isSyncingStats, isConnecting, setPageDataLoading]);
 
   const fetchYouTubeVideos = useCallback(async () => {
-    const token = getOrgGoogleToken(user?.organizationId);
+    const token = getOrgGoogleToken(effectiveOrgId);
     if (!token || filteredChannels.length === 0) {
       setRecentVideos([]);
       return;
@@ -165,29 +164,19 @@ export const YouTubeAccountsPage: React.FC = () => {
         // ignore per-channel error
       }
     }
-    items.sort((a, b) => new Date(a.publishedAt).getTime() - new Date(b.publishedAt).getTime());
+    items.sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
     setRecentVideos(items);
-  }, [filteredChannels.length, user?.organizationId]);
+  }, [filteredChannels.length, effectiveOrgId]);
 
   useEffect(() => {
     fetchYouTubeVideos();
   }, [fetchYouTubeVideos]);
 
-  const videoTrendData = useMemo(() => {
-    return recentVideos.slice(-15).map((v, idx, arr) => ({
-      label: new Date(v.publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-      title: v.title,
-      views: v.views,
-      likes: v.likes,
-      isUp: idx === 0 ? true : v.views >= arr[idx - 1].views,
-    }));
-  }, [recentVideos]);
-
   const handleLaunchGoogleLogin = async () => {
     setIsConnecting(true);
     setYoutubeApiError(null);
     try {
-      const res = await launchGoogleLogin(undefined, user?.organizationId);
+      const res = await launchGoogleLogin(undefined, effectiveOrgId);
       if (!res.success) {
         setYoutubeApiError(res.error || 'Google OAuth cancelled or failed.');
         return;
@@ -228,7 +217,7 @@ export const YouTubeAccountsPage: React.FC = () => {
     if (chosen.length === 0) return;
 
     const newItems: YouTubeChannelItem[] = chosen.map((ch) => {
-      const unitId = channelUnitMap[ch.id] || businesses[0]?.id || 'main';
+      const unitId = channelUnitMap[ch.id] || (unitFilter !== 'all' ? unitFilter : businesses[0]?.id) || 'main';
       const assignedBiz = businesses.find((b) => b.id === unitId);
       return {
         id: ch.id,
@@ -251,12 +240,15 @@ export const YouTubeAccountsPage: React.FC = () => {
     });
 
     setIsSelectorModalOpen(false);
-    setSuccessToast(`Connected ${newItems.length} YouTube Channel(s) with live stats!`);
-    setTimeout(() => setSuccessToast(null), 4000);
+    setConnected({
+      title: 'YouTube channel connected',
+      unitName: businesses.find((b) => b.id === selectedBusinessId)?.name || 'your company',
+      accounts: newItems.map((i) => i.channelTitle),
+    });
   };
 
   const handleRefreshYouTubeStats = async () => {
-    const token = getOrgGoogleToken(user?.organizationId);
+    const token = getOrgGoogleToken(effectiveOrgId);
     if (!token) {
       handleLaunchGoogleLogin();
       return;
@@ -316,29 +308,18 @@ export const YouTubeAccountsPage: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center font-bold">
-              <Youtube className="w-5 h-5" />
-            </span>
-            <h1 className="text-2xl font-bold text-slate-900">YouTube Channels</h1>
-            <Badge variant="danger" className="text-xs">
-              Google YouTube Data API v3
-            </Badge>
-          </div>
-          <p className="text-sm text-slate-500 mt-1">
-            Connect verified YouTube Channels, track subscriber growth, and monitor video view analytics per unit.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
+      <PageHero
+        eyebrow="YouTube · Data API v3"
+        icon={<Youtube className="w-7 h-7" />}
+        title={<>YouTube Channels</>}
+        subtitle={<>Connect verified YouTube Channels, track subscriber growth, and monitor video view analytics per unit.</>}
+        actions={
+          <>
           <select
             value={unitFilter}
             onChange={(e) => setUnitFilter(e.target.value)}
             className="text-xs font-medium border border-slate-200 bg-white text-slate-700 rounded-lg px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-red-500"
           >
-            <option value="all">All Workspace Units</option>
             {businesses.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -364,76 +345,79 @@ export const YouTubeAccountsPage: React.FC = () => {
             {!isConnecting && <Plus className="w-4 h-4" />}
             {isConnecting ? 'Connecting via Google...' : 'Connect YouTube Channel'}
           </Button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {/* Vibrant Colourful Matrix KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="p-5 rounded-2xl bg-gradient-to-br from-rose-500 via-red-500 to-orange-500 text-white shadow-md shadow-red-500/20 fluent-card-hover">
           <div className="text-[11px] font-bold uppercase tracking-wider text-rose-50">Connected Channels</div>
-          <div className="text-3xl font-black font-mono mt-1">{filteredChannels.length}</div>
+          <div className="text-3xl font-bold font-mono mt-1">{filteredChannels.length}</div>
           <div className="text-[11px] text-rose-50/90 mt-1">Assigned to units</div>
         </div>
         <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-500/20 fluent-card-hover">
           <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-50">Total Subscribers</div>
-          <div className="text-3xl font-black font-mono mt-1">
+          <div className="text-3xl font-bold font-mono mt-1">
             {filteredChannels.reduce((s, c) => s + c.subscriberCount, 0).toLocaleString('en-IN')}
           </div>
           <div className="text-[11px] text-emerald-50/90 mt-1">Live YouTube Data API v3</div>
         </div>
         <div className="p-5 rounded-2xl bg-gradient-to-br from-orange-500 via-amber-500 to-orange-400 text-white shadow-md shadow-orange-500/20 fluent-card-hover">
           <div className="text-[11px] font-bold uppercase tracking-wider text-orange-50">Total Videos</div>
-          <div className="text-3xl font-black font-mono mt-1">
+          <div className="text-3xl font-bold font-mono mt-1">
             {filteredChannels.reduce((s, c) => s + c.videoCount, 0).toLocaleString('en-IN')}
           </div>
           <div className="text-[11px] text-orange-50/90 mt-1">Uploaded across channels</div>
         </div>
         <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-violet-500 text-white shadow-md shadow-indigo-500/20 fluent-card-hover">
           <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-50">Total Channel Views</div>
-          <div className="text-3xl font-black font-mono mt-1">
+          <div className="text-3xl font-bold font-mono mt-1">
             {filteredChannels.reduce((s, c) => s + c.viewCount, 0).toLocaleString('en-IN')}
           </div>
           <div className="text-[11px] text-indigo-50/90 mt-1">Cumulative video views</div>
         </div>
       </div>
 
-      {/* YouTube Views & Uploads Up-Down Live Graph */}
+      {/* YouTube Recent Videos & Shorts List (Graph hidden per requirement) */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3 mb-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-red-600" />
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-              YouTube Video &amp; Shorts Performance Up-Down Graph (Live API)
+            <Video className="w-4 h-4 text-red-600" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Recent YouTube Videos &amp; Shorts
             </h3>
           </div>
           <span className="text-[11px] font-bold text-slate-500">
             {recentVideos.length} Recent Uploads • {recentVideos.filter((v) => v.isShort).length} Shorts
           </span>
         </div>
-        {videoTrendData.length === 0 ? (
+        {recentVideos.length === 0 ? (
           <div className="py-8 text-center text-xs text-slate-400">
-            Connect your YouTube channel or click <b>Sync Stats</b> to load live video &amp; shorts view trends.
+            Connect your YouTube channel or click <b>Sync Stats</b> to load recent videos &amp; shorts.
           </div>
         ) : (
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={videoTrendData} margin={{ top: 8, right: 12, left: -10, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="label" tick={{ fontSize: 10, fill: '#64748b' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#64748b' }} />
-                <Tooltip
-                  formatter={(value: any, _name: any, props: any) => [
-                    `${Number(value).toLocaleString('en-IN')} views (Likes: ${props?.payload?.likes || 0})`,
-                    props?.payload?.title || 'Video',
-                  ]}
-                />
-                <Bar dataKey="views" radius={[5, 5, 0, 0]}>
-                  {videoTrendData.map((entry, idx) => (
-                    <Cell key={`yt-cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {recentVideos.slice(0, 12).map((v) => (
+              <div
+                key={v.id}
+                className="p-3.5 rounded-xl border border-slate-100 bg-slate-50/50 flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-bold text-slate-800 line-clamp-2">{v.title}</p>
+                  {v.isShort && (
+                    <Badge variant="info" className="text-[11px] shrink-0">
+                      Short
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-2 border-t border-slate-100">
+                  <span>{v.views.toLocaleString('en-IN')} views • {v.likes.toLocaleString('en-IN')} likes</span>
+                  <span>{new Date(v.publishedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -487,22 +471,22 @@ export const YouTubeAccountsPage: React.FC = () => {
                       <p className="text-[11px] text-slate-500">{channel.customUrl || '@channel'}</p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
+                  <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
                     <CheckCircle2 className="w-2.5 h-2.5" /> Connected
                   </span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 rounded-xl p-2.5 mb-4 text-xs">
                   <div>
-                    <span className="text-[10px] text-slate-400 block">Subscribers</span>
+                    <span className="text-[11px] text-slate-400 block">Subscribers</span>
                     <span className="font-bold text-slate-900">{channel.subscriberCount.toLocaleString('en-IN')}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block">Videos</span>
+                    <span className="text-[11px] text-slate-400 block">Videos</span>
                     <span className="font-bold text-slate-900">{channel.videoCount}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 block">Total Views</span>
+                    <span className="text-[11px] text-slate-400 block">Total Views</span>
                     <span className="font-bold text-slate-900">{(channel.viewCount / 1000).toFixed(1)}k</span>
                   </div>
                 </div>
@@ -592,7 +576,7 @@ export const YouTubeAccountsPage: React.FC = () => {
                     </label>
 
                     <select
-                      value={channelUnitMap[ch.id] || businesses[0]?.id || 'main'}
+                      value={channelUnitMap[ch.id] || selectedBusinessId || businesses[0]?.id || 'main'}
                       onChange={(e) =>
                         setChannelUnitMap((prev) => ({ ...prev, [ch.id]: e.target.value }))
                       }
@@ -625,6 +609,7 @@ export const YouTubeAccountsPage: React.FC = () => {
           </div>
         </div>
       )}
+      <ConnectedDialog summary={connected} onClose={() => setConnected(null)} />
     </PageContainer>
   );
 };

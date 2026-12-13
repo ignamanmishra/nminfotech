@@ -1,12 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PageContainer } from '@/layouts/PageContainer';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { CompanyEscalationModal } from '@/components/settings/CompanyEscalationModal';
 import { useBusiness } from '@/hooks/useBusiness';
-import { useAuth } from '@/hooks/useAuth';
 import { useNavigationLoading } from '@/contexts/NavigationLoadingContext';
 import {
   ResponsiveContainer,
@@ -19,12 +19,6 @@ import {
   Cell,
 } from 'recharts';
 import {
-  fetchGmbReviews,
-  replyToGmbReview,
-  launchGoogleLogin,
-  getOrgGoogleToken,
-} from '@/services/integrations/googleAuth';
-import {
   Star,
   CheckCircle2,
   AlertTriangle,
@@ -35,100 +29,165 @@ import {
   Sparkles,
   Bot,
   Mail,
-  HelpCircle,
-  TrendingUp,
-  Calendar,
-  BarChart2,
   RefreshCw,
-  MapPin,
   Settings,
   ExternalLink,
+  Search,
 } from 'lucide-react';
-import {
-  dispatchEscalationAlert,
-  getCompanyEscalationConfig,
-} from '@/services/integrations/escalationService';
 import {
   fetchReviews,
   createReview,
   submitReviewReply,
   GoogleReviewRecord,
 } from '@/services/api/reviews';
+import { gmbApi, useGmbOrgId, useGmbState, profilesForUnit } from '@/services/api/gmb';
+import { Toast, useToast } from '@/components/ui/Toast';
 import {
   analyzeReviewAndGenerateReply,
   AIReviewAnalysis,
 } from '@/services/ai/googleReviewsAI';
-import { getOrgGmbStateFromSupabase } from '@/services/saas/superAdminService';
+
+const AUTO_SYNC_MS = 5 * 60 * 1000;
+
+const formatDate = (iso: string) =>
+  iso
+    ? new Date(iso).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' })
+    : 'Recent';
+
+export function isGoogleAuthCredentialError(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes('invalid authentication credentials') ||
+    lower.includes('expected oauth 2 access token') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('invalid_token') ||
+    lower.includes('401')
+  );
+}
+
+const formatDateTime = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+const timeTaken = (from?: string, to?: string) => {
+  const minutes = from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 60000) : -1;
+  if (minutes < 0) return '';
+  if (minutes < 60) return ` · after ${minutes} min`;
+  if (minutes < 48 * 60) return ` · after ${Math.round(minutes / 60)} h`;
+  return ` · after ${Math.round(minutes / 1440)} days`;
+};
 
 export const GoogleReviews: React.FC = () => {
   const navigate = useNavigate();
   const { selectedBusinessId, businesses } = useBusiness();
-  const { user } = useAuth();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const effectiveOrgId =
-    (user?.isSuperAdmin ? localStorage.getItem('nm_active_desk_org_id') : null) ||
-    user?.organizationId ||
-    'default';
-
-  const [reviews, setReviews] = useState<GoogleReviewRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isSyncingGmb, setIsSyncingGmb] = useState(false);
+  const effectiveOrgId = useGmbOrgId();
+  const { data: gmb, isLoading: isLoadingGmb, error: gmbLoadError, refresh } = useGmbState(effectiveOrgId);
+  const manualQuery = useQuery({
+    queryKey: ['manual-reviews', effectiveOrgId],
+    queryFn: () => fetchReviews(undefined, effectiveOrgId),
+    enabled: Boolean(effectiveOrgId),
+  });
+  const loading = isLoadingGmb || manualQuery.isLoading;
   const { setPageDataLoading } = useNavigationLoading();
 
   useEffect(() => {
-    setPageDataLoading(loading || isSyncingGmb);
+    setPageDataLoading(loading);
     return () => setPageDataLoading(false);
-  }, [loading, isSyncingGmb, setPageDataLoading]);
+  }, [loading, setPageDataLoading]);
+
   const [isRunningAutoReply, setIsRunningAutoReply] = useState(false);
-  const [autoReplyToast, setAutoReplyToast] = useState<string | null>(null);
-  const [gmbSyncError, setGmbSyncError] = useState<string | null>(null);
-  const [gmbExternalNames, setGmbExternalNames] = useState<Record<string, string>>({});
-  const [connectedProfiles, setConnectedProfiles] = useState<
-    Array<{ id: string; externalLocationId: string; locationName: string; address?: string; assignedBusinessId?: string }>
-  >([]);
-  const [unitFilter, setUnitFilter] = useState<string>(selectedBusinessId || 'all');
+  const { toast, showToast, clearToast } = useToast();
+  const unitFilter = selectedBusinessId;
   const [filterRating, setFilterRating] = useState('all');
   const [timeFilter, setTimeFilter] = useState<
     'overall' | 'today' | 'yesterday' | 'week' | 'month' | 'last_month' | 'year' | 'year_to_year'
   >('overall');
   const [aiDrafts, setAiDrafts] = useState<Record<string, string>>({});
-  const [departmentEmailDispatched, setDepartmentEmailDispatched] = useState<Record<string, { sentAt: string; email: string }>>({});
+  const [searchParams] = useSearchParams();
+  const [searchText, setSearchText] = useState(searchParams.get('q') || '');
+  useEffect(() => setSearchText(searchParams.get('q') || ''), [searchParams]);
+  const [dispatchingEscalationId, setDispatchingEscalationId] = useState<string | null>(null);
+
+  const aiAutoPilot = gmb?.autoPilot ?? true;
+  const departmentEmailDispatched = gmb?.deptEscalations ?? {};
+  const escalatedAlertSent = gmb?.escalatedIds ?? {};
+  const unitProfiles = useMemo(
+    () => profilesForUnit(gmb?.locations ?? [], selectedBusinessId, businesses).filter((p) => p.isLinked),
+    [gmb?.locations, selectedBusinessId, businesses]
+  );
+  const googleReviewIds = useMemo(() => new Set((gmb?.reviews ?? []).map((r) => r.id)), [gmb?.reviews]);
+  const syncError = unitProfiles.find((p) => p.syncError && !isGoogleAuthCredentialError(p.syncError))?.syncError;
+
+  // Saved Google reviews of this unit's profiles, plus reviews entered by hand.
+  const reviews = useMemo<GoogleReviewRecord[]>(() => {
+    const names = new Map(unitProfiles.map((p) => [p.id, p.locationName]));
+    const fromGoogle = (gmb?.reviews ?? [])
+      .filter((r) => names.has(r.locationId))
+      .map<GoogleReviewRecord>((r) => ({
+        id: r.id,
+        businessId: r.locationId,
+        businessName: names.get(r.locationId) || 'Google Business Profile',
+        reviewerName: r.reviewerName,
+        rating: r.rating,
+        text: r.text,
+        date: formatDate(r.createdAt),
+        sentiment: r.rating >= 4 ? 'positive' : r.rating === 3 ? 'neutral' : 'negative',
+        status: r.replyText ? 'published' : 'unanswered',
+        replyText: r.replyText,
+        receivedAt: r.createdAt,
+        repliedAt: r.repliedAt,
+      }));
+    return [...fromGoogle, ...(manualQuery.data ?? []).filter((r) => r.businessId === selectedBusinessId)];
+  }, [gmb?.reviews, manualQuery.data, unitProfiles, selectedBusinessId]);
+
+  // Server-side sync with the stored refresh token; the server skips profiles synced recently.
+  const isConnected = gmb?.isConnected ?? false;
+  const syncingRef = useRef(false);
+  const syncNow = async (force = false) => {
+    if (!effectiveOrgId || syncingRef.current) return;
+    syncingRef.current = true;
+    try {
+      const res = await gmbApi.syncReviews(effectiveOrgId, force);
+      if (res.synced > 0 || res.escalated > 0 || force) await refresh();
+    } catch (err) {
+      if (force) showToast(err instanceof Error ? err.message : 'Review sync failed', 'error');
+    } finally {
+      syncingRef.current = false;
+    }
+  };
 
   useEffect(() => {
-    setUnitFilter(selectedBusinessId || 'all');
-  }, [selectedBusinessId]);
+    if (!isConnected) return;
+    syncNow();
+    const timer = setInterval(() => syncNow(), AUTO_SYNC_MS);
+    return () => clearInterval(timer);
+  }, [isConnected, effectiveOrgId]);
 
-  // AI Automation Settings (persisted per company)
-  const [aiAutoPilot, setAiAutoPilot] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(`nm_gmb_autopilot_${effectiveOrgId}`);
-      return saved === null ? true : saved === 'true';
-    } catch {
-      return true;
-    }
-  });
-  const [isApiGuideOpen, setIsApiGuideOpen] = useState(false);
-
+  // Auto-Pilot prepares drafts for 1-3 star reviews. Publishing always waits for a click.
+  const draftedRef = useRef(new Set<string>());
   useEffect(() => {
-    try {
-      localStorage.setItem(`nm_gmb_autopilot_${effectiveOrgId}`, String(aiAutoPilot));
-    } catch {
-      // ignore
+    if (!aiAutoPilot) return;
+    const fresh = reviews.filter(
+      (r) => r.status === 'unanswered' && r.rating <= 3 && !draftedRef.current.has(r.id)
+    );
+    if (fresh.length === 0) return;
+    const drafts: Record<string, string> = {};
+    for (const rev of fresh) {
+      draftedRef.current.add(rev.id);
+      drafts[rev.id] = analyzeReviewAndGenerateReply({
+        reviewerName: rev.reviewerName,
+        rating: rev.rating,
+        text: rev.text,
+        businessName: rev.businessName,
+      }).suggestedReply;
     }
-  }, [aiAutoPilot, effectiveOrgId]);
+    setAiDrafts((prev) => ({ ...drafts, ...prev }));
+  }, [reviews, aiAutoPilot]);
 
   // Add Review Modal
   const monthlyTrend = useMemo(() => {
     const now = new Date();
-    const unitProfileIds = new Set(
-      connectedProfiles
-        .filter((p) => unitFilter === 'all' || p.assignedBusinessId === unitFilter || p.id === unitFilter)
-        .map((p) => p.id)
-    );
-    const scoped = reviews.filter((r) => {
-      if (unitFilter === 'all') return true;
-      return r.businessId === unitFilter || unitProfileIds.has(r.businessId);
-    });
+    const scoped = reviews;
 
     type Bucket = { key: string; label: string; count: number; replied: number; pending: number };
     const buckets: Bucket[] = [];
@@ -219,7 +278,7 @@ export const GoogleReviews: React.FC = () => {
       ...b,
       isUp: idx === 0 ? true : b.count >= buckets[idx - 1].count,
     }));
-  }, [reviews, unitFilter, timeFilter, connectedProfiles]);
+  }, [reviews, timeFilter]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reviewerName, setReviewerName] = useState('');
@@ -232,210 +291,21 @@ export const GoogleReviews: React.FC = () => {
   const [activeReplyId, setActiveReplyId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [activeAnalysis, setActiveAnalysis] = useState<AIReviewAnalysis | null>(null);
-  const [submittingReply, setSubmittingReply] = useState(false);
-  const [escalatedAlertSent, setEscalatedAlertSent] = useState<Record<string, boolean>>({});
-
-  const handleDispatchDepartmentEmail = async (rev: GoogleReviewRecord) => {
-    const timestamp = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-    const res = await dispatchEscalationAlert({
-      organizationId: effectiveOrgId,
-      type: 'low_star_review',
-      platform: 'gmb',
-      subject: `[URGENT ${rev.rating}★ GMB Review] ${rev.reviewerName} — ${rev.businessName}`,
-      bodyText:
-        `GMB Review Escalation Alert\n\n` +
-        `Business Unit / Location: ${rev.businessName}\n` +
-        `Reviewer Name: ${rev.reviewerName}\n` +
-        `Star Rating: ${rev.rating}★\n` +
-        `Review Comment: "${rev.text || '(No written comment)'}"\n` +
-        `Date: ${rev.date}\n\n` +
-        `Please contact the customer immediately for resolution.`,
-      title: `${rev.rating}★ Review from ${rev.reviewerName}`,
-      details: rev.text || '(No written comment)',
-      fallbackEmail: user?.email || 'admin@company.com',
-    });
-
-    const recipientSummary = res.recipients.join(', ') || user?.email || 'admin@company.com';
-    setDepartmentEmailDispatched((prev) => ({
-      ...prev,
-      [rev.id]: { sentAt: timestamp, email: recipientSummary },
-    }));
-    setEscalatedAlertSent((prev) => ({ ...prev, [rev.id]: true }));
-    setAutoReplyToast(
-      res.sentViaGmail
-        ? `Escalation email sent via verified Gmail to: ${recipientSummary}`
-        : `Escalation logged for ${recipientSummary}. (Connect Gmail Sender in Settings for automatic email delivery)`
-    );
-    setTimeout(() => setAutoReplyToast(null), 5000);
-  };
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setGmbSyncError(null);
-    const orgId = effectiveOrgId;
-    // Purge any stale localStorage GMB caches so only Supabase-saved company profiles load
-    try {
-      localStorage.removeItem(`nm_gmb_locations_${orgId}`);
-      localStorage.removeItem(`nm_gmb_reviews_${orgId}`);
-    } catch {
-      // ignore
-    }
-
-    const sbGmb = await getOrgGmbStateFromSupabase(orgId);
-    const savedProfiles: Array<{
-      id: string;
-      externalLocationId: string;
-      locationName: string;
-      address?: string;
-      assignedBusinessId?: string;
-      isLinked?: boolean;
-    }> = (sbGmb.gmbLocations || []).filter((l: any) => l.isLinked !== false);
-    const token = sbGmb.googleAccessToken || getOrgGoogleToken(orgId);
-
-    const liveGmbRecords: GoogleReviewRecord[] = [];
-    const extMap: Record<string, string> = {};
-
-    if (token && savedProfiles.length > 0) {
-      setIsSyncingGmb(true);
-      try {
-        const apiLocs = savedProfiles.filter((l) => l.externalLocationId?.startsWith('accounts/'));
-
-        const errors: string[] = [];
-        for (const loc of apiLocs) {
-          const { reviews: realRevs, error } = await fetchGmbReviews(loc.externalLocationId, token);
-          if (error) {
-            errors.push(`${loc.locationName}: ${error}`);
-            continue;
-          }
-          for (const r of realRevs) {
-            const recId = `gmb-${r.reviewId}`;
-            extMap[recId] = r.name;
-            liveGmbRecords.push({
-              id: recId,
-              businessId: loc.id,
-              businessName: loc.locationName,
-              reviewerName: r.reviewerName,
-              rating: r.starRating,
-              text: r.comment,
-              date: new Date(r.createTime).toLocaleDateString('en-IN', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              }),
-              sentiment: r.starRating >= 4 ? 'positive' : r.starRating === 3 ? 'neutral' : 'negative',
-              status: r.replyComment ? 'published' : 'unanswered',
-              replyText: r.replyComment,
-            });
-          }
-        }
-
-        if (errors.length > 0) {
-          setGmbSyncError(errors[0]);
-        }
-      } finally {
-        setIsSyncingGmb(false);
-      }
-    }
-
-    setConnectedProfiles(savedProfiles);
-    setGmbExternalNames(extMap);
-    const dbReviews = await fetchReviews(unitFilter, effectiveOrgId);
-    const seenIds = new Set(liveGmbRecords.map((r) => r.id));
-    const merged = [...liveGmbRecords, ...dbReviews.filter((r) => !seenIds.has(r.id))];
-    setReviews(merged);
-    setLoading(false);
-  }, [unitFilter, effectiveOrgId]);
-
-  const handleRunAiAutoReply = useCallback(
-    async (targetReviews?: GoogleReviewRecord[]) => {
-      const list = targetReviews || reviews;
-      const pending = list.filter((r) => r.status === 'unanswered');
-      if (pending.length === 0) {
-        setAutoReplyToast('All reviews already have responses!');
-        setTimeout(() => setAutoReplyToast(null), 3500);
-        return;
-      }
-
-      setIsRunningAutoReply(true);
-      let draftedCount = 0;
-      let escalatedCount = 0;
-      const generatedDrafts: Record<string, string> = {};
-      const newEscalations: Record<string, boolean> = {};
-      const escConfig = await getCompanyEscalationConfig(effectiveOrgId);
-
-      for (const rev of pending) {
-        const analysis = analyzeReviewAndGenerateReply({
-          reviewerName: rev.reviewerName,
-          rating: rev.rating,
-          text: rev.text,
-          businessName: rev.businessName,
-        });
-
-        generatedDrafts[rev.id] = analysis.suggestedReply;
-        draftedCount++;
-
-        if (rev.rating <= 2) {
-          newEscalations[rev.id] = true;
-          escalatedCount++;
-          if (escConfig.escalateLowStarGmb && escConfig.recipientEmails.length > 0) {
-            await dispatchEscalationAlert({
-              organizationId: effectiveOrgId,
-              type: 'low_star_review',
-              platform: 'gmb',
-              subject: `[${rev.rating}★ Escalation] ${rev.reviewerName} — ${rev.businessName}`,
-              bodyText:
-                `Immediate 1★/2★ GMB Review Escalation\n\n` +
-                `Location: ${rev.businessName}\n` +
-                `Reviewer: ${rev.reviewerName} (${rev.rating}★)\n` +
-                `Review: "${rev.text || '(No written comment)'}"\n` +
-                `AI Suggested Draft (Pending Your Send): "${analysis.suggestedReply}"\n`,
-              title: `${rev.rating}★ Review from ${rev.reviewerName}`,
-              details: rev.text || '(No written comment)',
-              fallbackEmail: user?.email,
-            });
-          }
-        }
-      }
-
-      setAiDrafts((prev) => ({ ...prev, ...generatedDrafts }));
-      if (Object.keys(newEscalations).length > 0) {
-        setEscalatedAlertSent((prev) => ({ ...prev, ...newEscalations }));
-      }
-      setAutoReplyToast(
-        `AI generated ${draftedCount} reply draft(s) below — review & click "Send Reply" to publish${
-          escalatedCount > 0 ? ` (${escalatedCount} low-star escalated)` : ''
-        }.`
-      );
-      setTimeout(() => setAutoReplyToast(null), 6000);
-      setIsRunningAutoReply(false);
-    },
-    [reviews, effectiveOrgId, user?.email]
-  );
+  const [publishingId, setPublishingId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadData();
-    const interval = setInterval(() => {
-      if (getOrgGoogleToken(user?.organizationId)) {
-        loadData();
-      }
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [loadData, user?.organizationId]);
-
-  useEffect(() => {
-    if (businesses.length > 0 && !businessId) {
-      setBusinessId(businesses[0].id);
+    if (businesses.length > 0 && !businesses.some((b) => b.id === businessId)) {
+      setBusinessId(selectedBusinessId || businesses[0].id);
     }
-  }, [businesses, businessId]);
+  }, [businesses, businessId, selectedBusinessId]);
 
   const handleCreateReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewerName.trim() || !reviewText.trim()) return;
 
     setSaving(true);
-    const targetBiz = businessId || (unitFilter === 'all' ? businesses[0]?.id : unitFilter);
     const created = await createReview({
-      businessId: targetBiz,
+      businessId: businessId || unitFilter,
       reviewerName,
       rating: Number(rating),
       reviewText,
@@ -445,43 +315,59 @@ export const GoogleReviews: React.FC = () => {
       setIsModalOpen(false);
       setReviewerName('');
       setReviewText('');
-      loadData();
+      manualQuery.refetch();
+    } else {
+      showToast('Could not save the review.', 'error');
     }
     setSaving(false);
   };
 
-  const handlePublishReply = async (id: string, customText?: string) => {
-    const textToPublish = customText || replyText;
-    if (!textToPublish.trim()) return;
-
-    setSubmittingReply(true);
-    const extName = gmbExternalNames[id];
-    const token = getOrgGoogleToken(user?.organizationId);
-
-    let ok = false;
-    if (extName && extName.startsWith('accounts/') && token) {
-      const res = await replyToGmbReview(extName, textToPublish, token);
-      if (!res.success) {
-        setGmbSyncError(res.error || 'Failed to publish reply to Google Maps');
-        setSubmittingReply(false);
-        return;
-      }
-      ok = true;
-    } else {
-      ok = await submitReviewReply(id, textToPublish);
+  const handleRunAiAutoReply = () => {
+    const pending = reviews.filter((r) => r.status === 'unanswered');
+    if (pending.length === 0) {
+      showToast('All reviews already have responses!');
+      return;
     }
+    setIsRunningAutoReply(true);
+    const drafts: Record<string, string> = {};
+    for (const rev of pending) {
+      drafts[rev.id] = analyzeReviewAndGenerateReply({
+        reviewerName: rev.reviewerName,
+        rating: rev.rating,
+        text: rev.text,
+        businessName: rev.businessName,
+      }).suggestedReply;
+    }
+    setAiDrafts((prev) => ({ ...drafts, ...prev }));
+    showToast(`AI generated ${pending.length} reply draft(s) — review them and click "Send Reply" to publish.`);
+    setIsRunningAutoReply(false);
+  };
 
-    if (ok) {
-      setReviews((prev) =>
-        prev.map((r) =>
-          r.id === id ? { ...r, status: 'published', replyText: textToPublish } : r
-        )
-      );
+  const handlePublishReply = async (id: string, customText?: string): Promise<boolean> => {
+    const textToPublish = (customText || replyText).trim();
+    if (!textToPublish) return false;
+
+    setPublishingId(id);
+    try {
+      if (googleReviewIds.has(id)) {
+        await gmbApi.publishReply(effectiveOrgId, id, textToPublish);
+        await refresh();
+        showToast('🎉 Reply published to Google Business Profile!');
+      } else {
+        if (!(await submitReviewReply(id, textToPublish))) throw new Error('Failed to save reply. Please try again.');
+        await manualQuery.refetch();
+        showToast('🎉 Reply saved!');
+      }
       setActiveReplyId(null);
       setReplyText('');
       setActiveAnalysis(null);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to publish the reply', 'error');
+      return false;
+    } finally {
+      setPublishingId(null);
     }
-    setSubmittingReply(false);
   };
 
   // Trigger AI Auto-Generate Reply
@@ -498,36 +384,27 @@ export const GoogleReviews: React.FC = () => {
     setActiveAnalysis(analysis);
   };
 
-  // Trigger Director Escalation Email & WhatsApp Alert
-  const handleSendDirectorEscalation = (rev: GoogleReviewRecord, analysis: AIReviewAnalysis) => {
-    setEscalatedAlertSent((prev) => ({ ...prev, [rev.id]: true }));
-    alert(
-      `🚨 URGENT DIRECTOR ESCALATION DISPATCHED!\n\n` +
-      `To: Medical Director & Administrator (${rev.businessName})\n` +
-      `Urgency Level: ${analysis.urgencyLevel}\n` +
-      `Patient: ${rev.reviewerName} (${rev.rating}★)\n` +
-      `Reason: ${analysis.escalationReason}\n` +
-      `Grievance: "${rev.text}"\n\n` +
-      `Action: Patient Care Desk has been assigned for immediate callback.`
-    );
+  // Department / Director escalation email, sent and recorded on the server
+  const handleEscalate = async (rev: GoogleReviewRecord, kind: 'department' | 'director') => {
+    setDispatchingEscalationId(rev.id);
+    try {
+      const res = await gmbApi.escalate(effectiveOrgId, rev.id, kind);
+      if (!res.sent) throw new Error(res.error || 'Escalation email was not sent');
+      await refresh();
+      showToast(`✅ Team notified: ${(res.recipients || []).join(', ')}${res.from ? ` (from ${res.from})` : ''}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Escalation email was not sent', 'error');
+    } finally {
+      setDispatchingEscalationId(null);
+    }
   };
 
-  const activeUnitProfileIds = new Set(
-    connectedProfiles
-      .filter((p) => unitFilter === 'all' || p.assignedBusinessId === unitFilter || p.id === unitFilter)
-      .map((p) => p.id)
-  );
-
   const filteredReviews = reviews.filter((r) => {
-    const matchesBusiness =
-      unitFilter === 'all' ||
-      r.businessId === unitFilter ||
-      activeUnitProfileIds.has(r.businessId);
     const matchesRating =
       filterRating === 'all' ||
       (filterRating === '1' ? r.rating <= 2 : r.rating === Number(filterRating));
 
-    if (!matchesBusiness || !matchesRating) return false;
+    if (!matchesRating) return false;
     if (timeFilter === 'overall') return true;
 
     const d = new Date(r.date);
@@ -558,6 +435,11 @@ export const GoogleReviews: React.FC = () => {
       return d.getFullYear() >= now.getFullYear() - 1;
     }
     return true;
+  }).sort((a, b) => {
+    const ta = new Date(a.date).getTime();
+    const tb = new Date(b.date).getTime();
+    if (Number.isNaN(tb) || Number.isNaN(ta)) return 0;
+    return tb - ta;
   });
 
   const avgRating = filteredReviews.length > 0
@@ -572,13 +454,23 @@ export const GoogleReviews: React.FC = () => {
   ).length;
   const pendingEscalationCount = Math.max(0, criticalComplaints.length - escalatedCount);
 
+  // The search narrows the list only; the figures above keep describing the whole period.
+  const query = searchText.trim().toLowerCase();
+  const visibleReviews = query
+    ? filteredReviews.filter((r) => `${r.reviewerName} ${r.text} ${r.replyText || ''}`.toLowerCase().includes(query))
+    : filteredReviews;
+
   const todayFormatted = new Date().toLocaleDateString('en-IN', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
   });
   const todayReviews = filteredReviews.filter((r) => r.date === todayFormatted || r.date === 'Recent');
-  const todayRepliedCount = todayReviews.filter((r) => r.status === 'published' || Boolean(r.replyText)).length;
+  // Counted by the day the reply was sent, not the day the review arrived.
+  const unitReviewIds = new Set(reviews.map((r) => r.id));
+  const todayRepliedCount = (gmb?.reviews ?? []).filter(
+    (r) => unitReviewIds.has(r.id) && r.repliedAt && new Date(r.repliedAt).toDateString() === new Date().toDateString()
+  ).length;
 
   // Star Rating Counts & Breakdown
   const totalReviewsCount = filteredReviews.length;
@@ -602,374 +494,250 @@ export const GoogleReviews: React.FC = () => {
 
   return (
     <PageContainer
-      title="Google Business Reviews & AI Reputation Engine"
-      subtitle="Instant Personalized AI Auto-Reply, Complaint Triage & Director Escalations"
+      title="Google Business Reviews"
+      subtitle="Live customer feedback, AI replies & escalations across connected locations."
       actions={
         <div className="flex items-center gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            size="md"
-            disabled={isSyncingGmb}
-            onClick={async () => {
-              const token = getOrgGoogleToken(user?.organizationId);
-              if (!token) {
-                const res = await launchGoogleLogin(undefined, user?.organizationId);
-                if (res.success) loadData();
-              } else {
-                loadData();
-              }
-            }}
-            className="flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-4 h-4 text-emerald-600 ${isSyncingGmb ? 'animate-spin' : ''}`} />
-            <span>{isSyncingGmb ? 'Syncing GMB...' : 'Sync Live GMB'}</span>
+          <Button variant="outline" size="sm" onClick={() => navigate('/accounts/gmb')}>
+            <ExternalLink className="w-3.5 h-3.5 mr-1.5 text-[#5B5BF6]" />
+            Manage Profiles
           </Button>
 
-          <Button variant="secondary" size="md" onClick={() => navigate('/accounts/gmb')}>
-            <ExternalLink className="w-4 h-4 mr-1.5 text-emerald-600" />
-            Link GMB Profiles
+          <Button variant="secondary" size="sm" onClick={() => setIsSettingsOpen(true)}>
+            <Settings className="w-3.5 h-3.5 mr-1.5 text-[#0F172A]" />
+            Settings
           </Button>
 
-          <Button variant="secondary" size="md" onClick={() => setIsSettingsOpen(true)}>
-            <Settings className="w-4 h-4 mr-1.5 text-slate-700" />
-            Settings &amp; Escalation
-          </Button>
-
-          <Button variant="primary" size="md" onClick={() => setIsModalOpen(true)}>
-            <Plus className="w-4 h-4 mr-1.5" />
+          <Button variant="primary" size="sm" onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-3.5 h-3.5 mr-1.5" />
             Add Review
           </Button>
         </div>
       }
     >
-      {gmbSyncError && (
-        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col gap-1">
-          <span className="font-bold">Google Reviews API Notice:</span>
-          <span className="font-mono text-[11px] break-all">{gmbSyncError}</span>
+      <Toast toast={toast} onClose={clearToast} />
+
+      {gmbLoadError && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-3">
+          <span>Could not load saved reviews: {gmbLoadError instanceof Error ? gmbLoadError.message : 'unknown error'}</span>
+          <Button variant="outline" size="sm" onClick={() => refresh()}>Retry</Button>
         </div>
       )}
 
-      {autoReplyToast && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-2">
-          <span>{autoReplyToast}</span>
-          <button
-            type="button"
-            onClick={() => setAutoReplyToast(null)}
-            className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {gmb?.needsReconnect && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span className="font-semibold">Connect Google once so new reviews sync automatically and replies can be published.</span>
+          <Button variant="primary" size="sm" onClick={() => navigate('/accounts/gmb')}>Reconnect Google Business</Button>
         </div>
       )}
 
-      {/* CLEAN UNIT FILTER BAR (Shows only GMB reviews for the selected Business Unit) */}
-      <div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-            <MapPin className="w-4 h-4 text-emerald-600" />
-            <span>Unit Filter:</span>
-          </div>
-          <select
-            value={unitFilter}
-            onChange={(e) => setUnitFilter(e.target.value)}
-            aria-label="Filter reviews by Business Unit"
-            className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-500"
-          >
-            <option value="all">All Business Units</option>
-            {businesses.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-slate-500 font-medium">
-            {(() => {
-              const unitProfiles = connectedProfiles.filter(
-                (p) => unitFilter === 'all' || p.assignedBusinessId === unitFilter
-              );
-              if (unitProfiles.length === 0) {
-                return unitFilter === 'all'
-                  ? 'No GMB profile added yet — add one under Google My Business.'
-                  : 'No GMB profile assigned to this unit yet.';
-              }
-              return `${unitProfiles.length} GMB profile(s) active for ${
-                unitFilter === 'all'
-                  ? 'your company'
-                  : businesses.find((b) => b.id === unitFilter)?.name || 'this unit'
-              }`;
-            })()}
-          </span>
+      {isConnected && syncError && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3">
+          <span>Last review sync did not finish: {syncError}</span>
+          <Button variant="outline" size="sm" onClick={() => syncNow(true)}>Retry sync</Button>
         </div>
-      </div>
+      )}
 
-      {/* AI AUTO-PILOT BANNER */}
-      <div className="p-4 rounded-3xl bg-linear-to-r from-emerald-50/90 via-teal-50/70 to-white border border-emerald-100 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-orange-500 text-white flex items-center justify-center shadow-md">
-            <Bot className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-black text-slate-900">
-                AI Auto-Reply &amp; Complaint Escalation Agent
-              </h3>
-              <Badge variant={aiAutoPilot ? 'teal' : 'default'} size="sm">
-                {aiAutoPilot ? 'AUTO-PILOT ON' : 'MANUAL'}
-              </Badge>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Reads each review naturally in Hindi/English/Hinglish • Positive reviews get unique replies • Negative complaints ask for callback contact &amp; flag escalation.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            disabled={isRunningAutoReply || unansweredCount === 0}
-            onClick={() => handleRunAiAutoReply()}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white text-xs font-black shadow-xs transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isRunningAutoReply ? 'animate-spin' : ''}`} />
-            <span>{isRunningAutoReply ? 'Replying...' : `Run AI Auto-Reply (${unansweredCount})`}</span>
-          </button>
-
-          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
-            <input
-              type="checkbox"
-              checked={aiAutoPilot}
-              onChange={(e) => setAiAutoPilot(e.target.checked)}
-              className="accent-emerald-600 rounded-sm w-4 h-4"
-            />
-            <span>Auto-Reply On</span>
-          </label>
-        </div>
-      </div>
-
-      {/* UPGRADED TODAY'S ACTIVITY, REPUTATION & ESCALATION DASHBOARD */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="p-4 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/70 to-white flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-              Today&apos;s Comments
-            </span>
-            <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">
-              {todayReviews.length}
-            </div>
-            <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
-              {todayRepliedCount} AI Replied Today
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-            <MessageSquare className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/60 to-white flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700">
-              5★ Positive &amp; Avg
-            </span>
-            <div className="text-2xl font-black text-slate-900 font-mono mt-0.5 flex items-baseline gap-1.5">
-              <span>{count5Star}</span>
-              <span className="text-xs font-bold text-amber-600">({avgRating}★)</span>
-            </div>
-            <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
-              {totalReviewsCount > 0 ? `${Math.round((count5Star / totalReviewsCount) * 100)}% 5-Star share` : '0% share'}
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
-            <Star className="w-5 h-5 fill-amber-500" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/60 to-white flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-              Responses Sent
-            </span>
-            <div className="text-2xl font-black text-indigo-700 font-mono mt-0.5">
-              {repliedCount}/{totalReviewsCount}
-            </div>
-            <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
-              {totalReviewsCount > 0 ? `${Math.round((repliedCount / totalReviewsCount) * 100)}% Response Rate` : '0% Response Rate'}
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-rose-200/80 bg-gradient-to-br from-rose-50/70 to-white flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
-              Negative / Complaints
-            </span>
-            <div className="text-2xl font-black text-rose-600 font-mono mt-0.5">
-              {criticalComplaints.length}
-            </div>
-            <div className="text-[10px] font-semibold text-rose-600 mt-0.5">
-              {unansweredCount} Pending Reply
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl border border-orange-200/80 bg-gradient-to-br from-orange-50/70 to-white flex items-center justify-between shadow-2xs">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700">
-              Escalation Status
-            </span>
-            <div className="text-2xl font-black text-orange-600 font-mono mt-0.5">
-              {escalatedCount}/{criticalComplaints.length}
-            </div>
-            <div className="text-[10px] font-semibold text-slate-600 mt-0.5">
-              {pendingEscalationCount > 0 ? `${pendingEscalationCount} Needs Escalation` : 'All Triaged'}
-            </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      {/* STAR RATING BREAKDOWN & MOM VOLUME COMPARISON */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Star Rating Breakdown Bar (2 cols) */}
-        <div className="md:col-span-2 p-5 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-[#7065f0]" />
-              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                Star Rating Breakdown & Sentiment Distribution
-              </h3>
-            </div>
-            <span className="text-[11px] font-bold text-slate-500">
-              Total {totalReviewsCount} Verified Reviews
-            </span>
-          </div>
-
-          <div className="space-y-2 pt-1 text-xs font-bold">
-            {[
-              { stars: 5, count: count5Star, color: 'bg-emerald-500' },
-              { stars: 4, count: count4Star, color: 'bg-teal-500' },
-              { stars: 3, count: count3Star, color: 'bg-amber-400' },
-              { stars: 2, count: count2Star, color: 'bg-amber-500' },
-              { stars: 1, count: count1Star, color: 'bg-rose-500' },
-            ].map((tier) => {
-              const pct = totalReviewsCount > 0 ? Math.round((tier.count / totalReviewsCount) * 100) : 0;
-              return (
-                <div key={tier.stars} className="flex items-center gap-3">
-                  <span className="w-12 text-slate-600 flex items-center gap-1 shrink-0">
-                    <span>{tier.stars}</span>
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  </span>
-                  <div className="flex-1 bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${tier.color}`}
-                      style={{ width: `${pct}%` }}
+      {/* REPUTATION OVERVIEW */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <section className="xl:col-span-4 relative overflow-hidden rounded-[26px] bg-[#0B1026] text-white p-6">
+          <div className="absolute -top-20 -right-16 w-56 h-56 rounded-full bg-[#5B5BF6]/50 blur-[70px]" />
+          <div className="absolute -bottom-24 -left-10 w-56 h-56 rounded-full bg-[#EC4899]/30 blur-[70px]" />
+          <div className="relative">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-300">Reputation score</p>
+            <div className="mt-3 flex items-end gap-3">
+              <span className="text-6xl font-bold leading-none">{totalReviewsCount ? avgRating : '—'}</span>
+              <span className="pb-1.5">
+                <span className="flex gap-0.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Star
+                      key={n}
+                      className={`w-4 h-4 ${totalReviewsCount && n <= Math.round(Number(avgRating)) ? 'fill-amber-400 text-amber-400' : 'text-white/25'}`}
                     />
-                  </div>
-                  <span className="w-16 text-right text-slate-500 font-semibold text-[11px] shrink-0">
-                    {tier.count} ({pct}%)
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Month-over-Month Review Velocity (1 col) */}
-        <div className="p-5 bg-white rounded-3xl border border-slate-200 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5 mb-3">
-              <Calendar className="w-4 h-4 text-[#7065f0]" />
-              <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                Review Volume Velocity
-              </h3>
+                  ))}
+                </span>
+                <span className="block mt-1 text-xs text-slate-300">{totalReviewsCount} reviews</span>
+              </span>
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400">This Month (Nov 2026)</span>
-                <div className="text-xl font-black text-slate-900 flex items-center gap-2">
-                  <span>{thisMonthReviews} Reviews</span>
-                  <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                    +{momGrowth}% MoM
+            <div className="mt-6 space-y-2.5">
+              {[
+                { stars: 5, count: count5Star, color: 'bg-emerald-400' },
+                { stars: 4, count: count4Star, color: 'bg-cyan-400' },
+                { stars: 3, count: count3Star, color: 'bg-amber-400' },
+                { stars: 2, count: count2Star, color: 'bg-orange-400' },
+                { stars: 1, count: count1Star, color: 'bg-rose-500' },
+              ].map((tier) => (
+                <div key={tier.stars} className="flex items-center gap-3 text-xs">
+                  <span className="w-7 text-slate-300">{tier.stars} ★</span>
+                  <span className="flex-1 h-2 rounded-full bg-white/10 overflow-hidden">
+                    <span
+                      className={`block h-full rounded-full ${tier.color}`}
+                      style={{ width: `${totalReviewsCount ? (tier.count / totalReviewsCount) * 100 : 0}%` }}
+                    />
                   </span>
+                  <span className="w-8 text-right font-semibold">{tier.count}</span>
                 </div>
-              </div>
-
-              <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400">Last Month (Oct 2026)</span>
-                <div className="text-base font-bold text-slate-600">
-                  {lastMonthReviews} Reviews
-                </div>
-              </div>
+              ))}
             </div>
           </div>
+        </section>
 
-          <div className="pt-3 border-t border-slate-100 text-[11px] font-semibold text-slate-500">
-            Positive Patient Sentiment: <span className="font-bold text-emerald-600">{Math.round(((count5Star + count4Star) / Math.max(1, totalReviewsCount)) * 100)}%</span>
-          </div>
-        </div>
-      </div>
-
-      {/* MONTHLY / YEARLY UP-DOWN REVIEW VOLUME BAR GRAPH */}
-      {(() => {
-        const total12M = monthlyTrend.reduce((s, m) => s + m.count, 0);
-
-        return (
-          <div className="p-5 bg-white rounded-3xl border border-slate-200 shadow-xs space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-emerald-600" />
-                <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">
-                  12-Month Review Volume Up-Down Trend (Last Year &amp; Last Month)
-                </h3>
-              </div>
-              <div className="flex items-center gap-3 text-[11px] font-bold">
-                <span className="text-emerald-600">▲ Green = Up / Equal vs Prev Month</span>
-                <span className="text-rose-600">▼ Red = Down vs Prev Month</span>
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800">
-                  12M Total: {total12M}
+        <div className="xl:col-span-8 grid grid-cols-2 gap-4">
+          {[
+            {
+              label: 'Replies sent today',
+              value: todayRepliedCount,
+              note: `${todayReviews.length} new reviews today`,
+              icon: MessageSquare,
+              tone: 'from-[#5B5BF6] to-[#8B5CF6]',
+            },
+            {
+              label: 'Response rate',
+              value: `${totalReviewsCount ? Math.round((repliedCount / totalReviewsCount) * 100) : 0}%`,
+              note: `${repliedCount} of ${totalReviewsCount} answered`,
+              icon: CheckCircle2,
+              tone: 'from-emerald-500 to-teal-500',
+            },
+            {
+              label: 'Low ratings (1–3★)',
+              value: criticalComplaints.length,
+              note: `${unansweredCount} awaiting a reply`,
+              icon: AlertTriangle,
+              tone: 'from-rose-500 to-orange-500',
+            },
+            {
+              label: 'Escalated',
+              value: `${escalatedCount}/${criticalComplaints.length}`,
+              note: pendingEscalationCount > 0 ? `${pendingEscalationCount} still to escalate` : 'Nothing pending',
+              icon: Mail,
+              tone: 'from-amber-500 to-pink-500',
+            },
+          ].map(({ label, value, note, icon: Icon, tone }) => (
+            <div key={label} className="rounded-[22px] bg-white border border-[#E6E8F0] p-5 flex flex-col justify-between gap-4 fluent-card-hover">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-[#5B647A]">{label}</span>
+                <span className={`w-10 h-10 rounded-2xl bg-gradient-to-br ${tone} text-white flex items-center justify-center shrink-0`}>
+                  <Icon className="w-5 h-5" />
                 </span>
               </div>
+              <div>
+                <div className="text-3xl font-bold text-[#0F172A]">{value}</div>
+                <div className="text-xs text-[#5B647A] mt-1">{note}</div>
+              </div>
             </div>
-            <div className="h-52 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlyTrend} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <Tooltip
-                    formatter={(value: any, name: any, props: any) => {
-                      const p = props?.payload;
-                      if (name === 'count' && p) {
-                        return [`${value} (Replied: ${p.replied}, Pending: ${p.pending})`, 'Reviews'];
-                      }
-                      return [value, name];
-                    }}
-                  />
-                  <Bar dataKey="count" radius={[6, 6, 0, 0]}>
-                    {monthlyTrend.map((entry, idx) => (
-                      <Cell key={`cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+          ))}
+        </div>
+      </div>
+
+      {/* AI ASSISTANT */}
+      <div className="rounded-[22px] p-[1.5px] bg-gradient-to-r from-[#5B5BF6] via-[#22D3EE] to-[#EC4899]">
+        <div className="rounded-[21px] bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#5B5BF6] to-[#8B5CF6] text-white flex items-center justify-center shrink-0">
+              <Bot className="w-5 h-5" />
+            </span>
+            <div>
+              <h3 className="text-base font-bold text-[#0F172A]">AI review assistant</h3>
+              <p className="text-[13px] text-[#5B647A] mt-0.5">
+                Auto-Pilot drafts replies for 1–3★ reviews. New reviews are checked every 2 minutes, and low ratings are emailed to your contacts. Turn on automatic posting per profile in Manage Profiles → Settings.
+              </p>
             </div>
           </div>
-        );
-      })()}
+          <div className="flex items-center gap-3 flex-wrap shrink-0">
+            <label className="flex items-center gap-2.5 text-sm font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                className="peer sr-only"
+                checked={aiAutoPilot}
+                onChange={async (e) => {
+                  try {
+                    await gmbApi.setAutoPilot(effectiveOrgId, e.target.checked);
+                    await refresh();
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'Could not save Auto-Pilot', 'error');
+                  }
+                }}
+              />
+              <span className="relative w-11 h-6 rounded-full bg-slate-300 transition-colors peer-checked:bg-[#5B5BF6] peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-200 after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:after:translate-x-5" />
+              Auto-Pilot
+            </label>
+            <button
+              type="button"
+              disabled={isRunningAutoReply || unansweredCount === 0}
+              onClick={handleRunAiAutoReply}
+              className="min-h-[42px] px-4 rounded-2xl bg-gradient-to-r from-[#5B5BF6] to-[#8B5CF6] text-white text-sm font-semibold shadow-lg shadow-indigo-500/25 disabled:opacity-50 cursor-pointer flex items-center gap-2"
+            >
+              <Sparkles className={`w-4 h-4 ${isRunningAutoReply ? 'animate-spin' : ''}`} />
+              {isRunningAutoReply ? 'Drafting…' : `Draft AI replies (${unansweredCount})`}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 12-MONTH TREND */}
+      <section className="rounded-[22px] bg-white border border-[#E6E8F0] p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-base font-bold text-[#0F172A]">Review volume, last 12 months</h3>
+            <p className="text-[13px] text-[#5B647A] mt-0.5">
+              {monthlyTrend.reduce((s, m) => s + m.count, 0)} reviews • {thisMonthReviews} this month, {lastMonthReviews} last month
+              {lastMonthReviews > 0 && (
+                <span className={`ml-1.5 font-semibold ${momGrowth < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  ({momGrowth > 0 ? '+' : ''}{momGrowth}%)
+                </span>
+              )}
+            </p>
+          </div>
+          <div className="flex items-center gap-4 text-xs font-medium text-[#5B647A]">
+            <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Up or level</span>
+            <span className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full bg-rose-500" /> Down</span>
+          </div>
+        </div>
+        <div className="h-60 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={monthlyTrend} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#EEF0F7" vertical={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748b' }} axisLine={false} tickLine={false} />
+              <Tooltip
+                cursor={{ fill: 'rgba(91, 91, 246, 0.06)' }}
+                contentStyle={{ borderRadius: 14, border: '1px solid #E6E8F0', fontSize: 12 }}
+                formatter={(value: any, name: any, props: any) => {
+                  const point = props?.payload;
+                  if (name === 'count' && point) {
+                    return [`${value} (replied ${point.replied}, pending ${point.pending})`, 'Reviews'];
+                  }
+                  return [value, name];
+                }}
+              />
+              <Bar dataKey="count" radius={[8, 8, 0, 0]} maxBarSize={38}>
+                {monthlyTrend.map((entry, idx) => (
+                  <Cell key={`cell-${idx}`} fill={entry.isUp ? '#10b981' : '#f43f5e'} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
 
       {/* FILTER BAR */}
-      <div className="p-3 bg-white rounded-2xl border border-[#f0f1f8] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <span className="text-xs font-black text-slate-900">
-          Showing {filteredReviews.length} Verified Reviews
+      <div className="p-3 bg-white rounded-2xl border border-[#EFF1F7] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <span className="text-xs font-bold text-slate-900">
+          Showing {visibleReviews.length} Verified Reviews
         </span>
+
+        <label className="relative flex-1 sm:max-w-md">
+          <Search className="w-4 h-4 text-[#5B5BF6] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Search by reviewer name or comment"
+            aria-label="Search reviews"
+            className="w-full min-h-[42px] pl-10 pr-3 rounded-xl border-2 border-[#E6E8F0] bg-white text-sm focus:outline-none focus:border-[#5B5BF6]"
+          />
+        </label>
 
         <div className="flex items-center gap-2">
           <select
@@ -1003,16 +771,49 @@ export const GoogleReviews: React.FC = () => {
 
       {/* LOADING */}
       {loading ? (
-        <div className="p-12 text-center text-xs font-bold text-slate-400">
-          Loading Google Business reviews...
+        <div className="p-10 rounded-3xl bg-white border border-[#E6E8F0] shadow-sm text-center space-y-5">
+          <div className="relative w-16 h-16 mx-auto">
+            <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-[#5B5BF6] to-[#168BFA] opacity-20 animate-ping" />
+            <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-[#5B5BF6] to-[#7C3AED] text-white flex items-center justify-center shadow-lg shadow-[#5B5BF6]/25">
+              <RefreshCw className="w-7 h-7 animate-spin" />
+            </div>
+          </div>
+          <div>
+            <h3 className="text-[16px] font-bold text-[#0F172A]">
+              Searching &amp; Syncing All Google Business Reviews...
+            </h3>
+            <p className="text-[13px] text-[#5B647A] mt-1 max-w-md mx-auto">
+              Fetching verified customer feedback, star ratings, and reply statuses across your connected locations.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 text-left">
+            {[1, 2].map((n) => (
+              <div key={n} className="p-5 rounded-2xl bg-[#F6F7FB] border border-[#E6E8F0] animate-pulse space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-full bg-[#E6E8F0]" />
+                  <div className="space-y-1.5 flex-1">
+                    <div className="h-3 w-32 bg-[#E6E8F0] rounded" />
+                    <div className="h-2.5 w-20 bg-[#E6E8F0] rounded" />
+                  </div>
+                </div>
+                <div className="h-3 w-full bg-[#E6E8F0] rounded" />
+                <div className="h-3 w-3/4 bg-[#E6E8F0] rounded" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : filteredReviews.length === 0 ? (
         /* CLEAN EMPTY STATE */
         <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/60">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center mx-auto mb-3">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-[#5B5BF6] flex items-center justify-center mx-auto mb-3">
             <MessageSquare className="w-6 h-6" />
           </div>
-          <h3 className="text-sm font-black text-slate-800">No Patient Reviews Yet</h3>
+          <h3 className="text-sm font-bold text-slate-800">No Patient Reviews Yet</h3>
+          {unitProfiles.length === 0 && (
+            <Button variant="secondary" size="sm" className="mt-4 mr-2" onClick={() => navigate('/accounts/gmb')}>
+              Connect Google Business for this unit
+            </Button>
+          )}
           <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
             Your reviews list is completely fresh. When patients submit feedback or when Google Business Profile is synced, reviews will appear here.
           </p>
@@ -1024,38 +825,37 @@ export const GoogleReviews: React.FC = () => {
       ) : (
         /* REVIEWS LIST */
         <div className="space-y-4">
-          {filteredReviews.map((rev) => {
+          {visibleReviews.map((rev) => {
             const isNegativeReview = rev.rating <= 3;
 
             return (
               <Card
                 key={rev.id}
                 hover
-                className={`p-4 space-y-3.5 border ${
-                  isNegativeReview ? 'border-amber-200 bg-amber-50/20' : 'border-[#f0f1f8]'
-                }`}
+                className={`p-5 space-y-3.5 border ${isNegativeReview ? 'border-amber-200 bg-amber-50/20' : 'border-[#EFF1F7]'
+                  }`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-xs text-slate-700">
+                    <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#5B5BF6] to-[#22D3EE] flex items-center justify-center font-bold text-xs text-white">
                       {rev.reviewerName.split(' ').map((n) => n[0]).join('')}
                     </div>
                     <div>
-                      <div className="text-xs font-black text-slate-900">{rev.reviewerName}</div>
-                      <div className="text-[10px] text-slate-400 font-medium">
+                      <div className="text-sm font-semibold text-slate-900">{rev.reviewerName}</div>
+                      <div className="text-[11px] text-slate-400 font-medium">
                         {rev.businessName} • {rev.date}
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <div className="flex text-amber-400 text-xs">
+                    <div className="flex text-amber-400 text-base">
                       {'★'.repeat(rev.rating)}
                       {'☆'.repeat(5 - rev.rating)}
                     </div>
                     {isNegativeReview && (
                       <Badge variant="danger" size="sm">
-                        ESCALATION REQUIRED
+                        NEEDS ATTENTION
                       </Badge>
                     )}
                     <Badge
@@ -1067,47 +867,64 @@ export const GoogleReviews: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-xs text-slate-700 leading-relaxed font-medium">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   "{rev.text}"
                 </p>
 
-                {/* Grievance Email Escalation to Department */}
-                {isNegativeReview && (
-                  <div className="p-3 bg-rose-50/80 rounded-2xl border border-rose-200 space-y-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 text-rose-600" />
-                        <span className="text-xs font-black text-rose-900">
-                          Critical Grievance — Department Escalation Protocol
-                        </span>
-                      </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                  <span className="px-2.5 py-1 rounded-full bg-[#EEF0FF] text-[#4A47E0]">Received {formatDateTime(rev.receivedAt) || rev.date}</span>
+                  {rev.repliedAt && (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">
+                      Replied {formatDateTime(rev.repliedAt)}
+                      {timeTaken(rev.receivedAt, rev.repliedAt)}
+                    </span>
+                  )}
+                </div>
 
-                      {departmentEmailDispatched[rev.id] ? (
-                        <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-xl flex items-center gap-1 border border-emerald-300">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>Email Sent to Department ({departmentEmailDispatched[rev.id].sentAt})</span>
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleDispatchDepartmentEmail(rev)}
-                          className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5 transition-all cursor-pointer"
-                        >
-                          <Mail className="w-3.5 h-3.5" />
-                          <span>Dispatch Escalation Email to Department</span>
-                        </button>
-                      )}
+                {/* Team alert for a low rating */}
+                {isNegativeReview && (
+                  <div
+                    className={`rounded-2xl border p-4 flex flex-col md:flex-row md:items-center gap-4 ${
+                      departmentEmailDispatched[rev.id]
+                        ? 'border-emerald-200 bg-emerald-50/70'
+                        : 'border-rose-200 bg-gradient-to-r from-rose-50 to-orange-50'
+                    }`}
+                  >
+                    <span
+                      className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-lg bg-gradient-to-br ${
+                        departmentEmailDispatched[rev.id] ? 'from-emerald-500 to-teal-500' : 'from-rose-500 to-orange-500'
+                      }`}
+                    >
+                      {departmentEmailDispatched[rev.id] ? <CheckCircle2 className="w-6 h-6" /> : <AlertTriangle className="w-6 h-6" />}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-base font-bold text-slate-900">
+                        {departmentEmailDispatched[rev.id] ? 'Your team has been alerted' : 'This review needs your team'}
+                      </p>
+                      <p className="text-sm text-slate-600 break-words">
+                        {departmentEmailDispatched[rev.id]
+                          ? `Sent at ${departmentEmailDispatched[rev.id].sentAt} to ${departmentEmailDispatched[rev.id].email}`
+                          : 'Email the rating and comment to your escalation contacts so they can call the customer.'}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-rose-700 font-medium">
-                      Automated dispatch to: <span className="font-bold">{user?.email || 'Company Admin'}</span> with reviewer details for immediate resolution callback.
-                    </p>
+                    {!departmentEmailDispatched[rev.id] && (
+                      <button
+                        type="button"
+                        disabled={dispatchingEscalationId === rev.id}
+                        onClick={() => handleEscalate(rev, 'department')}
+                        className="min-h-[46px] px-6 rounded-2xl bg-gradient-to-r from-rose-600 to-orange-500 text-white text-sm font-bold shadow-lg shadow-rose-500/30 inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {dispatchingEscalationId === rev.id ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                        {dispatchingEscalationId === rev.id ? 'Sending…' : 'Notify my team'}
+                      </button>
+                    )}
                   </div>
                 )}
 
                 {/* Published Response */}
                 {rev.replyText && (
-                  <div className="p-3 rounded-xl bg-[#eff0fe]/50 border border-indigo-100 space-y-1">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-[#7065f0] flex items-center gap-1.5">
+                  <div className="p-3 rounded-xl bg-[#EEF0FF]/50 border border-indigo-100 space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#5B5BF6] flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Official Response Published
                     </div>
@@ -1119,11 +936,11 @@ export const GoogleReviews: React.FC = () => {
 
                 {/* Unanswered Controls */}
                 {rev.status === 'unanswered' && (
-                  <div className="pt-2 border-t border-[#f0f1f8] space-y-3">
+                  <div className="pt-2 border-t border-[#EFF1F7] space-y-3">
                     {aiDrafts[rev.id] !== undefined && activeReplyId !== rev.id && (
                       <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-black text-emerald-800 flex items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
                             <Sparkles className="w-3.5 h-3.5" />
                             AI Generated Reply Draft (Review Before Sending)
                           </span>
@@ -1153,9 +970,10 @@ export const GoogleReviews: React.FC = () => {
                           <Button
                             variant="primary"
                             size="sm"
-                            disabled={submittingReply || !aiDrafts[rev.id]?.trim()}
+                            isLoading={publishingId === rev.id}
+                            disabled={publishingId !== null || !aiDrafts[rev.id]?.trim()}
                             onClick={async () => {
-                              await handlePublishReply(rev.id, aiDrafts[rev.id]);
+                              if (!(await handlePublishReply(rev.id, aiDrafts[rev.id]))) return;
                               setAiDrafts((prev) => {
                                 const next = { ...prev };
                                 delete next[rev.id];
@@ -1163,7 +981,7 @@ export const GoogleReviews: React.FC = () => {
                               });
                             }}
                           >
-                            <Send className="w-3.5 h-3.5 mr-1.5" />
+                            {publishingId !== rev.id && <Send className="w-3.5 h-3.5 mr-1.5" />}
                             Send Reply to Google
                           </Button>
                         </div>
@@ -1188,23 +1006,29 @@ export const GoogleReviews: React.FC = () => {
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
                           placeholder="Write official response or review AI draft..."
-                          className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#7065f0]"
+                          className="w-full text-xs p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-[#5B5BF6]"
                         />
 
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            {activeAnalysis?.isEscalationRequired && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={escalatedAlertSent[rev.id]}
-                                onClick={() => handleSendDirectorEscalation(rev, activeAnalysis)}
-                                className="text-amber-700 border-amber-300 hover:bg-amber-50 text-xs"
-                              >
-                                <Mail className="w-3.5 h-3.5 mr-1" />
-                                {escalatedAlertSent[rev.id] ? 'Alert Sent to Director' : 'Send Alert to Director'}
-                              </Button>
-                            )}
+                            {activeAnalysis?.isEscalationRequired &&
+                              (escalatedAlertSent[rev.id] ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Escalated to Director
+                                </span>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleEscalate(rev, 'director')}
+                                  isLoading={dispatchingEscalationId === rev.id}
+                                  className="text-amber-700 border-amber-300 hover:bg-amber-50 text-xs"
+                                >
+                                  <Mail className="w-3.5 h-3.5 mr-1" />
+                                  Notify director
+                                </Button>
+                              ))}
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -1222,11 +1046,12 @@ export const GoogleReviews: React.FC = () => {
                             <Button
                               variant="primary"
                               size="sm"
-                              disabled={submittingReply}
+                              isLoading={publishingId === rev.id}
+                              disabled={publishingId !== null}
                               onClick={() => handlePublishReply(rev.id)}
                             >
-                              <Send className="w-3.5 h-3.5 mr-1" />
-                              {submittingReply ? 'Publishing...' : 'Publish to Google'}
+                              {publishingId !== rev.id && <Send className="w-3.5 h-3.5 mr-1" />}
+                              {publishingId === rev.id ? 'Publishing...' : 'Publish to Google'}
                             </Button>
                           </div>
                         </div>
@@ -1252,7 +1077,7 @@ export const GoogleReviews: React.FC = () => {
                             onClick={() => handleGenerateAIReply(rev)}
                             className="flex items-center gap-1.5"
                           >
-                            <Sparkles className="w-3.5 h-3.5 text-[#7065f0]" />
+                            <Sparkles className="w-3.5 h-3.5 text-[#5B5BF6]" />
                             <span>Generate Smart AI Reply</span>
                           </Button>
                         </div>
@@ -1266,67 +1091,12 @@ export const GoogleReviews: React.FC = () => {
         </div>
       )}
 
-      {/* GOOGLE API SETUP GUIDE MODAL */}
-      {isApiGuideOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 text-[#7065f0] flex items-center justify-center">
-                  <HelpCircle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">Google My Business API Setup Guide</h3>
-                  <p className="text-[10px] text-slate-400">Step-by-Step Production Connection</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsApiGuideOpen(false)}
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-600 leading-relaxed">
-              <div className="p-3 bg-indigo-50/60 rounded-2xl border border-indigo-100 text-[#7065f0] font-medium">
-                Google Business Profile (GBP) API allows your Marketing Command Center to listen for new reviews in real-time and reply to them programmatically.
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="font-black text-slate-900 text-xs">Step 1: Google Cloud Console Project</h4>
-                <p>1. Go to <strong>console.cloud.google.com</strong> and create a project (e.g. <code>Company GMB Hub</code>).</p>
-                <p>2. Enable the <strong>Google My Business Business Information API</strong> & <strong>My Business Account Management API</strong>.</p>
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="font-black text-slate-900 text-xs">Step 2: Create OAuth 2.0 Credentials</h4>
-                <p>1. In APIs & Services → Credentials → <strong>Create OAuth Client ID</strong> (Web Application).</p>
-                <p>2. Authorized JavaScript Origins: <code>http://localhost:5173</code> (and your live domain).</p>
-                <p>3. Copy the <strong>Client ID</strong> and put it into <code>.env</code> as <code>VITE_GOOGLE_CLIENT_ID</code>.</p>
-              </div>
-
-              <div className="space-y-2">
-                <h4 className="font-black text-slate-900 text-xs">Step 3: Webhook Notification for Instant Review</h4>
-                <p>Configure Pub/Sub topic to receive instant push alerts whenever a patient submits a Google rating, triggering the AI Auto-Reply engine immediately.</p>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-3 border-t border-slate-100">
-              <Button variant="primary" size="sm" onClick={() => setIsApiGuideOpen(false)}>
-                Understood
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ADD REVIEW MODAL */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-black text-slate-900 text-sm">Add Verified Patient Review</h3>
+              <h3 className="font-bold text-slate-900 text-sm">Add Verified Patient Review</h3>
               <button
                 onClick={() => setIsModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
@@ -1344,7 +1114,7 @@ export const GoogleReviews: React.FC = () => {
                   value={reviewerName}
                   onChange={(e) => setReviewerName(e.target.value)}
                   placeholder="e.g. Rahul Sharma"
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -1353,7 +1123,7 @@ export const GoogleReviews: React.FC = () => {
                 <select
                   value={businessId}
                   onChange={(e) => setBusinessId(e.target.value)}
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 >
                   {businesses.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -1371,9 +1141,8 @@ export const GoogleReviews: React.FC = () => {
                       key={star}
                       type="button"
                       onClick={() => setRating(star)}
-                      className={`text-xl transition-transform hover:scale-110 ${
-                        star <= rating ? 'text-amber-400' : 'text-slate-200'
-                      }`}
+                      className={`text-xl transition-transform hover:scale-110 ${star <= rating ? 'text-amber-400' : 'text-slate-200'
+                        }`}
                     >
                       ★
                     </button>
@@ -1389,7 +1158,7 @@ export const GoogleReviews: React.FC = () => {
                   value={reviewText}
                   onChange={(e) => setReviewText(e.target.value)}
                   placeholder="Share the patient feedback or grievance..."
-                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#7065f0]"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#5B5BF6]"
                 />
               </div>
 

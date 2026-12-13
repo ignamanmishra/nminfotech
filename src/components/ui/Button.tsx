@@ -18,29 +18,29 @@ export const Button: React.FC<ButtonProps> = ({
 }) => {
   const variantStyles = {
     primary:
-      'bg-[#7065f0] hover:bg-[#5e52e4] text-white shadow-xs border border-transparent',
+      'bg-[#5B5BF6] hover:bg-[#4A47E0] text-white shadow-xs border border-transparent',
     secondary:
-      'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200',
+      'bg-[#EEF0FF] hover:bg-[#E6E8F0] text-[#0F172A] border border-[#E6E8F0]',
     outline:
-      'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200',
+      'bg-white hover:bg-[#F6F7FB] text-[#0F172A] border border-[#E6E8F0]',
     ghost:
-      'bg-transparent hover:bg-slate-100 text-slate-600 hover:text-slate-900',
+      'bg-transparent hover:bg-[#EEF0FF]/70 text-[#5B647A] hover:text-[#0F172A]',
     danger:
-      'bg-rose-600 hover:bg-rose-500 text-white shadow-xs border border-transparent',
+      'bg-[#EF4444] hover:bg-rose-600 text-white shadow-xs border border-transparent',
     teal:
-      'bg-[#3bb7b8] hover:bg-[#329e9f] text-white shadow-xs border border-transparent',
+      'bg-[#13B981] hover:bg-emerald-600 text-white shadow-xs border border-transparent',
   };
 
   const sizeStyles = {
-    sm: 'text-xs font-bold tracking-wide px-3 py-1.5 rounded-xl gap-1.5',
-    md: 'text-xs sm:text-sm font-bold tracking-wide px-4 py-2 rounded-xl gap-2',
-    lg: 'text-sm sm:text-base font-bold tracking-wide px-5 py-2.5 rounded-xl gap-2.5',
+    sm: 'text-[13px] font-semibold min-h-[36px] px-3.5 py-1.5 rounded-xl gap-1.5',
+    md: 'text-[14px] font-semibold min-h-[42px] px-4 py-2 rounded-xl gap-2',
+    lg: 'text-[15px] font-bold min-h-[44px] px-5 py-2.5 rounded-xl gap-2.5',
   };
 
   return (
     <button
       className={cn(
-        'inline-flex items-center justify-center transition-all duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500/30',
+        'inline-flex items-center justify-center transition-all duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-[#5B5BF6]/30',
         variantStyles[variant],
         sizeStyles[size],
         className

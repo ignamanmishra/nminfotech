@@ -11,6 +11,8 @@ export interface GoogleReviewRecord {
   sentiment: 'positive' | 'neutral' | 'negative';
   status: 'unanswered' | 'approved' | 'published';
   replyText?: string;
+  receivedAt?: string;
+  repliedAt?: string;
 }
 
 export async function fetchReviews(businessId?: string, organizationId?: string): Promise<GoogleReviewRecord[]> {
@@ -86,6 +88,15 @@ export async function fetchReviews(businessId?: string, organizationId?: string)
 
 export async function submitReviewReply(reviewId: string, replyText: string): Promise<boolean> {
   try {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reviewId);
+    if (!isUuid) {
+      await supabase
+        .from('google_reviews')
+        .update({ reply_comment: replyText, reply_update_time: new Date().toISOString() })
+        .eq('external_review_id', reviewId);
+      return true;
+    }
+
     const { error: respErr } = await supabase
       .from('review_responses')
       .insert({
@@ -166,4 +177,49 @@ export async function createReview(params: {
     console.error('Exception creating review:', err);
     return null;
   }
+}
+
+
+export async function fetchPersistentGoogleReviews(
+  organizationId: string,
+  locationId?: string
+): Promise<GoogleReviewRecord[]> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(organizationId)) {
+    return [];
+  }
+  let q = supabase
+    .from('google_reviews')
+    .select('id, location_id, reviewer_name, star_rating, comment, review_update_time, review_create_time, reply_comment')
+    .eq('organization_id', organizationId)
+    .order('review_update_time', { ascending: false });
+
+  if (locationId && locationId !== 'all') {
+    q = q.eq('location_id', locationId);
+  }
+
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return [];
+
+  const starMap: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+  return data.map((r: any) => {
+    const rating = starMap[String(r.star_rating || 'FIVE').toUpperCase()] || 5;
+    return {
+      id: r.id,
+      businessId: r.location_id,
+      businessName: 'Google Business Profile',
+      reviewerName: r.reviewer_name || 'Google User',
+      rating,
+      text: r.comment || '',
+      date: r.review_update_time || r.review_create_time || new Date().toISOString(),
+      sentiment: rating >= 4 ? 'positive' : rating === 3 ? 'neutral' : 'negative',
+      status: r.reply_comment ? 'published' : 'unanswered',
+      replyText: r.reply_comment || undefined,
+    };
+  });
+}
+
+export async function triggerGbpReviewSync(organizationId: string, locationId?: string) {
+  return supabase.functions.invoke('gbp-sync-reviews', {
+    body: { organizationId, ...(locationId ? { locationId } : {}) },
+  });
 }

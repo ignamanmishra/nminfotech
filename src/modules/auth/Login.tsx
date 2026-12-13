@@ -70,12 +70,12 @@ export const Login: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 text-white">
         <div className="relative flex items-center justify-center mb-6">
-          <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-[#7065f0] to-[#3bb7b8] animate-spin opacity-40 blur-md" />
+          <div className="w-20 h-20 rounded-3xl bg-gradient-to-tr from-[#5B5BF6] to-[#3bb7b8] animate-spin opacity-40 blur-md" />
           <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-indigo-500/30 flex items-center justify-center absolute shadow-2xl">
-            <Cpu className="w-8 h-8 text-[#7065f0] animate-pulse" />
+            <Cpu className="w-8 h-8 text-[#5B5BF6] animate-pulse" />
           </div>
         </div>
-        <h2 className="text-base font-black tracking-tight text-slate-100 flex items-center gap-2">
+        <h2 className="text-base font-bold tracking-tight text-slate-100 flex items-center gap-2">
           <span>SBH MARKETING AI COMMAND CENTER</span>
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
         </h2>
@@ -87,23 +87,23 @@ export const Login: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col lg:flex-row overflow-hidden selection:bg-[#eff0fe] selection:text-[#7065f0]">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col lg:flex-row overflow-hidden selection:bg-[#EEF0FF] selection:text-[#5B5BF6]">
       {/* LEFT SHOWCASE PANEL: AI AUTOMATION THEME & VISUALS */}
       <div className="lg:w-7/12 relative p-8 lg:p-12 flex flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950/80 border-r border-slate-800/60 overflow-y-auto">
         {/* Glow ambient background elements */}
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[#7065f0]/15 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[#5B5BF6]/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-10 right-10 w-80 h-80 bg-[#3bb7b8]/10 rounded-full blur-3xl pointer-events-none" />
 
         {/* Brand Header */}
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-gradient-to-br from-[#7065f0] to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-[#7065f0]/30 border border-white/10">
+            <div className="w-12 h-12 bg-gradient-to-br from-[#5B5BF6] to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-[#5B5BF6]/30 border border-white/10">
               <Hospital className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="text-base font-black tracking-tight text-white flex items-center gap-2">
+              <h1 className="text-base font-bold tracking-tight text-white flex items-center gap-2">
                 SBH GROUP OF HOSPITALS
-                <span className="text-[9px] uppercase px-2 py-0.5 rounded-full bg-[#7065f0]/30 text-indigo-300 border border-indigo-400/30 font-mono">
+                <span className="text-[11px] uppercase px-2 py-0.5 rounded-full bg-[#5B5BF6]/30 text-indigo-300 border border-indigo-400/30 font-mono">
                   v2.0 ACTIVE
                 </span>
               </h1>
@@ -121,11 +121,11 @@ export const Login: React.FC = () => {
 
         {/* Hero Copy & AI Automation Proposition */}
         <div className="relative z-10 my-8 space-y-4 max-w-xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[#7065f0] text-xs font-bold">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-[#5B5BF6] text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Healthcare Marketing & Autonomous Growth Engine</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight leading-tight">
+          <h2 className="text-3xl sm:text-4xl font-bold text-white tracking-tight leading-tight">
             AI-Driven Patient Reach, Omni-Channel Automation & Real-Time Hospital Intelligence.
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
@@ -141,7 +141,7 @@ export const Login: React.FC = () => {
               <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center">
                 <TrendingUp className="w-4 h-4" />
               </div>
-              <span className="text-[10px] font-mono text-emerald-400 font-bold">₹229 Avg CPL</span>
+              <span className="text-[11px] font-mono text-emerald-400 font-bold">₹229 Avg CPL</span>
             </div>
             <h3 className="text-xs font-bold text-white">Meta Ads & Lead Engine</h3>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -155,7 +155,7 @@ export const Login: React.FC = () => {
               <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
                 <MessageSquare className="w-4 h-4" />
               </div>
-              <span className="text-[10px] font-mono text-emerald-400 font-bold">98.4% Delivered</span>
+              <span className="text-[11px] font-mono text-emerald-400 font-bold">98.4% Delivered</span>
             </div>
             <h3 className="text-xs font-bold text-white">WhatsApp Broadcast Calendar</h3>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -169,7 +169,7 @@ export const Login: React.FC = () => {
               <div className="w-8 h-8 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center">
                 <Share2 className="w-4 h-4" />
               </div>
-              <span className="text-[10px] font-mono text-pink-300 font-bold">6 Channels Live</span>
+              <span className="text-[11px] font-mono text-pink-300 font-bold">6 Channels Live</span>
             </div>
             <h3 className="text-xs font-bold text-white">Simultaneous Content Studio</h3>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -183,7 +183,7 @@ export const Login: React.FC = () => {
               <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
                 <Bot className="w-4 h-4" />
               </div>
-              <span className="text-[10px] font-mono text-amber-300 font-bold">Claude 3.5 Active</span>
+              <span className="text-[11px] font-mono text-amber-300 font-bold">Claude 3.5 Active</span>
             </div>
             <h3 className="text-xs font-bold text-white">Claude AI Content Intelligence</h3>
             <p className="text-[11px] text-slate-400 leading-snug">
@@ -204,11 +204,11 @@ export const Login: React.FC = () => {
         <div>
           {/* Header */}
           <div className="mb-6">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-[#7065f0] text-[11px] font-bold uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-50 text-[#5B5BF6] text-[11px] font-bold uppercase tracking-wider mb-2">
               <Lock className="w-3.5 h-3.5" />
               <span>Authorized Personnel Only</span>
             </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
               Welcome to SBH Command Desk
             </h2>
             <p className="text-xs text-slate-500 mt-1">
@@ -238,7 +238,7 @@ export const Login: React.FC = () => {
                   placeholder="name@sbhhospital.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:border-[#7065f0] focus:ring-2 focus:ring-[#7065f0]/15 transition-all"
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:border-[#5B5BF6] focus:ring-2 focus:ring-[#5B5BF6]/15 transition-all"
                 />
               </div>
             </div>
@@ -252,7 +252,7 @@ export const Login: React.FC = () => {
                     e.preventDefault();
                     alert('Password reset link has been dispatched to your Administrator.');
                   }}
-                  className="text-[11px] font-bold text-[#7065f0] hover:underline"
+                  className="text-[11px] font-bold text-[#5B5BF6] hover:underline"
                 >
                   Forgot?
                 </a>
@@ -264,7 +264,7 @@ export const Login: React.FC = () => {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:border-[#7065f0] focus:ring-2 focus:ring-[#7065f0]/15 transition-all"
+                  className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-hidden focus:border-[#5B5BF6] focus:ring-2 focus:ring-[#5B5BF6]/15 transition-all"
                 />
                 <button
                   type="button"
@@ -279,7 +279,7 @@ export const Login: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-4 bg-[#7065f0] hover:bg-[#5e52e4] text-white rounded-xl text-xs font-bold shadow-md shadow-[#7065f0]/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
+              className="w-full py-3 px-4 bg-[#5B5BF6] hover:bg-[#4A47E0] text-white rounded-xl text-xs font-bold shadow-md shadow-[#5B5BF6]/25 flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
             >
               {submitting ? 'Authenticating Operator...' : 'Sign In to Command Center'}
               <ArrowRight className="w-4 h-4" />
@@ -289,10 +289,10 @@ export const Login: React.FC = () => {
           {/* Quick Select for Active Hospital Leaders in Database */}
           <div className="mt-6 pt-5 border-t border-slate-100">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Authorized Hospital Leaders (1-Click Test):
               </span>
-              <span className="text-[10px] text-emerald-600 font-bold flex items-center gap-1">
+              <span className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
                 <CheckCircle2 size={11} /> Verified
               </span>
             </div>
@@ -306,17 +306,17 @@ export const Login: React.FC = () => {
                   className="w-full text-left p-2.5 rounded-xl hover:bg-indigo-50/60 border border-slate-200/80 flex items-center justify-between text-xs transition-all group"
                 >
                   <div className="space-y-0.5">
-                    <div className="font-bold text-slate-800 group-hover:text-[#7065f0] transition-colors flex items-center gap-1.5">
+                    <div className="font-bold text-slate-800 group-hover:text-[#5B5BF6] transition-colors flex items-center gap-1.5">
                       <span>{l.fullName}</span>
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-md bg-slate-100 text-slate-600 uppercase font-mono">
+                      <span className="text-[11px] font-bold px-1.5 py-0.2 rounded-md bg-slate-100 text-slate-600 uppercase font-mono">
                         {l.role}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-500 font-medium">
+                    <div className="text-[11px] text-slate-500 font-medium">
                       {l.email} • {l.title}
                     </div>
                   </div>
-                  <span className="text-[10px] bg-[#eff0fe] text-[#7065f0] font-black px-2 py-1 rounded-lg group-hover:bg-[#7065f0] group-hover:text-white transition-all">
+                  <span className="text-[11px] bg-[#EEF0FF] text-[#5B5BF6] font-bold px-2 py-1 rounded-lg group-hover:bg-[#5B5BF6] group-hover:text-white transition-all">
                     Switch
                   </span>
                 </button>

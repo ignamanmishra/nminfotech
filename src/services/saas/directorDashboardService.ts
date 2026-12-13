@@ -15,6 +15,9 @@ export interface DirectorPostRecord {
   likes: number;
   comments: number;
   liveUrl: string;
+  publishedAt: string | null;
+  shares: number;
+  reach: number;
 }
 
 export interface DirectorMetricsSummary {
@@ -27,21 +30,36 @@ export interface DirectorMetricsSummary {
   inProgressTasks: number;
 }
 
+export interface DailyMetricSnapshot {
+  snapshotDate: string;
+  channel: string;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  leads: number;
+  spend: number;
+  engagement: number;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Fetches truthful spend and lead counts from Supabase and synced Meta ads
  */
 export async function fetchDirectorMetrics(
   businessId?: string,
-  _timePeriod: string = 'this_month'
+  _timePeriod: string = 'this_month',
+  organizationId?: string
 ): Promise<DirectorMetricsSummary> {
   const isAll = !businessId || businessId === 'all';
+  const hasOrgUuid = Boolean(organizationId && UUID_REGEX.test(organizationId));
 
   // 1. Fetch real Meta Ads spend
   let totalAdSpend = 0;
   let totalLeads = 0;
 
   try {
-    const liveAds = await fetchMetaAds(isAll ? undefined : businessId);
+    const liveAds = await fetchMetaAds(isAll ? undefined : businessId, organizationId);
     if (Array.isArray(liveAds) && liveAds.length > 0) {
       totalAdSpend = liveAds.reduce((acc, a) => acc + (Number(a.amountSpent) || 0), 0);
       totalLeads = liveAds.reduce((acc, a) => acc + (Number(a.leadsCount) || 0), 0);
@@ -53,8 +71,10 @@ export async function fetchDirectorMetrics(
   // 2. Query Supabase leads table if available
   try {
     let query = supabase.from('leads').select('id, business_id', { count: 'exact', head: true });
-    if (!isAll) {
+    if (!isAll && businessId) {
       query = query.eq('business_id', businessId);
+    } else if (hasOrgUuid && organizationId) {
+      query = query.eq('organization_id', organizationId);
     }
     const { count, error } = await query;
     if (!error && typeof count === 'number' && count > 0) {
@@ -70,8 +90,10 @@ export async function fetchDirectorMetrics(
   try {
     const today = new Date().toISOString().split('T')[0];
     let query = supabase.from('tasks').select('id, status, due_date, business_id');
-    if (!isAll) {
+    if (!isAll && businessId) {
       query = query.eq('business_id', businessId);
+    } else if (hasOrgUuid && organizationId) {
+      query = query.eq('organization_id', organizationId);
     }
     const { data: tasks, error } = await query;
     if (!error && Array.isArray(tasks)) {
@@ -102,9 +124,11 @@ export async function fetchDirectorMetrics(
  */
 export async function fetchDirectorContentPosts(
   businessId?: string,
-  timePeriod: string = 'this_month'
+  timePeriod: string = 'this_month',
+  organizationId?: string
 ): Promise<DirectorPostRecord[]> {
   const isAll = !businessId || businessId === 'all';
+  const hasOrgUuid = Boolean(organizationId && UUID_REGEX.test(organizationId));
   const results: DirectorPostRecord[] = [];
 
   // 1. Try querying Supabase social_posts table
@@ -114,8 +138,10 @@ export async function fetchDirectorContentPosts(
       .select('*')
       .order('published_at', { ascending: false });
 
-    if (!isAll) {
+    if (!isAll && businessId) {
       query = query.eq('business_id', businessId);
+    } else if (hasOrgUuid && organizationId) {
+      query = query.eq('organization_id', organizationId);
     }
 
     const { data, error } = await query;
@@ -126,7 +152,7 @@ export async function fetchDirectorContentPosts(
           businessId: p.business_id,
           unitName: p.business_name || 'Operating Unit',
           channel: (p.channel as any) || 'instagram',
-          handle: p.handle || '@hospital',
+          handle: p.handle || 'Connected account',
           title: p.title || p.caption || 'Published Social Post',
           format: p.format || 'Reel',
           datePeriod: determinePeriod(p.published_at),
@@ -135,6 +161,9 @@ export async function fetchDirectorContentPosts(
           likes: Number(p.likes_count) || 0,
           comments: Number(p.comments_count) || 0,
           liveUrl: p.live_url || p.permalink_url || '#',
+          publishedAt: p.published_at || null,
+          shares: Number(p.shares_count) || 0,
+          reach: Number(p.reach_count) || 0,
         });
       });
     }
@@ -142,38 +171,7 @@ export async function fetchDirectorContentPosts(
     // ignore
   }
 
-  // 2. Try loading synced Instagram posts from storage if DB had no rows
-  if (results.length === 0) {
-    try {
-      const savedIg = localStorage.getItem('sbh_synced_instagram_posts');
-      if (savedIg) {
-        const parsed = JSON.parse(savedIg);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((p: any) => {
-            if (isAll || p.businessId === businessId) {
-              results.push({
-                id: p.id,
-                businessId: p.businessId,
-                unitName: p.businessName || 'Operating Unit',
-                channel: 'instagram',
-                handle: p.handle || '@sbh.womenhospital',
-                title: p.caption?.slice(0, 70) || 'Instagram Creative Update',
-                format: p.mediaType === 'reel' ? 'Reel' : 'Photo',
-                datePeriod: determinePeriod(p.publishedAt),
-                dateFormatted: formatDisplayDate(p.publishedAt),
-                views: p.viewsCount || 0,
-                likes: p.likesCount || 0,
-                comments: p.commentsCount || 0,
-                liveUrl: p.permalinkUrl || '#',
-              });
-            }
-          });
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
+  // Browser localStorage is intentionally not used as a fallback: it is not a tenant-safe source of truth.
 
   // Filter by requested period
   if (timePeriod === 'all') return results;
@@ -181,6 +179,50 @@ export async function fetchDirectorContentPosts(
     if (timePeriod === 'this_month') return r.datePeriod !== 'last_month';
     return r.datePeriod === timePeriod;
   });
+}
+
+/**
+ * Fetches persisted daily metric snapshots from `daily_metric_snapshots`
+ */
+export async function fetchDailyMetricSnapshots(
+  organizationId?: string,
+  businessId?: string,
+  days: number = 30
+): Promise<DailyMetricSnapshot[]> {
+  try {
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - Math.max(1, days - 1));
+    const startStr = startDate.toISOString().slice(0, 10);
+
+    let query = supabase
+      .from('daily_metric_snapshots')
+      .select('snapshot_date, channel, impressions, reach, clicks, leads, spend, engagement')
+      .gte('snapshot_date', startStr)
+      .order('snapshot_date', { ascending: true });
+
+    if (organizationId && UUID_REGEX.test(organizationId)) {
+      query = query.eq('organization_id', organizationId);
+    }
+    if (businessId && businessId !== 'all' && UUID_REGEX.test(businessId)) {
+      query = query.eq('business_id', businessId);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+
+    return data.map((row: any) => ({
+      snapshotDate: row.snapshot_date,
+      channel: row.channel || 'all',
+      impressions: Number(row.impressions) || 0,
+      reach: Number(row.reach) || 0,
+      clicks: Number(row.clicks) || 0,
+      leads: Number(row.leads) || 0,
+      spend: Number(row.spend) || 0,
+      engagement: Number(row.engagement) || 0,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 function determinePeriod(

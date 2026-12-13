@@ -5,7 +5,6 @@ export interface CompanySubUser {
   id: string;
   organizationId: string;
   email: string;
-  passwordHash?: string;
   fullName: string;
   title: string;
   role: UserRole;
@@ -14,6 +13,18 @@ export interface CompanySubUser {
   customPermissions?: PermissionKey[];
   avatarUrl?: string;
   phone?: string;
+  createdAt: string;
+}
+
+export interface OrganizationInvitation {
+  id: string;
+  organizationId: string;
+  email: string;
+  fullName?: string;
+  role: UserRole;
+  assignedBusinessIds: string[];
+  status: 'PENDING' | 'ACCEPTED' | 'REVOKED' | 'EXPIRED';
+  expiresAt: string;
   createdAt: string;
 }
 
@@ -111,7 +122,6 @@ export async function createCompanySubUser(
       id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `usr-${Date.now()}`,
       organizationId,
       email: cleanEmail,
-      passwordHash: btoa(data.password),
       fullName: data.fullName,
       title: data.title,
       role: data.role,
@@ -121,14 +131,13 @@ export async function createCompanySubUser(
       createdAt: new Date().toISOString(),
     };
 
-    try {
-      await supabase.auth.signUp({
-        email: cleanEmail,
-        password: data.password,
-        options: { data: { full_name: data.fullName, organization_id: organizationId, role: data.role } },
-      });
-    } catch {
-      // ignore
+    const { error: signUpError } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password: data.password,
+      options: { data: { full_name: data.fullName, organization_id: organizationId, role: data.role } },
+    });
+    if (signUpError && !signUpError.message.toLowerCase().includes('already registered')) {
+      return { success: false, error: signUpError.message };
     }
 
     const updated = [newUser, ...existing];
@@ -244,7 +253,19 @@ export async function authenticateSaaSUser(
     }
   }
 
-  // 2. Check live Supabase `organizations` FIRST so approved status & passwordHash always override stale localStorage
+  // 2. Sign in through Supabase Auth first; company records are only read by a signed-in user.
+  const { data: signIn, error: signInError } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password: pass,
+  });
+  if (signInError || !signIn.user) {
+    return { success: false, error: signInError?.message || 'Incorrect email or password.' };
+  }
+  const reject = async (error: string) => {
+    await supabase.auth.signOut();
+    return { success: false as const, error };
+  };
+
   try {
     const { data: sbOrgs, error: sbErr } = await supabase
       .from('organizations')
@@ -259,43 +280,16 @@ export async function authenticateSaaSUser(
         const s = (sbOrg.settings && typeof sbOrg.settings === 'object' ? sbOrg.settings : {}) as Record<string, any>;
         const status = s.status || 'ACTIVE';
         if (status === 'PENDING_APPROVAL') {
-          return {
-            success: false,
-            error: 'Your company registration is pending approval by Founder Naman Mishra. You will receive access once approved.',
-          };
+          return reject('Your company registration is pending approval by Founder Naman Mishra. You will receive access once approved.');
         }
         if (status === 'SUSPENDED' || status === 'CANCELLED') {
-          return {
-            success: false,
-            error: 'This company account has been suspended. Please contact platform support.',
-          };
-        }
-
-        let passwordVerified = Boolean(s.passwordHash && s.passwordHash === btoa(pass));
-        if (!passwordVerified) {
-          try {
-            const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
-              email: cleanEmail,
-              password: pass,
-            });
-            if (!authErr && authData.user) {
-              passwordVerified = true;
-            }
-          } catch {
-            // ignore
-          }
-        }
-        if (!passwordVerified) {
-          return {
-            success: false,
-            error: 'Incorrect password for this company account.',
-          };
+          return reject('This company account has been suspended. Please contact platform support.');
         }
 
         return {
           success: true,
           user: {
-            id: `usr-${sbOrg.id}`,
+            id: signIn.user.id,
             organizationId: sbOrg.id,
             fullName: s.ownerName || sbOrg.name || 'Company Admin',
             email: cleanEmail,
@@ -316,24 +310,15 @@ export async function authenticateSaaSUser(
         if (sub) {
           const status = s.status || 'ACTIVE';
           if (status === 'PENDING_APPROVAL') {
-            return {
-              success: false,
-              error: 'Your company registration is pending approval by Founder Naman Mishra.',
-            };
+            return reject('Your company registration is pending approval by Platform Admin.');
           }
           if (status === 'SUSPENDED' || status === 'CANCELLED') {
-            return {
-              success: false,
-              error: 'This company account has been suspended. Please contact platform support.',
-            };
-          }
-          if (sub.passwordHash && sub.passwordHash !== btoa(pass)) {
-            return { success: false, error: 'Incorrect password for this account.' };
+            return reject('This company account has been suspended. Please contact platform support.');
           }
           return {
             success: true,
             user: {
-              id: sub.id,
+              id: signIn.user.id || sub.id,
               organizationId: orgRow.id,
               fullName: sub.fullName,
               email: sub.email,
@@ -349,11 +334,106 @@ export async function authenticateSaaSUser(
       }
     }
   } catch {
-    return {
-      success: false,
-      error: 'Network error connecting to Supabase database. Please check your connection.',
-    };
+    return reject('Network error connecting to Supabase database. Please check your connection.');
   }
 
   return { success: false, error: 'No account found with this email in database. Please register or contact your Company Admin.' };
+}
+
+/**
+ * Fetches pending & historical invitations for an organization
+ */
+export async function getOrganizationInvitations(organizationId: string): Promise<OrganizationInvitation[]> {
+  try {
+    const { data, error } = await supabase
+      .from('organization_invitations')
+      .select('id, organization_id, email, full_name, role, assigned_business_ids, status, expires_at, created_at')
+      .eq('organization_id', organizationId)
+      .order('created_at', { ascending: false });
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      organizationId: row.organization_id,
+      email: row.email,
+      fullName: row.full_name || undefined,
+      role: (row.role as UserRole) || 'marketing_manager',
+      assignedBusinessIds: Array.isArray(row.assigned_business_ids) ? row.assigned_business_ids : ['all'],
+      status: row.status || 'PENDING',
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Creates a team invitation in `organization_invitations` (Edge Function / DB backed)
+ */
+export async function createOrganizationInvitation(
+  organizationId: string,
+  payload: {
+    email: string;
+    fullName?: string;
+    role: UserRole;
+    assignedBusinessIds: string[];
+  }
+): Promise<{ success: boolean; invitation?: OrganizationInvitation; error?: string }> {
+  const cleanEmail = payload.email.trim().toLowerCase();
+  if (!cleanEmail) {
+    return { success: false, error: 'Valid email is required.' };
+  }
+  try {
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const { data, error } = await supabase
+      .from('organization_invitations')
+      .insert({
+        organization_id: organizationId,
+        email: cleanEmail,
+        full_name: payload.fullName?.trim() || null,
+        role: payload.role,
+        assigned_business_ids: payload.assignedBusinessIds.length > 0 ? payload.assignedBusinessIds : ['all'],
+        status: 'PENDING',
+        expires_at: expiresAt,
+      })
+      .select('id, organization_id, email, full_name, role, assigned_business_ids, status, expires_at, created_at')
+      .single();
+
+    if (error || !data) {
+      return { success: false, error: error?.message || 'Could not create invitation. Ensure Phase 3 SQL migration is applied.' };
+    }
+
+    return {
+      success: true,
+      invitation: {
+        id: data.id,
+        organizationId: data.organization_id,
+        email: data.email,
+        fullName: data.full_name || undefined,
+        role: data.role as UserRole,
+        assignedBusinessIds: Array.isArray(data.assigned_business_ids) ? data.assigned_business_ids : ['all'],
+        status: data.status,
+        expiresAt: data.expires_at,
+        createdAt: data.created_at,
+      },
+    };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to create invitation' };
+  }
+}
+
+/**
+ * Revokes a pending organization invitation
+ */
+export async function revokeOrganizationInvitation(invitationId: string): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from('organization_invitations')
+      .update({ status: 'REVOKED' })
+      .eq('id', invitationId);
+    return !error;
+  } catch {
+    return false;
+  }
 }

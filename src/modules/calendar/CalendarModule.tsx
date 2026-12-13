@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  CalendarScheduleRecord,
+  fetchCalendarItems,
+  createCalendarItem,
+} from '@/services/saas/publishingService';
 import {
   Calendar as CalendarIcon,
   Filter,
@@ -13,60 +18,43 @@ import {
   PlusCircle,
   X,
 } from 'lucide-react';
+import { PageHero } from '@/components/ui/PageHero';
 
-interface CalendarScheduleItem {
-  id: string;
-  title: string;
-  channel: 'youtube' | 'instagram' | 'facebook' | 'whatsapp' | 'camp' | 'print' | 'hoarding' | 'google_business';
-  businessId: string;
-  businessName: string;
-  date: string; // YYYY-MM-DD
-  time?: string;
-  assignedTo: string;
-  assignedRole: string;
-  stage: 'draft' | 'pending_director_approval' | 'approved' | 'completed' | 'escalated';
-  proofRequired: boolean;
-  notes?: string;
-}
+type CalendarScheduleItem = CalendarScheduleRecord;
 
 export const CalendarModule: React.FC = () => {
   const { businesses, selectedBusinessId } = useBusiness();
   const { user } = useAuth();
 
-  const [items, setItems] = useState<CalendarScheduleItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('nm_calendar_schedule_items');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  });
+  const [items, setItems] = useState<CalendarScheduleItem[]>([]);
 
-  React.useEffect(() => {
-    localStorage.setItem('nm_calendar_schedule_items', JSON.stringify(items));
-  }, [items]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchCalendarItems(user?.organizationId).then((rows) => {
+      if (!cancelled) setItems(rows);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.organizationId]);
   const [selectedUnit, setSelectedUnit] = useState<string>(
     selectedBusinessId === 'all' ? 'all' : selectedBusinessId
   );
   const [filterChannel, setFilterChannel] = useState<string>('all');
   const [filterMyTasks, setFilterMyTasks] = useState<boolean>(false);
-  const [selectedDate, setSelectedDate] = useState<string>('2026-11-29');
+  const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().slice(0, 10));
 
   // New Event Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemChannel, setNewItemChannel] = useState<CalendarScheduleItem['channel']>('instagram');
-  const [newItemUnit, setNewItemUnit] = useState<string>('sbh-women');
-  const [newItemDate, setNewItemDate] = useState<string>('2026-11-30');
+  const [newItemUnit, setNewItemUnit] = useState<string>(businesses[0]?.id || 'all');
+  const [newItemDate, setNewItemDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [newItemTime, setNewItemTime] = useState<string>('11:00 AM');
-  const [newItemAssignee, setNewItemAssignee] = useState<string>('Naman Mishra');
+  const [newItemAssignee, setNewItemAssignee] = useState<string>(user?.fullName || 'Team Member');
   const [newItemNotes, setNewItemNotes] = useState('');
 
-  const currentMonthName = 'November / December 2026';
+  const currentMonthName = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
   const handleToggleComplete = (id: string) => {
     setItems((prev) =>
@@ -78,15 +66,14 @@ export const CalendarModule: React.FC = () => {
     );
   };
 
-  const handleCreateScheduleItem = (e: React.FormEvent) => {
+  const handleCreateScheduleItem = async (e: React.FormEvent) => {
     e.preventDefault();
     const unitObj = businesses.find((b) => b.id === newItemUnit);
-    const newItem: CalendarScheduleItem = {
-      id: `TSK-2026-${Date.now().toString().slice(-3)}`,
+    const draftItem: Omit<CalendarScheduleItem, 'id'> = {
       title: newItemTitle || 'New Scheduled Post',
       channel: newItemChannel,
       businessId: newItemUnit,
-      businessName: unitObj?.name || "Sai Baba Women's Hospital",
+      businessName: unitObj?.name || 'Workspace Unit',
       date: newItemDate,
       time: newItemTime,
       assignedTo: newItemAssignee,
@@ -96,7 +83,14 @@ export const CalendarModule: React.FC = () => {
       notes: newItemNotes,
     };
 
-    setItems((prev) => [newItem, ...prev]);
+    if (user?.organizationId) {
+      const res = await createCalendarItem(user.organizationId, draftItem);
+      if (res.success && res.record) {
+        setItems((prev) => [res.record!, ...prev]);
+      } else {
+        setItems((prev) => [{ ...draftItem, id: `TSK-${Date.now()}` }, ...prev]);
+      }
+    }
     setIsAddModalOpen(false);
     setNewItemTitle('');
     setNewItemNotes('');
@@ -155,30 +149,16 @@ export const CalendarModule: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5 rounded-2xl bg-indigo-50/80 border border-indigo-100">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#7065f0] text-white flex items-center justify-center shadow-md">
-            <CalendarIcon size={24} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-900 tracking-tight">
-                Unit-Wise Publishing & Operations Calendar
-              </h1>
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-lg bg-[#eff0fe] text-[#7065f0] border border-indigo-200">
-                DATE-WISE TRACKING
-              </span>
-            </div>
-            <p className="text-xs font-semibold text-slate-500 mt-0.5">
-              Plan, Approve, Assign, and Track Multi-Channel Posts, Reels, GMB Updates, and Camps with WhatsApp Reminders.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 self-stretch sm:self-auto">
+      <PageHero
+        eyebrow="Date-wise tracking"
+        icon={<CalendarIcon className="w-7 h-7" />}
+        title={<>Unit-Wise Publishing & Operations Calendar</>}
+        subtitle={<>Plan, Approve, Assign, and Track Multi-Channel Posts, Reels, GMB Updates, and Camps with WhatsApp Reminders.</>}
+        actions={
+          <>
           <button
             onClick={() => setIsAddModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#7065f0] hover:bg-[#5e52e4] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-xs font-bold rounded-xl shadow-xs transition-all"
           >
             <PlusCircle size={14} />
             <span>Schedule Post / Event</span>
@@ -195,14 +175,16 @@ export const CalendarModule: React.FC = () => {
             <UserCheck size={14} />
             <span>{filterMyTasks ? 'My Tasks' : 'My Tasks Filter'}</span>
           </button>
-        </div>
-      </div>
+        
+          </>
+        }
+      />
 
       {/* UNIT SELECTOR BAR */}
       <div className="fluent-card p-3 bg-white border border-slate-200 rounded-2xl space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-            <Building2 size={14} className="text-[#7065f0]" />
+            <Building2 size={14} className="text-[#5B5BF6]" />
             <span>Calendar Unit Scope:</span>
           </span>
           <span className="text-[11px] font-semibold text-slate-400">
@@ -215,7 +197,7 @@ export const CalendarModule: React.FC = () => {
             onClick={() => setSelectedUnit('all')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
               selectedUnit === 'all'
-                ? 'bg-[#7065f0] text-white shadow-xs'
+                ? 'bg-[#5B5BF6] text-white shadow-xs'
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
@@ -227,7 +209,7 @@ export const CalendarModule: React.FC = () => {
               onClick={() => setSelectedUnit(b.id)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                 selectedUnit === b.id
-                  ? 'bg-[#7065f0] text-white shadow-xs'
+                  ? 'bg-[#5B5BF6] text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -240,23 +222,23 @@ export const CalendarModule: React.FC = () => {
       {/* MONTHLY OUTPUT & REACH SUMMARY CARD */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="fluent-card p-4 border-l-4 border-l-indigo-600 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Scheduled Posts & Activations</div>
-          <div className="text-2xl font-black text-slate-900">{activeUnitMetrics.totalPosts} Items</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Scheduled Posts & Activations</div>
+          <div className="text-2xl font-bold text-slate-900">{activeUnitMetrics.totalPosts} Items</div>
           <div className="text-[11px] text-slate-500 font-medium">In {currentUnitName} calendar</div>
         </div>
         <div className="fluent-card p-4 border-l-4 border-l-emerald-600 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Completed & Published</div>
-          <div className="text-2xl font-black text-emerald-600">{activeUnitMetrics.completed} Published</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Completed & Published</div>
+          <div className="text-2xl font-bold text-emerald-600">{activeUnitMetrics.completed} Published</div>
           <div className="text-[11px] text-slate-500 font-medium">100% on-time execution SLA</div>
         </div>
         <div className="fluent-card p-4 border-l-4 border-l-purple-600 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Monthly Organic Patient Reach</div>
-          <div className="text-2xl font-black text-[#7065f0]">{activeUnitMetrics.totalReach}</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Monthly Organic Patient Reach</div>
+          <div className="text-2xl font-bold text-[#5B5BF6]">{activeUnitMetrics.totalReach}</div>
           <div className="text-[11px] text-slate-500 font-medium">Verified across IG, FB, YT & GMB</div>
         </div>
         <div className="fluent-card p-4 border-l-4 border-l-amber-500 space-y-1">
-          <div className="text-[10px] uppercase font-bold text-slate-400">Top Growth Channel</div>
-          <div className="text-xs font-black text-amber-800 pt-2 truncate">{activeUnitMetrics.topChannel}</div>
+          <div className="text-[11px] uppercase font-bold text-slate-400">Top Growth Channel</div>
+          <div className="text-xs font-bold text-amber-800 pt-2 truncate">{activeUnitMetrics.topChannel}</div>
           <div className="text-[11px] text-slate-500 font-medium">Highest engagement velocity</div>
         </div>
       </div>
@@ -264,8 +246,8 @@ export const CalendarModule: React.FC = () => {
       {/* INTERACTIVE DATE STRIP */}
       <div className="fluent-card p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <div className="text-xs font-black text-slate-900 flex items-center gap-2">
-            <Clock size={15} className="text-[#7065f0]" />
+          <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
+            <Clock size={15} className="text-[#5B5BF6]" />
             <span>Select Date Schedule ({currentMonthName})</span>
           </div>
           <span className="text-[11px] font-bold text-slate-400">
@@ -285,21 +267,21 @@ export const CalendarModule: React.FC = () => {
                 onClick={() => setSelectedDate(d.dateStr)}
                 className={`p-3 rounded-2xl border text-center transition-all flex flex-col items-center justify-between min-h-24 ${
                   isSelected
-                    ? 'border-[#7065f0] bg-[#eff0fe]/80 ring-2 ring-[#7065f0]/30 shadow-xs'
+                    ? 'border-[#5B5BF6] bg-[#EEF0FF]/80 ring-2 ring-[#5B5BF6]/30 shadow-xs'
                     : 'border-slate-200 hover:border-indigo-200 bg-white'
                 }`}
               >
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   {new Date(d.dateStr).toLocaleDateString('en-IN', { weekday: 'short' })}
                 </div>
-                <div className={`text-xl font-black font-mono ${isSelected ? 'text-[#7065f0]' : 'text-slate-900'}`}>
+                <div className={`text-xl font-bold font-mono ${isSelected ? 'text-[#5B5BF6]' : 'text-slate-900'}`}>
                   {d.day}
                 </div>
                 <div className="flex items-center gap-1 mt-1">
                   {hasEscalated && (
                     <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" title="Overdue Escalation" />
                   )}
-                  <span className="text-[10px] font-black px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                  <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">
                     {dayItems.length} Tasks
                   </span>
                 </div>
@@ -327,7 +309,7 @@ export const CalendarModule: React.FC = () => {
             onClick={() => setFilterChannel(tab.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
               filterChannel === tab.id
-                ? 'bg-[#eff0fe] text-[#7065f0]'
+                ? 'bg-[#EEF0FF] text-[#5B5BF6]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -341,7 +323,7 @@ export const CalendarModule: React.FC = () => {
         {filteredItems.length === 0 ? (
           <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-3xl bg-white/60">
             <CheckCircle2 size={32} className="mx-auto text-emerald-500 mb-2" />
-            <h3 className="text-sm font-black text-slate-800">No Tasks Scheduled</h3>
+            <h3 className="text-sm font-bold text-slate-800">No Tasks Scheduled</h3>
             <p className="text-xs text-slate-400 mt-1">
               Select another date or filter to view scheduled activations.
             </p>
@@ -371,7 +353,7 @@ export const CalendarModule: React.FC = () => {
                       className={`w-6 h-6 rounded-lg border flex items-center justify-center transition-all ${
                         isCompleted
                           ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : 'border-slate-300 hover:border-[#7065f0]'
+                          : 'border-slate-300 hover:border-[#5B5BF6]'
                       }`}
                       title="Mark as Completed"
                     >
@@ -380,10 +362,10 @@ export const CalendarModule: React.FC = () => {
 
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[11px] text-[#7065f0] bg-indigo-50 px-2 py-0.5 rounded-md">
+                        <span className="font-mono font-bold text-[11px] text-[#5B5BF6] bg-indigo-50 px-2 py-0.5 rounded-md">
                           {item.id}
                         </span>
-                        <h3 className={`text-sm font-black tracking-tight ${isCompleted ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                        <h3 className={`text-sm font-bold tracking-tight ${isCompleted ? 'line-through text-slate-400' : 'text-slate-900'}`}>
                           {item.title}
                         </h3>
                       </div>
@@ -392,7 +374,7 @@ export const CalendarModule: React.FC = () => {
                         <span>•</span>
                         <span>Scheduled: {item.date} {item.time && `(${item.time})`}</span>
                         <span>•</span>
-                        <span className="uppercase font-bold text-[#7065f0]">{item.channel}</span>
+                        <span className="uppercase font-bold text-[#5B5BF6]">{item.channel}</span>
                       </div>
                     </div>
                   </div>
@@ -400,25 +382,25 @@ export const CalendarModule: React.FC = () => {
                   {/* Stage Badges */}
                   <div className="flex items-center gap-2">
                     {isEscalated && (
-                      <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                      <span className="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
                         <AlertTriangle size={12} />
                         OVERDUE ESCALATED
                       </span>
                     )}
                     {isAwaitingDirector && (
-                      <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                      <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
                         <Clock size={12} />
                         AWAITING DIRECTOR APPROVAL
                       </span>
                     )}
                     {isCompleted && (
-                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-black text-[10px] tracking-wider uppercase flex items-center gap-1">
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-[11px] tracking-wider uppercase flex items-center gap-1">
                         <CheckCircle2 size={12} />
                         DONE
                       </span>
                     )}
                     {item.stage === 'approved' && (
-                      <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-black text-[10px] tracking-wider uppercase">
+                      <span className="px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-800 font-bold text-[11px] tracking-wider uppercase">
                         ASSIGNED & APPROVED
                       </span>
                     )}
@@ -428,7 +410,7 @@ export const CalendarModule: React.FC = () => {
                 {/* Assigned Details & Notes */}
                 <div className="p-3 bg-slate-50 rounded-xl text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border border-slate-100 font-medium">
                   <div className="flex items-center gap-2 text-slate-600">
-                    <UserCheck size={14} className="text-[#7065f0]" />
+                    <UserCheck size={14} className="text-[#5B5BF6]" />
                     <span>
                       Assigned To: <strong className="text-slate-900">{item.assignedTo}</strong> ({item.assignedRole})
                     </span>
@@ -455,7 +437,7 @@ export const CalendarModule: React.FC = () => {
                     {/* Today Reminder */}
                     <button
                       onClick={() => handleSendReminder(item, 'today')}
-                      className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#7065f0] hover:bg-indigo-100 text-[11px] font-bold flex items-center gap-1 transition-all"
+                      className="px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-[#5B5BF6] hover:bg-indigo-100 text-[11px] font-bold flex items-center gap-1 transition-all"
                     >
                       <Send size={12} />
                       <span>Send Due Reminder</span>
@@ -496,8 +478,8 @@ export const CalendarModule: React.FC = () => {
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
-                <PlusCircle size={18} className="text-[#7065f0]" />
-                <h3 className="text-sm font-black text-slate-900">
+                <PlusCircle size={18} className="text-[#5B5BF6]" />
+                <h3 className="text-sm font-bold text-slate-900">
                   Schedule Post / Activation
                 </h3>
               </div>
@@ -518,7 +500,7 @@ export const CalendarModule: React.FC = () => {
                   placeholder="e.g. Instagram Reel on Cataract Surgery Recovery"
                   value={newItemTitle}
                   onChange={(e) => setNewItemTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -613,7 +595,7 @@ export const CalendarModule: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#7065f0] hover:bg-[#5e52e4] rounded-xl shadow-xs"
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#5B5BF6] hover:bg-[#4A47E0] rounded-xl shadow-xs"
                 >
                   Add to Calendar
                 </button>

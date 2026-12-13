@@ -119,11 +119,11 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-black text-xl shadow-md">
+            <div className="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center font-bold text-xl shadow-md">
               f
             </div>
             <div>
-              <h3 className="text-base font-black text-slate-900 tracking-tight">
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">
                 Select Facebook Pages & Connected Assets
               </h3>
               <p className="text-[11px] text-slate-500 font-semibold">
@@ -147,13 +147,13 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
               f
             </div>
             <div>
-              <div className="text-xs font-black text-blue-950 flex items-center gap-2">
+              <div className="text-xs font-bold text-blue-950 flex items-center gap-2">
                 <span>{user.name}</span>
-                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
                   Authorized Identity
                 </span>
               </div>
-              <div className="text-[10px] text-blue-800 font-medium font-mono">
+              <div className="text-[11px] text-blue-800 font-medium font-mono">
                 User ID: {user.id} {user.email ? `• ${user.email}` : ''}
               </div>
             </div>
@@ -174,7 +174,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
               placeholder="Search available pages by name or ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
             />
           </div>
 
@@ -212,7 +212,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                   key={page.id}
                   className={`p-3.5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     isSelected
-                      ? 'bg-indigo-50/60 border-[#7065f0] shadow-2xs'
+                      ? 'bg-indigo-50/60 border-[#5B5BF6] shadow-2xs'
                       : 'bg-slate-50/60 border-slate-200 opacity-80 hover:opacity-100'
                   }`}
                 >
@@ -222,19 +222,19 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => togglePageSelection(page.id)}
-                      className="mt-1 rounded text-[#7065f0] focus:ring-[#7065f0] cursor-pointer"
+                      className="mt-1 rounded text-[#5B5BF6] focus:ring-[#5B5BF6] cursor-pointer"
                     />
                     <div>
-                      <div className="text-xs font-black text-slate-900 flex items-center gap-2">
+                      <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
                         <span>{page.name}</span>
                         {page.igAccount && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#E1306C] bg-pink-50 px-1.5 py-0.5 rounded-md border border-pink-200">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#E1306C] bg-pink-50 px-1.5 py-0.5 rounded-md border border-pink-200">
                             <Instagram size={10} />
                             <span>@{page.igAccount.username}</span>
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      <div className="text-[11px] text-slate-500 font-mono mt-0.5">
                         Page ID: {page.id} • Category: {page.category}
                       </div>
                     </div>
@@ -242,7 +242,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
 
                   {/* Right: Workspace / Unit Assignment Dropdown */}
                   <div className="flex items-center gap-2 pl-6 sm:pl-0">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Assign to:
                     </span>
                     <select
@@ -251,7 +251,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                       onChange={(e) =>
                         setUnitMapping((prev) => ({ ...prev, [page.id]: e.target.value }))
                       }
-                      className="px-2.5 py-1 text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#7065f0] disabled:opacity-50 cursor-pointer"
+                      className="px-2.5 py-1 text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-[#5B5BF6] disabled:opacity-50 cursor-pointer"
                     >
                       {businesses.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -268,8 +268,8 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
 
         {/* Permissions & Scopes Checkbox Section */}
         <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
-          <div className="text-[11px] font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-            <Lock size={13} className="text-[#7065f0]" />
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+            <Lock size={13} className="text-[#5B5BF6]" />
             <span>Permissions Granted for Selected Pages</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -278,7 +278,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                 type="checkbox"
                 checked={permReadPosts}
                 onChange={(e) => setPermReadPosts(e.target.checked)}
-                className="rounded text-[#7065f0] focus:ring-[#7065f0]"
+                className="rounded text-[#5B5BF6] focus:ring-[#5B5BF6]"
               />
               <span>Read Published Posts & Reach Metrics</span>
             </label>
@@ -287,7 +287,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                 type="checkbox"
                 checked={permManageComments}
                 onChange={(e) => setPermManageComments(e.target.checked)}
-                className="rounded text-[#7065f0] focus:ring-[#7065f0]"
+                className="rounded text-[#5B5BF6] focus:ring-[#5B5BF6]"
               />
               <span>Manage & Reply to Patient Comments</span>
             </label>
@@ -296,7 +296,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                 type="checkbox"
                 checked={permAiAutoReply}
                 onChange={(e) => setPermAiAutoReply(e.target.checked)}
-                className="rounded text-[#7065f0] focus:ring-[#7065f0]"
+                className="rounded text-[#5B5BF6] focus:ring-[#5B5BF6]"
               />
               <span>AI Auto-Reply Bot for Common Queries</span>
             </label>
@@ -305,7 +305,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
                 type="checkbox"
                 checked={permAdMetrics}
                 onChange={(e) => setPermAdMetrics(e.target.checked)}
-                className="rounded text-[#7065f0] focus:ring-[#7065f0]"
+                className="rounded text-[#5B5BF6] focus:ring-[#5B5BF6]"
               />
               <span>Read Linked Meta Ad Spend & Leads</span>
             </label>
@@ -315,7 +315,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
         {/* Action Buttons */}
         <div className="pt-2 flex items-center justify-between border-t border-slate-100">
           <div className="text-xs font-bold text-slate-500">
-            Selected: <strong className="text-[#7065f0]">{selectedPageIds.length}</strong> of{' '}
+            Selected: <strong className="text-[#5B5BF6]">{selectedPageIds.length}</strong> of{' '}
             {pages.length} Pages
           </div>
 
@@ -330,7 +330,7 @@ export const FacebookPageSelectorModal: React.FC<FacebookPageSelectorModalProps>
             <button
               type="button"
               onClick={handleSubmit}
-              className="px-5 py-2.5 text-xs font-black text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer flex items-center gap-1.5"
+              className="px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer flex items-center gap-1.5"
             >
               <CheckCircle2 size={14} />
               <span>Confirm & Activate Selected Pages</span>

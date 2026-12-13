@@ -60,7 +60,12 @@ export const META_PERMISSIONS = [
 export function startFacebookOAuthPopup(): Promise<{ success: boolean; accessToken?: string; error?: string }> {
   return new Promise((resolve) => {
     const redirectUri = encodeURIComponent(`${window.location.origin}/oauth/callback`);
-    const state = `fb_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+    const state = `fb_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
+    try {
+      sessionStorage.setItem('nm_oauth_state', state);
+    } catch {
+      // ignore
+    }
 
     const oauthUrl = `https://www.facebook.com/v21.0/dialog/oauth?client_id=${META_APP_ID}&redirect_uri=${redirectUri}&scope=${encodeURIComponent(
       META_PERMISSIONS
@@ -160,11 +165,7 @@ export async function fetchFacebookUserAndPages(
         : undefined,
     }));
 
-    // Cache user identity
-    localStorage.setItem('sbh_meta_user_name', meJson.name);
-    localStorage.setItem('sbh_meta_user_id', meJson.id);
-    localStorage.setItem('sbh_meta_user_token', accessToken);
-    localStorage.setItem('sbh_meta_logged_in', 'true');
+    // Token is kept in memory for immediate asset discovery; server vault stores encrypted credentials.
 
     return {
       success: true,

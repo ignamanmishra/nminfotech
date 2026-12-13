@@ -13,7 +13,9 @@ import {
   ChevronRight,
   X,
   Calendar,
-  LogOut,
+  Flag,
+  Megaphone,
+  ScrollText,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -29,15 +31,46 @@ import {
   resetCompanyAdminPassword,
   setSuperAdminPassword,
   isSuperAdminPasswordSet,
+  getFeatureFlags,
+  toggleFeatureFlag,
+  getPlatformAnnouncements,
+  createPlatformAnnouncement,
+  togglePlatformAnnouncement,
+  getFounderAuditLogs,
+  FeatureFlagRecord,
+  PlatformAnnouncement,
+  FounderAuditLogEntry,
   RegisteredOrganization,
   SuperAdminDashboardStats,
 } from '@/services/saas/superAdminService';
 import { DEFAULT_SAAS_PLANS } from '@/services/saas/plansService';
 import { sendRenewalReminderEmail } from '@/services/saas/emailAutomationService';
+import { FounderLayout, FounderSectionId } from '@/layouts/FounderLayout';
+import { FounderControlSections } from './FounderControlSections';
+import { FounderOverviewVisuals } from './FounderOverviewVisuals';
+import {
+  AiProviderConfig,
+  OrgAiCreditRow,
+  BackgroundJobRow,
+  BillingCouponRow,
+  FounderPaymentRow,
+  FounderSupportTicketRow,
+  FounderUserRow,
+  FounderIntegrationSummary,
+  fetchAiProviderConfigs,
+  fetchOrgAiCredits,
+  fetchBackgroundJobs,
+  fetchBillingCoupons,
+  fetchFounderPayments,
+  fetchFounderSupportTickets,
+  fetchFounderUsers,
+  fetchFounderIntegrationSummary,
+} from '@/services/saas/founderControlService';
 
 export const SuperAdminPortal: React.FC = () => {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const [activeSection, setActiveSection] = useState<FounderSectionId>('overview');
 
   const [stats, setStats] = useState<SuperAdminDashboardStats>({
     totalOrganizations: 0,
@@ -49,6 +82,28 @@ export const SuperAdminPortal: React.FC = () => {
   });
 
   const [organizations, setOrganizations] = useState<RegisteredOrganization[]>([]);
+  const [activePortalTab, setActivePortalTab] = useState<'orgs' | 'flags' | 'announcements' | 'audit'>('orgs');
+  const [featureFlags, setFeatureFlags] = useState<FeatureFlagRecord[]>([]);
+  const [announcements, setAnnouncements] = useState<PlatformAnnouncement[]>([]);
+  const [auditLogs, setAuditLogs] = useState<FounderAuditLogEntry[]>([]);
+  const [aiProviders, setAiProviders] = useState<AiProviderConfig[]>([]);
+  const [orgCredits, setOrgCredits] = useState<OrgAiCreditRow[]>([]);
+  const [jobs, setJobs] = useState<BackgroundJobRow[]>([]);
+  const [coupons, setCoupons] = useState<BillingCouponRow[]>([]);
+  const [payments, setPayments] = useState<FounderPaymentRow[]>([]);
+  const [tickets, setTickets] = useState<FounderSupportTicketRow[]>([]);
+  const [founderUsers, setFounderUsers] = useState<FounderUserRow[]>([]);
+  const [integrationSummary, setIntegrationSummary] = useState<FounderIntegrationSummary>({
+    totalConnectedAccounts: 0,
+    activeConnectedAccounts: 0,
+    errorConnectedAccounts: 0,
+    totalWebhooks: 0,
+    activeWebhooks: 0,
+  });
+  const [mfaEnrolled, setMfaEnrolled] = useState<boolean>(false);
+  const [annTitle, setAnnTitle] = useState('');
+  const [annMessage, setAnnMessage] = useState('');
+  const [annSeverity, setAnnSeverity] = useState<'info' | 'warning' | 'critical'>('info');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [isLoading, setIsLoading] = useState(true);
@@ -85,16 +140,101 @@ export const SuperAdminPortal: React.FC = () => {
   const loadData = async (silent = false) => {
     if (!silent) setIsLoading(true);
     try {
-      const [statsData, orgsData] = await Promise.all([
+      const [
+        statsData,
+        orgsData,
+        flagsData,
+        annData,
+        logsData,
+        provData,
+        credData,
+        jobData,
+        coupData,
+        payData,
+        tktData,
+        usrData,
+        intData,
+      ] = await Promise.all([
         getSuperAdminDashboardStats(),
         getAllOrganizations(),
+        getFeatureFlags(),
+        getPlatformAnnouncements(),
+        getFounderAuditLogs(50),
+        fetchAiProviderConfigs(),
+        fetchOrgAiCredits(),
+        fetchBackgroundJobs(),
+        fetchBillingCoupons(),
+        fetchFounderPayments(),
+        fetchFounderSupportTickets(),
+        fetchFounderUsers(),
+        fetchFounderIntegrationSummary(),
       ]);
       setStats(statsData);
       setOrganizations(orgsData);
+      setFeatureFlags(flagsData);
+      setAnnouncements(annData);
+      setAuditLogs(logsData);
+      setAiProviders(provData);
+      setOrgCredits(credData);
+      setJobs(jobData);
+      setCoupons(coupData);
+      setPayments(payData);
+      setTickets(tktData);
+      setFounderUsers(usrData);
+      setIntegrationSummary(intData);
+      try {
+        const { data: mfaData } = await supabase.auth.mfa.listFactors();
+        setMfaEnrolled(Boolean(mfaData?.totp?.some((f) => f.status === 'verified')));
+      } catch {
+        setMfaEnrolled(false);
+      }
     } catch (err) {
       console.warn('Super Admin load error:', err);
     } finally {
       if (!silent) setIsLoading(false);
+    }
+  };
+
+  const handleToggleFlag = async (flag: FeatureFlagRecord) => {
+    const res = await toggleFeatureFlag(flag.key, !flag.enabled);
+    if (res.success) {
+      setFeatureFlags((prev) =>
+        prev.map((f) => (f.key === flag.key ? { ...f, enabled: !flag.enabled } : f))
+      );
+      setToastMessage(`Feature flag "${flag.label}" ${!flag.enabled ? 'enabled' : 'disabled'}.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } else {
+      setToastMessage(res.error || 'Could not update feature flag (ensure Phase 5 SQL is applied).');
+      setTimeout(() => setToastMessage(null), 4000);
+    }
+  };
+
+  const handleCreateAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!annTitle.trim() || !annMessage.trim()) return;
+    const res = await createPlatformAnnouncement({
+      title: annTitle,
+      message: annMessage,
+      severity: annSeverity,
+    });
+    if (res.success && res.announcement) {
+      setAnnouncements((prev) => [res.announcement!, ...prev]);
+      setAnnTitle('');
+      setAnnMessage('');
+      setToastMessage('Platform announcement published.');
+      setTimeout(() => setToastMessage(null), 3000);
+    } else {
+      setToastMessage(res.error || 'Could not publish announcement (ensure Phase 5 SQL is applied).');
+      setTimeout(() => setToastMessage(null), 4000);
+    }
+  };
+
+  const handleToggleAnnouncement = async (ann: PlatformAnnouncement) => {
+    const ok = await togglePlatformAnnouncement(ann.id, !ann.isActive);
+    if (ok) {
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === ann.id ? { ...a, isActive: !ann.isActive } : a))
+      );
     }
   };
 
@@ -269,82 +409,53 @@ export const SuperAdminPortal: React.FC = () => {
 
   const pendingApprovals = organizations.filter((o) => o.status === 'PENDING_APPROVAL');
 
-  return (
-    <div className="min-h-screen bg-[#f5f7fb] text-slate-900 font-sans p-4 md:p-6 space-y-5 relative">
-      {/* Top Clean Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-5 bg-white border border-slate-200/80 rounded-2xl shadow-2xs relative">
-        <div className="flex items-center gap-3.5">
-          <img
-            src="/nm-logo.jpg"
-            alt="NM Infotech"
-            className="w-12 h-12 rounded-xl object-contain bg-white p-1 border border-slate-200 shadow-2xs"
-          />
-          <div>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
-                NM Infotech Automation Cloud
-              </h1>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                SUPER ADMIN CONTROL
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 mt-1 font-medium">
-              SaaS Central Hub • Operating as <strong className="text-emerald-700">Naman Mishra (Founder)</strong> • Multi-Client Commercial Licensing.
-            </p>
-          </div>
-        </div>
+  const handleSelectSection = (sec: FounderSectionId) => {
+    setActiveSection(sec);
+    if (sec === 'overview' || sec === 'organizations') setActivePortalTab('orgs');
+    else if (sec === 'config') setActivePortalTab('flags');
+    else if (sec === 'security') setActivePortalTab('audit');
+  };
 
-        <div className="flex flex-wrap items-center gap-2.5">
+  return (
+    <FounderLayout
+      activeSection={activeSection}
+      onSelectSection={handleSelectSection}
+      adminEmail={user?.email}
+      onLogout={async () => {
+        await logout();
+        navigate('/login', { replace: true });
+      }}
+      headerActions={
+        <>
           <button
             type="button"
             onClick={() => setIsPasswordModalOpen(true)}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold border border-slate-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+            className="px-3.5 py-2 bg-white hover:bg-[#F6F7FB] text-[#0F172A] rounded-xl text-[12px] font-bold border border-[#E6E8F0] transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <KeyRound size={14} className="text-orange-500" />
-            <span>{isSuperAdminPasswordSet() ? 'Change Master Password' : 'Setup Master Password'}</span>
+            <KeyRound size={14} className="text-[#6D4AFF]" />
+            <span className="hidden sm:inline">{isSuperAdminPasswordSet() ? 'Master Password' : 'Setup Password'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setIsNewCompanyModalOpen(true)}
-            className="px-4 py-2 bg-gradient-to-r from-emerald-600 via-teal-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 bg-[#6D4AFF] hover:bg-[#4A47E0] text-white rounded-xl text-[12px] font-bold shadow-md shadow-[#6D4AFF]/25 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Plus size={14} />
-            <span>+ Add Client Company</span>
+            <span>Add Company</span>
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border border-slate-200 shadow-xs"
+            className="hidden md:flex px-3.5 py-2 bg-white hover:bg-[#F6F7FB] text-[#0F172A] rounded-xl text-[12px] font-bold transition-all items-center gap-1.5 cursor-pointer border border-[#E6E8F0]"
           >
-            <ExternalLink size={13} className="text-emerald-600" />
-            <span>Dashboard</span>
+            <ExternalLink size={13} className="text-[#13B981]" />
+            <span>Workspace</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <ExternalLink size={13} />
-            <span>Public Site</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={async () => {
-              await logout();
-              navigate('/login', { replace: true });
-            }}
-            className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <LogOut size={13} />
-            <span>Logout</span>
-          </button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {/* Success Toast */}
       {toastMessage && (
         <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between text-xs text-emerald-800 font-bold animate-in fade-in shadow-sm">
@@ -352,7 +463,267 @@ export const SuperAdminPortal: React.FC = () => {
             <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
             <span>{toastMessage}</span>
           </div>
-          <button onClick={() => setToastMessage(null)} className="text-emerald-700 font-black cursor-pointer">✕</button>
+          <button onClick={() => setToastMessage(null)} className="text-emerald-700 font-bold cursor-pointer">✕</button>
+        </div>
+      )}
+
+      {(activeSection === 'users' ||
+        activeSection === 'billing' ||
+        activeSection === 'ai-control' ||
+        activeSection === 'integrations' ||
+        activeSection === 'operations' ||
+        activeSection === 'support' ||
+        activeSection === 'analytics' ||
+        activeSection === 'system') && (
+        <FounderControlSections
+          section={activeSection}
+          organizations={organizations}
+          stats={stats}
+          aiProviders={aiProviders}
+          orgCredits={orgCredits}
+          jobs={jobs}
+          coupons={coupons}
+          payments={payments}
+          tickets={tickets}
+          users={founderUsers}
+          integrationSummary={integrationSummary}
+          mfaEnrolled={mfaEnrolled}
+          onRefresh={() => loadData(true)}
+          onToast={(msg) => {
+            setToastMessage(msg);
+            setTimeout(() => setToastMessage(null), 3500);
+          }}
+        />
+      )}
+
+      {activeSection === 'overview' && (
+        <FounderOverviewVisuals
+          stats={stats}
+          organizations={organizations}
+          aiProviders={aiProviders}
+          orgCredits={orgCredits}
+          jobs={jobs}
+          integrationSummary={integrationSummary}
+          onNavigateSection={handleSelectSection}
+          onOpenAddCompany={() => setIsNewCompanyModalOpen(true)}
+        />
+      )}
+
+      {(activeSection === 'overview' ||
+        activeSection === 'organizations' ||
+        activeSection === 'config' ||
+        activeSection === 'security') && (
+        <>
+
+      {/* Governance Navigation Bar */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-2 flex flex-wrap items-center gap-2 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => setActivePortalTab('orgs')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activePortalTab === 'orgs' ? 'bg-[#EEF0FF] text-[#5B5BF6]' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Users size={14} />
+          <span>Companies & Subscriptions ({organizations.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePortalTab('flags')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activePortalTab === 'flags' ? 'bg-[#EEF0FF] text-[#5B5BF6]' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Flag size={14} />
+          <span>Feature Flags ({featureFlags.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePortalTab('announcements')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activePortalTab === 'announcements' ? 'bg-[#EEF0FF] text-[#5B5BF6]' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <Megaphone size={14} />
+          <span>Announcements ({announcements.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActivePortalTab('audit')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activePortalTab === 'audit' ? 'bg-[#EEF0FF] text-[#5B5BF6]' : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          <ScrollText size={14} />
+          <span>Immutable Audit Trail ({auditLogs.length})</span>
+        </button>
+      </div>
+
+      {/* Feature Flags Panel */}
+      {activePortalTab === 'flags' && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-4 shadow-2xs">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Platform Feature Flags</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Control global rollout of AI Studio, Automation Cloud, and Razorpay billing modules.
+            </p>
+          </div>
+          {featureFlags.length === 0 ? (
+            <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No feature flags found in Supabase. Apply Phase 5 SQL migration (`feature_flags`) to manage flags.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {featureFlags.map((flag) => (
+                <div key={flag.key} className="py-3 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{flag.label}</span>
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                        {flag.key}
+                      </span>
+                      <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-[#EEF0FF] text-[#5B5BF6]">
+                        {flag.rolloutScope}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">{flag.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleFlag(flag)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      flag.enabled
+                        ? 'bg-[#5B5BF6] text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {flag.enabled ? 'Enabled' : 'Disabled'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Platform Announcements Panel */}
+      {activePortalTab === 'announcements' && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-5 shadow-2xs">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Platform Announcements</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Broadcast maintenance windows, release notes, or billing notices across all client workspaces.
+            </p>
+          </div>
+          <form onSubmit={handleCreateAnnouncement} className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <input
+              type="text"
+              required
+              value={annTitle}
+              onChange={(e) => setAnnTitle(e.target.value)}
+              placeholder="Announcement title"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+            />
+            <input
+              type="text"
+              required
+              value={annMessage}
+              onChange={(e) => setAnnMessage(e.target.value)}
+              placeholder="Broadcast message..."
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs md:col-span-2"
+            />
+            <div className="flex items-center gap-2">
+              <select
+                value={annSeverity}
+                onChange={(e) => setAnnSeverity(e.target.value as 'info' | 'warning' | 'critical')}
+                className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs"
+              >
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+                <option value="critical">Critical</option>
+              </select>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#5B5BF6] hover:bg-[#4A47E0] text-white text-xs font-bold cursor-pointer shrink-0"
+              >
+                Publish
+              </button>
+            </div>
+          </form>
+          {announcements.length === 0 ? (
+            <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No announcements published yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {announcements.map((ann) => (
+                <div key={ann.id} className="py-3 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{ann.title}</span>
+                      <span className="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                        {ann.severity}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">{ann.message}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleAnnouncement(ann)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold cursor-pointer ${
+                      ann.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {ann.isActive ? 'Active' : 'Archived'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Immutable Audit Trail Panel */}
+      {activePortalTab === 'audit' && (
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-6 space-y-4 shadow-2xs">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Immutable Founder Audit Trail</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Append-only log of Super Admin governance, feature flag, and organization lifecycle events.
+            </p>
+          </div>
+          {auditLogs.length === 0 ? (
+            <div className="p-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+              No audit log entries recorded yet.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500 uppercase text-[11px]">
+                  <tr>
+                    <th className="py-2 pr-4">Timestamp</th>
+                    <th className="py-2 pr-4">Action</th>
+                    <th className="py-2 pr-4">Entity</th>
+                    <th className="py-2 pr-4">Actor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {auditLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="py-2.5 pr-4 text-slate-500 whitespace-nowrap">
+                        {new Date(log.createdAt).toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-2.5 pr-4 font-bold text-slate-900">{log.action}</td>
+                      <td className="py-2.5 pr-4 font-mono text-slate-600">
+                        {log.entityType}:{log.entityId}
+                      </td>
+                      <td className="py-2.5 pr-4 text-slate-600">{log.actorEmail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -361,11 +732,11 @@ export const SuperAdminPortal: React.FC = () => {
         <div className="p-5 bg-gradient-to-r from-orange-50 via-amber-50 to-white border border-orange-200 rounded-3xl shadow-sm space-y-3 animate-in fade-in">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-black text-sm border border-orange-200">
+              <span className="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-bold text-sm border border-orange-200">
                 ⏳
               </span>
               <div>
-                <h3 className="text-sm font-black text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900">
                   {pendingApprovals.length} Customer Registration{pendingApprovals.length > 1 ? 's' : ''} Awaiting Founder Approval
                 </h3>
                 <p className="text-[11px] text-orange-700">
@@ -386,8 +757,8 @@ export const SuperAdminPortal: React.FC = () => {
               <div key={pOrg.id} className="p-3.5 bg-white border border-orange-200 rounded-2xl flex items-center justify-between gap-3 shadow-xs">
                 <div className="overflow-hidden">
                   <div className="font-bold text-xs text-slate-900 truncate">{pOrg.name}</div>
-                  <div className="text-[10px] text-slate-500 font-mono truncate">{pOrg.ownerEmail}</div>
-                  <div className="text-[10px] text-orange-600 font-semibold">{pOrg.planName} • ₹{pOrg.mrr}/mo</div>
+                  <div className="text-[11px] text-slate-500 font-mono truncate">{pOrg.ownerEmail}</div>
+                  <div className="text-[11px] text-orange-600 font-semibold">{pOrg.planName} • ₹{pOrg.mrr}/mo</div>
                 </div>
                 <button
                   type="button"
@@ -408,7 +779,7 @@ export const SuperAdminPortal: React.FC = () => {
         <div className="p-4 bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-500 text-white rounded-xl shadow-md shadow-emerald-500/20 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-50">Monthly Revenue (MRR)</span>
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">Monthly</span>
+            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-bold">Monthly</span>
           </div>
           <div className="text-2xl font-bold tracking-tight">
             ₹{stats.totalMrr.toLocaleString('en-IN')}
@@ -422,7 +793,7 @@ export const SuperAdminPortal: React.FC = () => {
         <div className="p-4 bg-gradient-to-br from-orange-500 via-amber-500 to-orange-400 text-white rounded-xl shadow-md shadow-orange-500/20 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-orange-50">Client Companies</span>
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">Live</span>
+            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-bold">Live</span>
           </div>
           <div className="text-2xl font-bold tracking-tight">
             {stats.totalOrganizations}
@@ -435,7 +806,7 @@ export const SuperAdminPortal: React.FC = () => {
         <div className="p-4 bg-gradient-to-br from-teal-500 via-cyan-500 to-sky-500 text-white rounded-xl shadow-md shadow-teal-500/20 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-teal-50">Active Workspaces</span>
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">Units</span>
+            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-bold">Units</span>
           </div>
           <div className="text-2xl font-bold tracking-tight">
             {stats.totalWorkspaces}
@@ -448,7 +819,7 @@ export const SuperAdminPortal: React.FC = () => {
         <div className="p-4 bg-gradient-to-br from-indigo-500 via-purple-500 to-violet-500 text-white rounded-xl shadow-md shadow-indigo-500/20 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-50">Sub-Users Managed</span>
-            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">All Time</span>
+            <span className="px-2 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-bold">All Time</span>
           </div>
           <div className="text-2xl font-bold tracking-tight">
             {stats.totalUsers}
@@ -463,7 +834,7 @@ export const SuperAdminPortal: React.FC = () => {
       <div className="p-6 bg-white border border-slate-200 rounded-3xl space-y-4 shadow-sm">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
-            <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
               <span>Client Organizations & Subscriptions</span>
               <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-mono font-bold border border-emerald-200">
                 {filteredOrgs.length}
@@ -493,7 +864,7 @@ export const SuperAdminPortal: React.FC = () => {
                   onClick={() => setStatusFilter(filter)}
                   className={`px-2.5 py-1 text-[11px] font-bold rounded-lg transition-colors cursor-pointer ${
                     statusFilter === filter
-                      ? 'bg-gradient-to-r from-emerald-600 to-orange-500 text-white font-black shadow-xs'
+                      ? 'bg-gradient-to-r from-emerald-600 to-orange-500 text-white font-bold shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -509,7 +880,7 @@ export const SuperAdminPortal: React.FC = () => {
         {/* Fixed-Height Scrollable Table Container (only inner body scrolls & loads) */}
         <div className="overflow-x-auto h-[420px] overflow-y-auto rounded-xl border border-slate-100 bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
               <tr>
                 <th className="py-3 px-3">Company &amp; Industry</th>
                 <th className="py-3 px-3">Admin / Contact</th>
@@ -569,7 +940,7 @@ export const SuperAdminPortal: React.FC = () => {
                       className="hover:bg-emerald-50/40 transition-colors cursor-pointer group"
                     >
                       <td className="py-3.5 px-3">
-                        <div className="font-black text-slate-900 text-sm group-hover:text-emerald-700 transition-colors flex items-center gap-1.5">
+                        <div className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 transition-colors flex items-center gap-1.5">
                           {org.name}
                           <ChevronRight size={14} className="opacity-0 group-hover:opacity-100 transition-opacity text-emerald-600" />
                         </div>
@@ -579,19 +950,19 @@ export const SuperAdminPortal: React.FC = () => {
                       <td className="py-3.5 px-3">
                         <div className="font-bold text-slate-800">{org.ownerName}</div>
                         <div className="text-[11px] text-emerald-700 font-mono">{org.ownerEmail}</div>
-                        {org.ownerPhone && <div className="text-[10px] text-slate-500">{org.ownerPhone}</div>}
+                        {org.ownerPhone && <div className="text-[11px] text-slate-500">{org.ownerPhone}</div>}
                       </td>
 
                       <td className="py-3.5 px-3">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           <Tag size={11} />
                           <span>{org.planName}</span>
                         </span>
                       </td>
 
                       <td className="py-3.5 px-3">
-                        <div className="font-black text-emerald-700 font-mono">₹{org.mrr.toLocaleString('en-IN')} /mo</div>
-                        <div className="text-[10px] text-slate-500 font-mono uppercase">{org.billingCycle}</div>
+                        <div className="font-bold text-emerald-700 font-mono">₹{org.mrr.toLocaleString('en-IN')} /mo</div>
+                        <div className="text-[11px] text-slate-500 font-mono uppercase">{org.billingCycle}</div>
                       </td>
 
                       <td className="py-3.5 px-3">
@@ -615,7 +986,7 @@ export const SuperAdminPortal: React.FC = () => {
 
                       <td className="py-3.5 px-3">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
                             org.status === 'ACTIVE'
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : org.status === 'TRIALING'
@@ -728,14 +1099,14 @@ export const SuperAdminPortal: React.FC = () => {
             {/* Quick Status Pill & Expiry */}
             <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-orange-50 border border-emerald-200 flex items-center justify-between">
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Subscription Status</span>
-                <span className="text-sm font-black text-emerald-700 flex items-center gap-1.5 mt-0.5">
+                <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider block">Subscription Status</span>
+                <span className="text-sm font-bold text-emerald-700 flex items-center gap-1.5 mt-0.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   {selectedOrgForInspection.status}
                 </span>
               </div>
               <div className="text-right">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Plan Expiration</span>
+                <span className="text-[11px] uppercase font-bold text-slate-500 tracking-wider block">Plan Expiration</span>
                 <span className="text-xs font-mono font-bold text-orange-600">
                   {selectedOrgForInspection.subscriptionExpiresAt
                     ? new Date(selectedOrgForInspection.subscriptionExpiresAt).toLocaleDateString('en-IN', {
@@ -750,34 +1121,34 @@ export const SuperAdminPortal: React.FC = () => {
 
             {/* Plan & Pricing Overview */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+              <h4 className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
                 <Tag size={13} className="text-emerald-600" /> Plan & Billing Terms
               </h4>
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[10px]">Tier</span>
+                  <span className="text-slate-500 block text-[11px]">Tier</span>
                   <span className="font-bold text-slate-900 text-sm">{selectedOrgForInspection.planName}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[10px]">MRR Rate</span>
+                  <span className="text-slate-500 block text-[11px]">MRR Rate</span>
                   <span className="font-mono font-bold text-emerald-700 text-sm">
                     ₹{selectedOrgForInspection.mrr.toLocaleString('en-IN')} /mo
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[10px]">Billing Cycle</span>
+                  <span className="text-slate-500 block text-[11px]">Billing Cycle</span>
                   <span className="font-bold text-slate-800 capitalize">{selectedOrgForInspection.billingCycle}</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-white border border-slate-200">
-                  <span className="text-slate-500 block text-[10px]">Company ID</span>
-                  <span className="font-mono text-[10px] text-slate-500 truncate block">{selectedOrgForInspection.id}</span>
+                  <span className="text-slate-500 block text-[11px]">Company ID</span>
+                  <span className="font-mono text-[11px] text-slate-500 truncate block">{selectedOrgForInspection.id}</span>
                 </div>
               </div>
             </div>
 
             {/* Admin Contact Details */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
-              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+              <h4 className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
                 <Users size={13} className="text-orange-500" /> Account Owner & Administrator
               </h4>
               <div className="space-y-1.5 pt-1">
@@ -810,7 +1181,7 @@ export const SuperAdminPortal: React.FC = () => {
 
             {/* Quick Actions Panel */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider">
+              <h4 className="text-xs font-bold uppercase text-slate-500 tracking-wider">
                 Founder Governance Controls
               </h4>
 
@@ -934,7 +1305,7 @@ export const SuperAdminPortal: React.FC = () => {
                   window.dispatchEvent(new Event('nm-desk-org-changed'));
                   navigate('/dashboard');
                 }}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-black text-xs transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer mt-2"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-bold text-xs transition-all shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer mt-2"
               >
                 <ExternalLink size={14} />
                 <span>Open Command Desk as this Client</span>
@@ -1071,7 +1442,7 @@ export const SuperAdminPortal: React.FC = () => {
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
                 <div>
                   <span className="font-bold text-slate-900 block">Provision as 14-Day Free Trial</span>
-                  <span className="text-[10px] text-slate-500">Account will start in TRIALING status</span>
+                  <span className="text-[11px] text-slate-500">Account will start in TRIALING status</span>
                 </div>
                 <input
                   type="checkbox"
@@ -1091,7 +1462,7 @@ export const SuperAdminPortal: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-black shadow-md shadow-emerald-600/20"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-orange-500 hover:from-emerald-500 hover:to-orange-400 text-white font-bold shadow-md shadow-emerald-600/20"
                 >
                   Provision Company Account
                 </button>
@@ -1243,6 +1614,8 @@ export const SuperAdminPortal: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+        </>
+      )}
+    </FounderLayout>
   );
 };

@@ -11,12 +11,12 @@ export const PrivacyPolicyPage: React.FC = () => {
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
         <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-orange-500 flex items-center justify-center text-white font-black text-xs">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-emerald-500 to-orange-500 flex items-center justify-center text-white font-bold text-xs">
               NM
             </div>
             <div>
-              <span className="font-black text-sm text-slate-900 block leading-none">NM Infotech Cloud</span>
-              <span className="text-[10px] font-semibold text-emerald-600">digikhojindia.online</span>
+              <span className="font-bold text-sm text-[#0F172A] block leading-none">RIAVRA Cloud</span>
+              <span className="text-[11px] font-semibold text-emerald-600">digikhojindia.online</span>
             </div>
           </Link>
           <div className="flex items-center gap-4 text-xs font-bold">
@@ -41,8 +41,8 @@ export const PrivacyPolicyPage: React.FC = () => {
             <ShieldCheck size={14} />
             <span>Privacy Policy &amp; API Data Disclosure</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Privacy Policy — NM Infotech Automation Cloud
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            Privacy Policy — RIAVRA Automation Cloud
           </h1>
           <p className="text-xs text-slate-500 font-medium">
             Effective Date: {effectiveDate} • Website:{' '}
@@ -55,7 +55,7 @@ export const PrivacyPolicyPage: React.FC = () => {
 
         <div className="p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-xs space-y-7 text-sm text-slate-700 leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">1. Overview &amp; Scope</h2>
+            <h2 className="text-base font-bold text-slate-900">1. Overview &amp; Scope</h2>
             <p>
               NM Infotech Automation Cloud (&ldquo;Platform&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, operated by Naman Mishra at{' '}
               <strong>https://digikhojindia.online/</strong>) provides a multi-tenant marketing, reputation management, analytics, and messaging automation SaaS workspace for businesses. This Privacy Policy explains what data we collect, how we process data from connected Google, Meta (Facebook &amp; Instagram), YouTube, and WhatsApp Business accounts, and how users can manage or delete their data.
@@ -63,7 +63,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">2. Information We Collect</h2>
+            <h2 className="text-base font-bold text-slate-900">2. Information We Collect</h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li>
                 <strong>Account &amp; Organization Information:</strong> Company name, industry, administrator name, email address, phone number, subscription plan, and business unit names created inside your workspace.
@@ -78,7 +78,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </section>
 
           <section className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-900 font-black text-sm">
+            <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
               <Globe size={16} />
               <span>3. Google API Services User Data Policy (Limited Use Disclosure)</span>
             </div>
@@ -108,7 +108,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900">4. Meta (Facebook, Instagram &amp; Meta Ads) Data Usage</h2>
+            <h2 className="text-base font-bold text-slate-900">4. Meta (Facebook, Instagram &amp; Meta Ads) Data Usage</h2>
             <p>
               When you connect Facebook Pages, Instagram Business accounts, or Meta Ad Accounts via Facebook Login, we access only the permissions you grant (such as{' '}
               <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>, <code>instagram_basic</code>, <code>ads_read</code>, and <code>ads_management</code>) to display your pages, ad spend, leads, and publish posts or replies initiated by your team. We never access private personal friend lists or unrelated personal data.
@@ -116,7 +116,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Lock size={16} className="text-emerald-600" />
               <span>5. Multi-Tenant Isolation &amp; Data Security</span>
             </h2>
@@ -126,7 +126,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Trash2 size={16} className="text-rose-600" />
               <span>6. Data Retention, Revocation &amp; Deletion Instructions</span>
             </h2>
@@ -167,7 +167,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </section>
 
           <section className="space-y-2 pt-2 border-t border-slate-100">
-            <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Mail size={16} className="text-emerald-600" />
               <span>7. Contact Information</span>
             </h2>

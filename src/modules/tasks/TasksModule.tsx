@@ -137,8 +137,8 @@ export const TasksModule: React.FC = () => {
             <Clock className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black font-mono">{filteredTasks.length} Tasks</div>
-            <div className="text-[10px] text-white/80 font-semibold mt-0.5">
+            <div className="text-xl font-bold font-mono">{filteredTasks.length} Tasks</div>
+            <div className="text-[11px] text-white/80 font-semibold mt-0.5">
               Assigned across operators
             </div>
           </div>
@@ -152,10 +152,10 @@ export const TasksModule: React.FC = () => {
             <CheckCircle2 className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black font-mono">
+            <div className="text-xl font-bold font-mono">
               {filteredTasks.filter((t) => t.status === 'completed').length} Tasks
             </div>
-            <div className="text-[10px] text-white/80 font-semibold mt-0.5">
+            <div className="text-[11px] text-white/80 font-semibold mt-0.5">
               Verified proof submissions
             </div>
           </div>
@@ -169,10 +169,10 @@ export const TasksModule: React.FC = () => {
             <AlertTriangle className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black font-mono">
+            <div className="text-xl font-bold font-mono">
               {filteredTasks.filter((t) => t.priority === 'critical' || t.priority === 'high').length}
             </div>
-            <div className="text-[10px] text-white/80 font-semibold mt-0.5">
+            <div className="text-[11px] text-white/80 font-semibold mt-0.5">
               Immediate action needed
             </div>
           </div>
@@ -180,16 +180,16 @@ export const TasksModule: React.FC = () => {
 
         <div className="gradient-mint-card rounded-xl p-4 text-slate-900 shadow-xs flex flex-col justify-between h-28">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
               Proof Enforced
             </span>
             <Upload className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xl font-black font-mono">
+            <div className="text-xl font-bold font-mono">
               {filteredTasks.filter((t) => t.proofRequired).length} Proof Required
             </div>
-            <div className="text-[10px] text-slate-700 font-semibold mt-0.5">
+            <div className="text-[11px] text-slate-700 font-semibold mt-0.5">
               Camera / invoice validation
             </div>
           </div>
@@ -205,7 +205,7 @@ export const TasksModule: React.FC = () => {
             placeholder="Search tasks..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#7065f0]"
+            className="w-full pl-10 pr-4 py-2 text-xs rounded-xl border border-slate-200 focus:outline-hidden focus:border-[#5B5BF6]"
           />
         </div>
 
@@ -233,10 +233,10 @@ export const TasksModule: React.FC = () => {
           </div>
         ) : filteredTasks.length === 0 ? (
           <div className="fluent-card p-12 text-center space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-[#7065f0] flex items-center justify-center">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-[#5B5BF6] flex items-center justify-center">
               <Sparkles className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-black text-slate-900 tracking-tight">
+            <h3 className="text-sm font-bold text-slate-900 tracking-tight">
               No Tasks in Database
             </h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
@@ -261,7 +261,7 @@ export const TasksModule: React.FC = () => {
                   className={`mt-0.5 w-5 h-5 rounded-lg border flex items-center justify-center transition-colors ${
                     t.status === 'completed'
                       ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'border-slate-300 hover:border-[#7065f0]'
+                      : 'border-slate-300 hover:border-[#5B5BF6]'
                   }`}
                   title={t.status === 'completed' ? 'Mark In Progress' : 'Mark Completed'}
                 >
@@ -297,8 +297,8 @@ export const TasksModule: React.FC = () => {
                     <p className="text-[11px] text-slate-500 mt-0.5">{t.description}</p>
                   )}
 
-                  <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-400 font-semibold">
-                    <span className="text-[#7065f0]">{t.businessName || t.businessId}</span>
+                  <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-400 font-semibold">
+                    <span className="text-[#5B5BF6]">{t.businessName || t.businessId}</span>
                     <span>•</span>
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3 h-3" />
@@ -332,7 +332,7 @@ export const TasksModule: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-black text-slate-900">Assign New Task</h3>
+              <h3 className="text-sm font-bold text-slate-900">Assign New Task</h3>
               <button
                 onClick={() => setIsCreateModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 text-xs font-bold"
@@ -350,7 +350,7 @@ export const TasksModule: React.FC = () => {
                   placeholder="e.g. Upload photo proof for health camp"
                   value={formTask.title}
                   onChange={(e) => setFormTask({ ...formTask, title: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -360,7 +360,7 @@ export const TasksModule: React.FC = () => {
                   rows={3}
                   value={formTask.description}
                   onChange={(e) => setFormTask({ ...formTask, description: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#7065f0]"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:border-[#5B5BF6]"
                 />
               </div>
 
@@ -410,7 +410,7 @@ export const TasksModule: React.FC = () => {
                     id="proofReq"
                     checked={formTask.proofRequired}
                     onChange={(e) => setFormTask({ ...formTask, proofRequired: e.target.checked })}
-                    className="rounded-md text-[#7065f0]"
+                    className="rounded-md text-[#5B5BF6]"
                   />
                   <label htmlFor="proofReq" className="text-slate-800 font-bold">
                     Proof Required

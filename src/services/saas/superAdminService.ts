@@ -241,7 +241,6 @@ export async function registerNewCompany(data: {
           subscriptionExpiresAt: newOrg.subscriptionExpiresAt,
           trialEndsAt: newOrg.trialEndsAt,
           isTrial: newOrg.isTrial,
-          passwordHash: btoa(data.password),
         },
       });
       if (orgInsertError) {
@@ -457,17 +456,28 @@ export async function updateOrganizationCustomPlan(
  */
 export async function resetCompanyAdminPassword(
   orgId: string,
-  newPassword: string
+  _newPassword?: string
 ): Promise<{ success: boolean; error?: string }> {
-  if (!newPassword || newPassword.length < 6) {
-    return { success: false, error: 'Password must be at least 6 characters.' };
-  }
   try {
-    localStorage.removeItem(`nm_company_users_${orgId}`);
-    await syncOrgSettingsToSupabase(orgId, { passwordHash: btoa(newPassword) });
+    const { data: orgRow } = await supabase
+      .from('organizations')
+      .select('settings')
+      .eq('id', orgId)
+      .maybeSingle();
+    const s = (orgRow?.settings && typeof orgRow.settings === 'object' ? orgRow.settings : {}) as Record<string, any>;
+    const ownerEmail = typeof s.ownerEmail === 'string' ? s.ownerEmail.trim().toLowerCase() : '';
+    if (!ownerEmail) {
+      return { success: false, error: 'Organization owner email not found.' };
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(ownerEmail, {
+      redirectTo: typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined,
+    });
+    if (error) {
+      return { success: false, error: error.message };
+    }
     return { success: true };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Failed to update password.' };
+    return { success: false, error: err?.message || 'Failed to send password reset email.' };
   }
 }
 
@@ -512,8 +522,9 @@ export function getActiveDeskOrgMeta(isSuperAdmin?: boolean): ActiveDeskOrgMeta 
 
 export interface OrgGmbState {
   gmbLocations: any[];
-  googleAccessToken: string | null;
   gmbAutoPilot: boolean;
+  gmbEscalatedIds?: Record<string, boolean>;
+  gmbDeptEscalations?: Record<string, { sentAt: string; email: string }>;
 }
 
 /**
@@ -521,36 +532,84 @@ export interface OrgGmbState {
  */
 export async function getOrgGmbStateFromSupabase(orgId: string): Promise<OrgGmbState> {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
-  if (!isUuid) {
-    return { gmbLocations: [], googleAccessToken: null, gmbAutoPilot: true };
-  }
   try {
-    const { data } = await supabase
-      .from('organizations')
-      .select('settings')
-      .eq('id', orgId)
-      .maybeSingle();
-    const s = (data?.settings && typeof data.settings === 'object' ? data.settings : {}) as Record<string, any>;
-    return {
-      gmbLocations: Array.isArray(s.gmbLocations) ? s.gmbLocations : [],
-      googleAccessToken: typeof s.googleAccessToken === 'string' ? s.googleAccessToken : null,
-      gmbAutoPilot: s.gmbAutoPilot === undefined ? true : Boolean(s.gmbAutoPilot),
-    };
-  } catch {
-    return { gmbLocations: [], googleAccessToken: null, gmbAutoPilot: true };
-  }
-}
+    let gmbLocations: any[] = [];
+    let gmbAutoPilot = true;
+    let gmbEscalatedIds: Record<string, boolean> = {};
+    let gmbDeptEscalations: Record<string, { sentAt: string; email: string }> = {};
 
-/**
- * Persists a company's GMB profiles & Google OAuth token strictly to Supabase `organizations.settings`.
- */
-export async function saveOrgGmbStateToSupabase(
-  orgId: string,
-  patch: { gmbLocations?: any[]; googleAccessToken?: string | null; gmbAutoPilot?: boolean }
-): Promise<void> {
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
-  if (!isUuid) return;
-  await syncOrgSettingsToSupabase(orgId, patch);
+    if (isUuid) {
+      const { data } = await supabase
+        .from('organizations')
+        .select('settings')
+        .eq('id', orgId)
+        .maybeSingle();
+      const s = (data?.settings && typeof data.settings === 'object' ? data.settings : {}) as Record<string, any>;
+      gmbLocations = Array.isArray(s.gmbLocations) ? s.gmbLocations : [];
+      gmbAutoPilot = s.gmbAutoPilot === undefined ? true : Boolean(s.gmbAutoPilot);
+      if (s.gmbEscalatedIds && typeof s.gmbEscalatedIds === 'object') {
+        gmbEscalatedIds = { ...s.gmbEscalatedIds };
+      }
+      if (s.gmbDeptEscalations && typeof s.gmbDeptEscalations === 'object') {
+        gmbDeptEscalations = { ...s.gmbDeptEscalations };
+      }
+    }
+
+    // Also inspect normalized `gmb_locations` table so added accounts always display
+    const locQuery = isUuid
+      ? supabase.from('gmb_locations').select('*').eq('organization_id', orgId)
+      : supabase.from('gmb_locations').select('*').limit(50);
+    const { data: tableLocs } = await locQuery;
+
+    if (Array.isArray(tableLocs) && tableLocs.length > 0) {
+      const firstSettings = tableLocs[0]?.settings as Record<string, any> | undefined;
+      if (firstSettings && typeof firstSettings.gmbAutoPilot === 'boolean') {
+        gmbAutoPilot = firstSettings.gmbAutoPilot;
+      }
+      if (firstSettings && firstSettings.gmbEscalatedIds && typeof firstSettings.gmbEscalatedIds === 'object') {
+        gmbEscalatedIds = firstSettings.gmbEscalatedIds;
+      }
+      if (firstSettings && firstSettings.gmbDeptEscalations && typeof firstSettings.gmbDeptEscalations === 'object') {
+        gmbDeptEscalations = firstSettings.gmbDeptEscalations;
+      }
+      const seenExtIds = new Set(
+        gmbLocations.map((l: any) => l.externalLocationId || l.id).filter(Boolean)
+      );
+      for (const row of tableLocs) {
+        const extId = row.external_location_id || row.id;
+        if (!seenExtIds.has(extId)) {
+          seenExtIds.add(extId);
+          gmbLocations.push({
+            id: row.id || `loc-${String(extId).replace(/[^a-zA-Z0-9]/g, '-')}`,
+            externalLocationId: extId,
+            locationName: row.location_name || row.name || 'Google Business Profile',
+            category: row.category || 'GOOGLE BUSINESS PROFILE',
+            address: row.address || '',
+            phone: row.phone || '',
+            websiteUrl: row.website_url || '',
+            isVerified: row.is_verified !== false,
+            isLinked: row.is_linked !== false,
+            assignedBusinessId: row.business_id || 'all',
+            settings: row.settings || {
+              autoReplyPositive: true,
+              autoReplyNegative: false,
+              tone: 'Professional',
+              length: 'Medium',
+              keywords: ['Quality Service', 'Customer Care'],
+              products: ['Primary Service'],
+              services: ['Customer Care'],
+              serviceAreas: ['Local City'],
+              reviewOptionsCount: 2,
+            },
+          });
+        }
+      }
+    }
+
+    return { gmbLocations, gmbAutoPilot, gmbEscalatedIds, gmbDeptEscalations };
+  } catch {
+    return { gmbLocations: [], gmbAutoPilot: true, gmbEscalatedIds: {}, gmbDeptEscalations: {} };
+  }
 }
 
 /**
@@ -571,4 +630,197 @@ export async function getSuperAdminDashboardStats(): Promise<SuperAdminDashboard
     totalUsers,
     systemStatus: 'ALL_SYSTEMS_OPERATIONAL',
   };
+}
+
+export interface FeatureFlagRecord {
+  key: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+  rolloutScope: 'global' | 'enterprise' | 'beta';
+  updatedAt: string;
+}
+
+export interface PlatformAnnouncement {
+  id: string;
+  title: string;
+  message: string;
+  severity: 'info' | 'warning' | 'critical';
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface FounderAuditLogEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  actorEmail: string;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+export async function recordFounderAuditLog(
+  action: string,
+  entityType: string,
+  entityId: string,
+  details: Record<string, unknown> = {}
+): Promise<void> {
+  try {
+    const { data: userData } = await supabase.auth.getUser();
+    await supabase.from('audit_logs').insert({
+      action,
+      entity_type: entityType,
+      entity_id: entityId,
+      user_id: userData.user?.id || null,
+      details: {
+        ...details,
+        actorEmail: userData.user?.email || SUPER_ADMIN_IDENTITY.email,
+      },
+    });
+  } catch {
+    // non-blocking if audit_logs table is not yet migrated
+  }
+}
+
+export async function getFounderAuditLogs(limit: number = 50): Promise<FounderAuditLogEntry[]> {
+  try {
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('id, action, entity_type, entity_id, details, created_at')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      action: row.action || 'UNKNOWN',
+      entityType: row.entity_type || 'system',
+      entityId: row.entity_id || '-',
+      actorEmail: row.details?.actorEmail || SUPER_ADMIN_IDENTITY.email,
+      details: row.details && typeof row.details === 'object' ? row.details : {},
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function getFeatureFlags(): Promise<FeatureFlagRecord[]> {
+  try {
+    const { data, error } = await supabase
+      .from('feature_flags')
+      .select('key, label, description, enabled, rollout_scope, updated_at')
+      .order('key', { ascending: true });
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: any) => ({
+      key: row.key,
+      label: row.label || row.key,
+      description: row.description || '',
+      enabled: Boolean(row.enabled),
+      rolloutScope: row.rollout_scope || 'global',
+      updatedAt: row.updated_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function toggleFeatureFlag(
+  key: string,
+  enabled: boolean
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const { error } = await supabase
+      .from('feature_flags')
+      .update({ enabled, updated_at: new Date().toISOString() })
+      .eq('key', key);
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    await recordFounderAuditLog('FEATURE_FLAG_TOGGLED', 'feature_flag', key, { enabled });
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to toggle flag' };
+  }
+}
+
+export async function getPlatformAnnouncements(): Promise<PlatformAnnouncement[]> {
+  try {
+    const { data, error } = await supabase
+      .from('platform_announcements')
+      .select('id, title, message, severity, is_active, created_at')
+      .order('created_at', { ascending: false });
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row: any) => ({
+      id: row.id,
+      title: row.title,
+      message: row.message,
+      severity: row.severity || 'info',
+      isActive: Boolean(row.is_active),
+      createdAt: row.created_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function createPlatformAnnouncement(payload: {
+  title: string;
+  message: string;
+  severity: 'info' | 'warning' | 'critical';
+}): Promise<{ success: boolean; announcement?: PlatformAnnouncement; error?: string }> {
+  try {
+    const { data, error } = await supabase
+      .from('platform_announcements')
+      .insert({
+        title: payload.title.trim(),
+        message: payload.message.trim(),
+        severity: payload.severity,
+        is_active: true,
+      })
+      .select('id, title, message, severity, is_active, created_at')
+      .single();
+
+    if (error || !data) {
+      return { success: false, error: error?.message || 'Failed to publish announcement' };
+    }
+
+    await recordFounderAuditLog('ANNOUNCEMENT_CREATED', 'platform_announcement', data.id, {
+      title: data.title,
+      severity: data.severity,
+    });
+
+    return {
+      success: true,
+      announcement: {
+        id: data.id,
+        title: data.title,
+        message: data.message,
+        severity: data.severity,
+        isActive: Boolean(data.is_active),
+        createdAt: data.created_at,
+      },
+    };
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : 'Failed to create announcement' };
+  }
+}
+
+export async function togglePlatformAnnouncement(id: string, isActive: boolean): Promise<boolean> {
+  try {
+    const { error } = await supabase
+      .from('platform_announcements')
+      .update({ is_active: isActive })
+      .eq('id', id);
+    if (!error) {
+      await recordFounderAuditLog('ANNOUNCEMENT_TOGGLED', 'platform_announcement', id, { isActive });
+    }
+    return !error;
+  } catch {
+    return false;
+  }
 }
